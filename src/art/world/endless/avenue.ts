@@ -1,4 +1,4 @@
-import {streetPoint,spacing,type EndlessPiece,type EndlessStage} from '../../../world/endless'
+import {walkDepth,streetPoint,spacing,type EndlessPiece,type EndlessStage} from '../../../world/endless'
 import {mix,point,v} from '../../../world/streets'
 import {dark,lerp,Ribbon} from '../ribbon'
 import {batches,grouped} from '../modules/piece'
@@ -56,13 +56,19 @@ function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:numb
  if(m.plaza){
   if(m.alley)alleyPaving(b,m,m.alley)
   if(!m.leftWall&&!m.rightWall)return
-  const side=m.plaza,edge=side<0?0:1
+  const side=m.plaza
   const narrow=Math.min(m.widthA,m.widthB)
-  if(narrow>2){
-   stripe(edge-side*Math.min(.34,2.05/m.width),.094,.04,.96,white,.029)
-   if(detour&&narrow>4&&m.station%18===0){
-    stripe(edge-side*2.36/m.width,.18,.38,.59,0xd6b481,.032)
+  // A line traces the actual gutter even when a corner fans out.
+  if(narrow-walkDepth(narrow)>.72){
+   const line=(a:number,c:number,offset:number,width:number,color:number)=>{
+    b.paint.grid(1,4,(u,f)=>{
+     const t=lerp(a,c,f),w=lerp(m.widthA,m.widthB,t)
+     const p=streetPoint(m,t,side*(w*.5-walkDepth(w)-offset-width*u),.025)
+     return [p,p.x,-p.z,color]
+    })
    }
+   line(.033,.967,.24,.09,white)
+   if(detour&&m.station%18===0)line(.38,.59,.44,.18,0xd6b481)
   }
   return
  }
@@ -123,7 +129,40 @@ function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:numb
  }
 }
 
-function landforms(stage:EndlessStage,soil:Ribbon){
+/** A conservative 4 m height field keeps the soil beneath the lowest
+ * infrastructure deck, even where two streets pass at different heights.
+ * The visual surface is independent of Rapier and has no traction effect. */
+export function terrainCut(stage:EndlessStage){
+ const heights=new Map<number,number>()
+ const {pickup}=stage
+ const cell=4
+ const X=(x:number)=>Math.floor((x-pickup.x)/cell)
+ const Z=(z:number)=>Math.floor((z-pickup.z)/cell)
+ const key=(x:number,z:number)=>z*1024+x
+ for(const feature of stage.features??[])for(const deck of feature.decks){
+  if(deck.visualOnly||deck.role==='wall'||deck.role==='paint')continue
+  const points=deck.points
+  for(let i=0;i+2<points.length;i+=3){
+   const a=points[i],b=points[i+1],c=points[i+2]
+   const left=X(Math.min(a.x,b.x,c.x)),right=X(Math.max(a.x,b.x,c.x))
+   const low=Z(Math.min(a.z,b.z,c.z)),high=Z(Math.max(a.z,b.z,c.z))
+   const y=Math.min(a.y,b.y,c.y)-.28
+   // One vertex halo covers an interpolated 3 m cell on the straight.
+   // Two cells laterally also cover the skew at winding corners.
+   for(let j=low-1;j<=high+1;j++)for(let k=left-2;k<=right+2;k++){
+    const id=key(k,j)
+    if((heights.get(id)??Infinity)>y)heights.set(id,y)
+   }
+  }
+ }
+ return (p:ReturnType<typeof v>)=>{
+  const cut=heights.get(key(X(p.x),Z(p.z)))
+  if(cut!==undefined)p.y=Math.min(p.y,cut)
+  return p
+ }
+}
+function landforms(stage:EndlessStage,soil:Ribbon,cut:ReturnType<typeof terrainCut>,masonry:Ribbon){
+ const first=soil.index.length
  const rows=new Map<number,EndlessPiece[]>()
  for(const m of stage.pieces)if(m.kind!=='launch'){
   if(!rows.has(m.station))rows.set(m.station,[])
@@ -135,22 +174,31 @@ function landforms(stage:EndlessStage,soil:Ribbon){
   for(let j=1;j<pieces.length;j++){
    const a=pieces[j-1],b=pieces[j]
    if(a.a.x+a.widthA*.5>=b.a.x-b.widthA*.5-.001&&a.b.x+a.widthB*.5>=b.b.x-b.widthB*.5-.001)continue
-   soil.grid(5,2,(u,f)=>{
-    const p=mix(side(a,f,1),side(b,f,-1),u)
-    p.y-=.09*Math.sin(Math.PI*u)
-    return [p,p.x,-p.z,dark(.87+.11*Math.sin(Math.PI*u))]
+   // Snap both ends of neighboring rows to the same X lattice. Variable
+   // span counts otherwise leave daylight cracks at deep retaining cuts.
+   const x0=3*Math.floor(Math.min(side(a,0,1).x,side(a,1,1).x)/3)
+   const count=Math.max(1,Math.ceil((Math.max(side(b,0,-1).x,side(b,1,-1).x)-x0)/3))
+   soil.grid(count,2,(u,f)=>{
+    const left=side(a,f,1),right=side(b,f,-1)
+    const x=Math.min(right.x,Math.max(left.x,x0+3*Math.round(count*u)))
+    const phase=(x-left.x)/(right.x-left.x||1)
+    const p=mix(left,right,phase)
+    p.x=x;p.y-=.09*Math.sin(Math.PI*phase)
+    return [cut(p),p.x,-p.z,dark(.87+.11*Math.sin(Math.PI*phase))]
    })
   }
   for(const k of [-1,1]){
    const m=k<0?pieces[0]:pieces[pieces.length-1]
-   soil.grid(10,2,(u,f)=>{
+   const far=stage.pickup.x+k*coastWidth
+   const count=Math.max(1,Math.ceil(Math.max(k*(far-side(m,0,k).x),k*(far-side(m,1,k).x))/3))
+   soil.grid(count,2,(u,f)=>{
     const from=side(m,f,k)
-    const d=(coastWidth-k*(from.x-stage.pickup.x))*u*u
+    const d=Math.max(0,k*(far-from.x)-3*Math.round(count*(1-u)))
     const p=point(from,0,k*d)
     const crest=Math.min(1,d/10)
     p.y+=crest*(.69+.42*Math.cos(.136*p.z+d*.24)+.21*Math.sin(.35*p.z))
     p.y-=Math.min(32,Math.max(0,d-38)*.113)
-    return [p,p.x,-p.z,dark(.87+.1*crest)]
+    return [cut(p),p.x,-p.z,dark(.87+.1*crest)]
    },k===-1)
    soil.grid(4,2,(u,f)=>{
     const from=side(m,f,k)
@@ -162,6 +210,26 @@ function landforms(stage:EndlessStage,soil:Ribbon){
    },k===-1)
   }
  }
+ // A deep channel cut exposes a retaining wall. Project its texture
+ // vertically rather than stretching the grass across a cliff face.
+ let write=first
+ const xyz=soil.pos
+ const pointAt=(i:number)=>v(xyz[i],xyz[i+1],xyz[i+2])
+ for(let n=first;n<soil.index.length;n+=3){
+  const i=soil.index[n]*3,j=soil.index[n+1]*3,k=soil.index[n+2]*3
+  const lo=Math.min(xyz[i+1],xyz[j+1],xyz[k+1]),hi=Math.max(xyz[i+1],xyz[j+1],xyz[k+1])
+  if(hi-lo>1.75){
+   const dx=xyz[j]-xyz[i],dy=xyz[j+1]-xyz[i+1],dz=xyz[j+2]-xyz[i+2]
+   const ox=xyz[k]-xyz[i],oy=xyz[k+1]-xyz[i+1],oz=xyz[k+2]-xyz[i+2]
+   if(Math.hypot(dy*oz-dz*oy,dx*oy-dy*ox)>Math.abs(dx*oz-dz*ox)*.72){
+    const tone=(j:number)=>xyz[j+1]>lo+(hi-lo)*.58?0xaf9b83:0x706253
+    masonry.tri(pointAt(i),pointAt(j),pointAt(k),tone(i),tone(j),tone(k))
+    continue
+   }
+  }
+  soil.index[write++]=i/3;soil.index[write++]=j/3;soil.index[write++]=k/3
+ }
+ soil.index.length=write
 }
 
 function shelter(b:Batch,stage:EndlessStage){
@@ -238,7 +306,7 @@ function hardware(b:Layers,stage:EndlessStage){
 }
 
 export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,grass:T.MeshStandardNodeMaterial,buildings:T.Material){
- const profiles=joins(stage)
+ const profiles=joins(stage),cut=terrainCut(stage)
  const blocks=new Map(stage.solids.filter(s=>s.family==='facade').map(s=>[s.id,s]))
  const key=(m:EndlessPiece,s:number)=>m.branch+'/'+m.plaza+'/'+s
  const shops=new Set(stage.pieces.filter(m=>m.plaza&&blocks.has(m.id+'/facade')).map(m=>key(m,m.station)))
@@ -281,7 +349,7 @@ export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,g
       if(!rows.has(id))rows.set(id,{shell:new District(),detail:new District()})
       const {shell,detail}=rows.get(id)!
       shopHouse(shell,wall,m,stage.index,stage.theme,first?1:last?-1:0,detail)
-      sidewalk(shell,m,stage.theme,detail)
+      sidewalk(shell,m,stage.theme,detail,first,last)
      }
      continue
     }
@@ -290,8 +358,8 @@ export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,g
     if(m.rightWall)rail(b,m,1,profiles.get(m)!)
    }
   })
-  jobs.push(()=>hardware(b,section),()=>landforms(section,soil),()=>{
-   for(const s of solids)if(s.kind==='wall'&&s.family!=='rail'&&s.family!=='waiting'&&s.family!=='facade'){
+  jobs.push(()=>hardware(b,section),()=>landforms(section,soil,cut,b.concrete),()=>{
+   for(const s of solids)if(s.kind==='wall'&&s.family!=='rail'&&s.family!=='waiting'&&s.family!=='facade'&&s.family!=='terrace'){
     if(s.family==='island'){alleyIsland(b,s);continue}
     if(s.family==='cross-wall'){crossWall(b,s);continue}
     const at=local(s)

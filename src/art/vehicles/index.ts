@@ -13,10 +13,12 @@ import { center, side, strake } from './spec'
 import { wheel } from './wheel'
 import { scars, tornMount } from './damage'
 import {fractures} from './fractures'
+import type {Build} from '../../garage/build'
+import {kit} from './kit'
 import {bounded,hinge,swing} from '../../passengers/door'
 export { strake } from './spec'
 
-export function createSedan():Sedan{
+export function createSedan(spec?:Build):Sedan{
  const parts:Sedan['parts']={}
  const materials=new Map<string,T.Material>()
  const meshes:T.Mesh[]=[]
@@ -40,7 +42,7 @@ export function createSedan():Sedan{
  debris.name='detached_wheels'
  const panels:Part[]=[]
  const add:Add=(id,pivot,category)=>{
-  const panel=new Part(id,pivot,category)
+  const panel=new Part(id,pivot,category,spec)
   panels.push(panel)
   return panel
  }
@@ -49,6 +51,7 @@ export function createSedan():Sedan{
  cabin(add,doors)
  const cracked=fractures(add)
  floor(add)
+ if(spec)kit(panels,spec)
  const scarIds=strake.wheels.map((tag,i)=>{
   const id='scars_'+tag
   scars(add(id,center(i),'trim'),i)
@@ -72,10 +75,10 @@ export function createSedan():Sedan{
  const wheels=strake.wheels.map((tag,i)=>{
   const pose=group('wheel_pose_'+tag,root)
   const [x,y,z]=center(i)
-  pose.position.set(x,y,z)
+  pose.position.set(x,y-(spec?.tune.height??0)*.04,z)
   const socket=group('socket_suspension_'+tag,chassis)
   socket.position.set(x,strake.socketY,z)
-  const rotor=new Part('wheel_'+tag,[0,0,0],'wheel'), brake=new Part('brake_'+tag,[0,0,0],'metal')
+  const rotor=new Part('wheel_'+tag,[0,0,0],'wheel',spec), brake=new Part('brake_'+tag,[0,0,0],'metal',spec)
   const brakeDisc=new Part('disc_'+tag,[0,0,0],'metal')
   wheel(rotor,brake,side(i),brakeDisc)
   const disc=build(brakeDisc,pose)

@@ -25,9 +25,10 @@ function script(id:Case){
   const {car:c,hud:h}=frame
   const path=id==='alley'&&h.shortcut?{...frame,hud:{...h,connector:h.shortcut}}:frame
   const a=drive(path)
-  if(id==='rush'&&h.passenger&&-c.p.z<155){
+  // The wider sidewalks allow a longer straight approach to this facade.
+  if(id==='rush'&&h.passenger&&-c.p.z<165){
    a.throttle=1;a.brake=0;a.kick=-c.p.z>11&&c.tools.kick
-   if(-c.p.z<133)a.steer=0
+   a.steer=0
   }
   // Slow for the last downhill cars approaching their curb spaces.
   if(id==='rush'&&h.passenger&&-c.p.z>591&&-c.p.z<626){
@@ -38,7 +39,8 @@ function script(id:Case){
   if(id!=='wall')return a
   const s=-c.p.z
   if(s>=200&&s<233&&!c.airborne&&!c.rebound){
-   a.steer=.76;a.throttle=1;a.brake=0
+   // The storm channel opens on the right. Aim at the left frontage.
+   a.steer=-.76;a.throttle=1;a.brake=0
    if(c.tools.kick&&s>=202)a.kick=true
   }
   if(c.airborne&&!c.rebound&&s>200){

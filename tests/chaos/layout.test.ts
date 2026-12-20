@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {streetProps,type PropKind} from '../../src/chaos/layout'
-import {stage,streetPoint,dropStation,spacing} from '../../src/world/endless'
+import {streetProps,type CurbKind} from '../../src/chaos/layout'
+import {stage,streetPoint,dropStation,spacing,walkDepth} from '../../src/world/endless'
 
-const sizes:Record<PropKind,[number,number]>={
+const sizes:Record<CurbKind,[number,number]>={
  hotdog:[.86,.47],fruit:[1,.5],pole:[.18,.18],meter:[.16,.11],bench:[.925,.3],
  tree:[.15,.15],news:[.8,.425],sign:[.35,.305],bin:[.32,.32],planter:[.6,.29]
 }
@@ -22,7 +22,7 @@ test('Street furniture is deterministic after eviction and independent of traver
 })
 
 for(const theme of ['city','snow','dirt'] as const)test(theme+' props follow sidewalk grade, clear entrances, lanes, jumps and crossings',()=>{
- const totals:number[]=[],kinds=new Set<PropKind>()
+ const totals:number[]=[],kinds=new Set<CurbKind>()
  let closest=Infinity
  for(const index of [0,1,2,7,55,1000000]){
   const x=index*23.64,leg=stage(index,x,theme),props=streetProps(index,x,theme,index+123)
@@ -32,9 +32,10 @@ for(const theme of ['city','snow','dirt'] as const)test(theme+' props follow sid
   assert.equal(new Set(props.map(p=>p.id)).size,props.length)
   totals.push(props.length)
   assert(props.length>=(theme==='city'?500:250))
-  const sorted=[...props].sort((a,b)=>a.z-b.z)
+  const sorted=props.filter(p=>p.kind in sizes).sort((a,b)=>a.z-b.z)
   for(const [i,p] of sorted.entries()){
-   kinds.add(p.kind)
+   const kind=p.kind as CurbKind
+   kinds.add(kind)
    assert(p.r>0&&Number.isFinite(p.x+p.y+p.z+p.yaw+p.r))
    for(let j=i+1;j<sorted.length&&sorted[j].z-p.z<3;j++){
     const other=sorted[j]
@@ -49,12 +50,12 @@ for(const theme of ['city','snow','dirt'] as const)test(theme+' props follow sid
    assert(s>54&&s<spacing-54&&Math.abs(s-dropStation)>30)
    assert(!leg.crossings.some(c=>(wing.branch==='fast'||wing.branch===c.branch)&&s>c.start-6&&s<c.end+6))
    assert(!ramps.some(j=>j.branch===wing.branch&&s>j.station-12&&s<j.endStation+24))
-   const [half,depth]=sizes[p.kind]
+   const [half,depth]=sizes[kind]
    const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw)
    assert(sin*side<0)
    const zspan=wing.a.z-wing.b.z
    const center=(wing.a.z-p.z)/zspan
-   const surface=streetPoint(wing,center,p.x-streetPoint(wing,center).x,.101)
+   const surface=streetPoint(wing,center,p.x-streetPoint(wing,center).x,.047)
    assert(Math.abs(surface.y-p.y)<1e-6)
    for(const u of [-half,half])for(const v of [-depth,depth]){
     const px=p.x+cos*u+sin*v,pz=p.z-sin*u+cos*v
@@ -62,7 +63,7 @@ for(const theme of ['city','snow','dirt'] as const)test(theme+' props follow sid
     assert(f>0&&f<1)
     const width=wing.widthA+(wing.widthB-wing.widthA)*f
     const setback=width*.5-side*(px-streetPoint(wing,f).x)
-    assert(setback>.18&&setback<Math.min(width*.31,1.85),p.id)
+    assert(setback*Math.abs(sin)>3.64&&setback<walkDepth(width)-.45,p.id)
    }
    const a=streetPoint(wing,0,side*wing.widthA/2),b=streetPoint(wing,1,side*wing.widthB/2)
    const span=Math.hypot(b.x-a.x,zspan)

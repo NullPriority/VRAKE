@@ -5,8 +5,9 @@ import {Ribbon} from '../../art/world/ribbon'
 import type {Track,V} from '../../contracts'
 import {foliage} from './atlas'
 import {coastWidth} from '../endless'
+import {isReserved} from '../../urban/art/parcels'
 import {spacing,streetPoint,type EndlessStage,type EndlessPiece} from '../../world/endless'
-import {cypress,pine,bunch,undergrowth} from './plant'
+import {cypress,pine,bunch,undergrowth,spruce} from './plant'
 export {foliage} from './atlas'
 
 /** Same grid cuts and interpolation as the streaming road owner. The
@@ -50,9 +51,12 @@ export function gardenJobs(stage:EndlessStage,root:T.Group){
    const sides=axis===undefined?[-1,1]:[Math.sign(m.a.x-axis)]
    for(const k of sides){
     const plant=(u:number,offset:number)=>stagePlant(m,k,u,offset,stage.pickup.x)
+    const centre=plant(.5,4.7)
+    if(isReserved(stage,centre.x,centre.z,5.5))continue
     if(r()<.19){
      const p=plant(.5,7.42)
-     if(r()<.48)cypress(plants,p,r,3.8+3.67*r())
+     if(stage.theme==='snow')spruce(plants,p,r,4.8+4.3*r())
+     else if(r()<.48)cypress(plants,p,r,3.8+3.67*r())
      else pine(plants,p,r,4.34+r()*1.95)
     }
     for(let i=0;i<2;i++)undergrowth(plants,plant((i+r())/2,3.96+.58*r()),r,1.07+.65*r(),i%2===0)
@@ -61,7 +65,7 @@ export function gardenJobs(stage:EndlessStage,root:T.Group){
   }
  })
  jobs.push(()=>{
-  const spray=plants.mesh('Stage '+stage.index+' · maritime windbreak',foliage(),true)
+  const spray=plants.mesh('Stage '+stage.index+' · maritime windbreak',foliage(stage.theme),true)
   if(spray)root.add(spray)
  })
  return jobs

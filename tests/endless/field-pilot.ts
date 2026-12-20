@@ -16,7 +16,7 @@ const quick=process.env.PACE
 const target=Number(process.env.JOBS??1)
 assert(Number.isInteger(target)&&target>=1&&target<=3)
 if(quick)assert(/^([\d.]+,){6}[\d.]+$/.test(quick)&&quick.split(',').every(v=>Number.isFinite(+v)))
-const dir='scratch/field-r14'+(quick?'/pace':'')
+const dir=(process.env.FIELD_DIR??'scratch/field-r14')+(quick?'/pace':'')
 mkdirSync(dir,{recursive:true})
 const round=(v:number)=>+v.toFixed(3)
 async function drive(theme:DistrictTheme,name:string){

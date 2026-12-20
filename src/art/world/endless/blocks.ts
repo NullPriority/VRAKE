@@ -1,7 +1,7 @@
 import type {Solid,DistrictTheme as Theme} from '../../../contracts'
 import {District} from '../../../scenery/mesh'
 import {local} from '../../../trackside/mesh'
-import {streetPoint,type EndlessPiece} from '../../../world/endless'
+import {streetPoint,walkDepth,type EndlessPiece} from '../../../world/endless'
 
 
 const cream=0xffefca,bronze=0x87614b,glazing=0x19303e
@@ -17,7 +17,8 @@ export function shopHouse(d:District,s:Solid,m:EndlessPiece,index:number,theme:T
  const b=streetPoint(m,1,side*m.widthB*.5)
  const ground=(a.y+b.y)*.5
  const span=Math.min(s.size.z,Math.hypot(b.x-a.x,b.z-a.z))
- shopFront(d,s,side,ground,span,Math.floor(m.station/6),index,m.branch==='stunt',theme,corner,detail)
+ shopFront(d,s,side,ground,span,Math.floor(m.station/6),index,m.branch==='stunt',theme,corner,detail,
+  Math.max(0,Math.min(.83,walkDepth(Math.min(m.widthA,m.widthB))*6/span-3.45)))
  // A narrowing outside wall is the first thing seen on a long landing.
  // Point the driver down its length, back toward the through street.
  if(m.widthA-m.widthB>1.45&&m.widthA>6&&m.station%18===0){
@@ -34,12 +35,17 @@ export function shopHouse(d:District,s:Solid,m:EndlessPiece,index:number,theme:T
   }
  }
 }
-export function shopFront(d:District,s:Solid,side:number,ground:number,span:number,n:number,index:number,stunt=false,theme:Theme='city',corner=0,detail=d){
+export function shopFront(d:District,s:Solid,side:number,ground:number,span:number,n:number,index:number,stunt=false,theme:Theme='city',corner=0,detail=d,stepLimit=0){
  const depth=s.size.x,f=local(s)
  const top=s.p.y+s.size.y*.5-ground
  const base=Math.min(-2,s.p.y-s.size.y*.5-ground)
  const r=span/2
- const at=(x:number,y:number,z:number)=>f(side*(z-depth*.5),ground+y-s.p.y,side*x)
+ // A shallow wedge at a junction cannot carry projecting risers or
+ // handrails. Keep the building shell fixed and compress only the trim.
+ const at=(x:number,y:number,z:number)=>{
+  const face=z<0&&y<=3.15?z*stepLimit/.83:z
+  return f(side*(face-depth*.5),ground+y-s.p.y,side*x)
+ }
  const front=(w:number,lo:number,hi:number,z:number,tile:number,tint:number,light=.9)=>{
   d.quad(at(-w,lo,z),at(-w,hi,z),at(w,hi,z),at(w,lo,z),tint,tile,light)
  }
@@ -58,7 +64,28 @@ export function shopFront(d:District,s:Solid,side:number,ground:number,span:numb
  const commercial=corner!==0||seed%3===0||seed%8===4
  const recess=commercial?.08:.85
  d.block(at,0,(top+base)/2,(depth+recess+.05)/2,s.size.z,top-base,depth-recess-.05,body)
- front(r-.025,base,.14+foot,.033,15,bronze,.43)
+ const ashlar=snow?0x94aabb:rustic?0xaa724c:seed%2?0x9d8670:0xba9f7f
+ front(r-.025,base,.14+foot,.033,15,0x54382b,.43)
+ // Individual staggered courses stop at the angled foundation line.
+ for(let row=0;row<Math.ceil((foot+.35)*3);row++){
+  const y=foot+.14-row*.335
+  const w=span/7
+  for(let k=0;k<8;k++){
+   const l=Math.max(.055,k*w-(row%2)*w*.5),t=Math.min(span-.055,(k+1)*w-(row%2)*w*.5)
+   if(t<=l)continue
+   const stone=(x:number,h:number)=>at(x-r,h,.021)
+   detail.quad(stone(l,y-.33),stone(l,y),stone(t-.012,y),stone(t-.012,y-.33),ashlar,15,.84)
+  }
+ }
+ // Highlighted chamfer on the painted masonry belt, dark return below.
+ const belt=(x:number,w:number,y:number,z:number,h:number,c:number)=>{
+  const a=x-w/2,b=x+w/2
+  const tip=z-.062
+  detail.quad(at(a,y,z),at(a,y+h*.26,tip),at(b,y+h*.26,tip),at(b,y,z),bronze)
+  detail.quad(at(a,y+h*.26,tip),at(a,y+h*.73,tip),at(b,y+h*.73,tip),at(b,y+h*.26,tip),c)
+  detail.quad(at(a,y+h*.73,tip),at(a,y+h,z),at(b,y+h,z),at(b,y+h*.73,tip),rim)
+ }
+ belt(0,span-.18,floor-.14,-.025,.16,rim)
  // Open cross streets expose the backs of the next terrace.
  const rearBase=corner?floor:1
  const rearFloors=Math.max(1,Math.round((top-rearBase)/6.55))
@@ -75,7 +102,17 @@ export function shopFront(d:District,s:Solid,side:number,ground:number,span:numb
  if(corner){
   const x=corner*side*(s.size.z/2+.024)
   const face=(z:number,y:number)=>at(x,y,corner*side>0?z:depth-z)
-  d.quad(face(.18,foot+.12),face(.18,floor),face(depth-.16,floor),face(depth-.16,foot+.12),0xffffff,8+shop,.65)
+  d.quad(face(.18,base),face(.18,floor),face(depth-.16,floor),face(depth-.16,base),body)
+  const sidePanel=(l:number,r:number,y:number,h:number,c:number)=>{
+   const p=(z:number,v:number)=>at(x+Math.sign(x)*.024,v,z)
+   detail.quad(p(l,y),p(l,y+h),p(r,y+h),p(r,y),c)
+  }
+  sidePanel(.22,depth-.22,foot+.5,3.72,glazing)
+  for(let k=0;k<3;k++){
+   const x=1.08+k*1.4
+   const q=(z:number,y:number)=>at(corner*side*(s.size.z/2+.07),foot+y,z)
+   detail.quad(q(x-.64,.62),q(x-.64,4.08),q(x+.64,4.08),q(x+.64,.62),0xffffff,style%4)
+  }
   for(const z of [.19,depth-.17])d.block(at,x,floor/2,z,.08,floor,.17,rim)
   for(const y of [floor,top-.2])d.block(at,x,y,depth/2,.19,.21,depth,rim)
   d.quad(face(.16,base),face(.16,foot+.12),face(depth-.15,foot+.12),face(depth-.15,base),bronze)
@@ -83,14 +120,48 @@ export function shopFront(d:District,s:Solid,side:number,ground:number,span:numb
  if(commercial){
   front(r-.115,.12+foot,floor,recess,8+shop,0xffffff,.68)
   const y=foot+3.59,w=span-.61
+  for(const k of [-1,1]){
+   const x=k*(r-.34)
+   detail.block(at,x,foot*.5-.15,-.012,.58,foot+1.12,.16,ashlar)
+   belt(x,.642,foot+.31,-.103,.18,rim)
+   if(foot>.25){
+    const cx=x-k*.78
+    detail.quad(at(cx-.32,foot-.23,-.013),at(cx-.32,foot+.06,-.013),at(cx+.32,foot+.06,-.013),at(cx+.32,foot-.23,-.013),glazing)
+    for(let n=0;n<4;n++){
+     const h=foot-.195+n*.065
+     detail.quad(at(cx-.31,h,-.026),at(cx-.31,h+.023,-.026),at(cx+.31,h+.023,-.026),at(cx+.31,h,-.026),bronze)
+    }
+   }
+  }
   // Enamel trim around the commercial sign and recessed foot rail.
   detail.block(at,0,foot+4.77,.024,span-.16,.11,.044,rim)
-  detail.block(at,0,foot+.31,.027,span-.16,.17,.05,glazing)
+  const door=(r-.115)*.218
+  const width=(span-.23)*.226
+  // Split the sill at a level shop entrance. Reduce the tread depth on
+  // steeper blocks so all steps stay inside the furnishing-free edge.
+  const rises=Math.max(1,Math.ceil((foot+.15)/.215))
+  for(let i=0;i<rises;i++){
+   const h=(foot+.145)*(i+1)/rises
+   const z=.085-.84*(1-i/rises)
+   detail.block(at,door,h-.124,z+.42/rises,width+.2,.25,.86/rises,ashlar)
+   belt(door,width+.21,h-.075,z,.077,rim)
+  }
+  for(const k of [-1,1]){
+   const stop=door+k*(width/2+.04)
+   const span=Math.abs(k*(r-.14)-stop)
+   detail.block(at,stop+k*span*.5,foot+.31,.027,span,.17,.05,glazing)
+   belt(stop+k*span*.5,span,foot+.38,.006,.08,ashlar)
+   detail.block(at,stop,foot+1.42,.035,.085,2.47,.11,bronze)
+  }
+  detail.block(at,door+width*.33,foot+1.95,-.065,.045,.53,.052,0xe2b368)
   for(let i=0;i<9;i++){
    const x=w*(i/9-.5),xx=x+w/9
    const tint=snow?rim:seed%2&&i%2?cream:shade
    d.quad(at(x,y,-.89),at(x,y+.43,.04),at(xx,y+.43,.04),at(xx,y,-.89),tint)
-   d.quad(at(x,y-.19,-.89),at(x,y,-.89),at(xx,y,-.89),at(xx,y-.19,-.89),snow?shade:tint)
+   const drop=seed%2?.19:.14
+   d.quad(at(x,y-drop,-.89),at(x,y,-.89),at(xx,y,-.89),at(xx,y-drop,-.89),snow?shade:tint)
+   detail.quad(at(x,y-drop,-.895),at(x,y-drop+.019,-.895),at(xx,y-drop+.019,-.895),at(xx,y-drop,-.895),rim)
+   if(seed%2===0)detail.tri(at(x,y-drop,-.89),at((x+xx)/2,y-drop-.09,-.89),at(xx,y-drop,-.89),tint)
   }
  }else{
   const sign=seed%2?1:-1
@@ -116,14 +187,46 @@ export function shopFront(d:District,s:Solid,side:number,ground:number,span:numb
   detail.block(at,door,foot+4.16,.33,.36,.11,.34,glazing)
   for(let j=0;j<3;j++){
    const y=foot+.3+j*.16,z=.02+j*.26,w=.965
+   belt(door,w*2,y-.06,z,.065,rim)
    detail.quad(at(door-w,y-.17,z),at(door-w,y,z),at(door+w,y,z),at(door+w,y-.17,z),rim)
    detail.quad(at(door-w,y,z),at(door-w,y,z+.26),at(door+w,y,z+.26),at(door+w,y,z),rim)
+  }
+  // Dark inset returns, beveled brass pulls, and a slim descending rail.
+  for(const k of [-1,1]){
+   const x=door+k*.814
+   detail.quad(at(x,foot+.62,.045),at(x,foot+3.68,.045),at(x,foot+3.68,.83),at(x,foot+.62,.83),k===1?bronze:0x473c3b)
+   if(foot>.15||seed%4===1){
+    for(let i=0;i<3;i++){
+     const h=i*(foot+.5)/2,z=-.68+i*.66
+     detail.block(at,x,h+.648,z,.051,1.04,.051,glazing)
+    }
+    for(const q of [.26,1.12]){
+     const a=q+.02,b=q+foot+.56
+     detail.quad(at(x,a,-.74),at(x,a+.061,-.74),at(x,b+.061,.68),at(x,b,.68),glazing)
+     detail.quad(at(x-.032,a+.061,-.74),at(x+.032,a+.061,-.74),at(x+.032,b+.061,.68),at(x-.032,b+.061,.68),bronze)
+    }
+   }
+  }
+  const low=Math.max(1,Math.ceil((foot+.13)/.21))
+  for(let i=0;i<low;i++){
+   const y=(foot+.13)*(i+1)/low
+   detail.block(at,door,y-.114,-.78*(1-(i+.5)/low),1.93,.23,.8/low,ashlar)
   }
   const x=-sign*1.04,w=span-2.11
   d.block(at,x,foot+2.5,.5,w,4.94,.77,body)
   d.quad(at(x-w*.5,foot+.31,.09),at(x-w*.5,floor,.09),
    at(x+w*.5,floor,.09),at(x+w*.5,foot+.31,.09),0xffffff,4+style%4,.64,.502,0)
   detail.block(at,x,foot+.79,.084,w-.2,.18,.15,rim)
+  if(seed%2===0){
+   const xp=x+sign*w*.219
+   detail.block(at,xp,foot+1.03,-.12,w*.3,.27,.43,bronze)
+   belt(xp,w*.32,foot+1.112,-.32,.092,shade)
+   for(let j=0;j<7;j++){
+    const q=xp+w*.039*(j-3),h=foot+1.32+Math.cos(j*5)*.055
+    detail.tri(at(q-.16,foot+1.15,-.16),at(q,h+.095,-.28),at(q+.13,foot+1.15,-.24),j%2?0x49794a:0x286748)
+    if(j%2)detail.quad(at(q-.04,h-.04,-.307),at(q-.031,h+.062,-.305),at(q+.047,h+.051,-.303),at(q+.046,h-.063,-.302),j%3?0xff9165:cream)
+   }
+  }
  }
  for(const k of [-1,1])d.block(at,k*(r-.15),floor*.5,.46,.226,floor,.92,rim)
  const count=Math.max(1,Math.round((top-floor)/6.55))
@@ -160,6 +263,8 @@ export function shopFront(d:District,s:Solid,side:number,ground:number,span:numb
   const y=floor+rise*j
   const w=width/2+.115,z=-projection-.125
   front(w,y-.019,y+.151,z,15,rim)
+  belt(0,w*2,y+.122,z,.082,rim)
+  if(j>0)belt(0,w*2,y-.116,z+.10,.10,shade)
   detail.quad(at(-w,y-.019,z),at(-w,y-.019,z+.25),at(w,y-.019,z+.25),at(w,y-.019,z),rim)
   detail.quad(at(-w,y+.151,z),at(-w,y+.151,z+.25),at(w,y+.151,z+.25),at(w,y+.151,z),rim)
  }
@@ -178,9 +283,25 @@ export function shopFront(d:District,s:Solid,side:number,ground:number,span:numb
  }
  d.block(at,0,top-.24,-.42,span,.25,1.21,shade)
  d.block(at,0,top-.06,.08,span+.055,.18,2.61,rim)
+ belt(0,span,top-.41,-1.03,.174,shade)
+ for(let i=-4;i<=4;i++){
+  const x=i*span*.106
+  const corbel=(x:number,y:number)=>at(x,y,-1.04)
+  detail.quad(corbel(x-.083,top-.56),corbel(x-.108,top-.36),corbel(x+.108,top-.36),corbel(x+.083,top-.56),rim)
+ }
  if(seed%3===1){
   const peak=top+1.64
   d.tri(at(-half,top,-.92),at(0,peak,-.92),at(half,top,-.92),body)
+  const vent=(w:number,y:number,h:number,z:number,c:number)=>detail.quad(at(-w,y,z),at(-w,y+h,z),at(w,y+h,z),at(w,y,z),c)
+  if(seed%2===0)for(const k of [-1,1]){
+   const x=k*half
+   detail.quad(at(x*.77,top+.035,-.95),at(x*.77,top+.138,-.95),at(0,peak-.211,-.95),at(0,peak-.321,-.95),shade)
+   detail.tri(at(k*.74,top+.208,-.981),at(k*.74,top+.671,-.981),at(k*1.579,top+.208,-.981),rim)
+  }
+  vent(.55,top+.19,.83,-.966,rim)
+  vent(.465,top+.25,.68,-.984,glazing)
+  for(let i=0;i<6;i++)vent(.45,top+.3+i*.105,.057,-1.01,shade)
+  belt(0,1.25,top+.13,-.95,.13,rim)
   for(const k of [-1,1]){
    const x=k*half
    d.quad(at(x,top,-1),at(x,top+.18,-1),at(0,peak+.18,-1),at(0,peak,-1),rim)
@@ -198,14 +319,16 @@ export function shopFront(d:District,s:Solid,side:number,ground:number,span:numb
 
 /** Flush enough for a wheel to mount, with a beveled curb at the edge.
  * Draw only on the outer shoulder of a lot that still owns a wall. */
-export function sidewalk(d:District,m:EndlessPiece,theme:Theme='city',detail=d){
+export function sidewalk(d:District,m:EndlessPiece,theme:Theme='city',detail=d,first=false,last=false){
  const side=m.plaza
  if(!side)return
  const snow=theme==='snow',dirt=theme==='dirt'
  const row=Math.floor(m.station/6)
  const p=(t:number,u:number,h:number)=>{
   const width=m.widthA+(m.widthB-m.widthA)*t
-  return streetPoint(m,t,side*(width*.5-u*Math.min(width*.31,1.85)),h)
+  const end=Math.min(first?t:1,last?1-t:1)
+  const rounding=Math.max(0,1-end*3.6)
+  return streetPoint(m,t,side*(width*.5-u*walkDepth(width)*(1-.17*rounding*rounding)),h)
  }
  function strip(a:number,b:number,u:number,v:number,h:number,k:number,c:number,layer=d){
   layer.quad(p(a,u,h),p(a,v,k),p(b,v,k),p(b,u,h),c)
@@ -213,15 +336,60 @@ export function sidewalk(d:District,m:EndlessPiece,theme:Theme='city',detail=d){
  const pale=snow?0xecf6ff:dirt?0xc99a68:0xd8c9ae
  const joint=snow?0xafc0cd:dirt?0x91644b:0x71675e
  const curb=row%7===1&&!snow&&!dirt?0xcb4834:pale
+ // Keep the bevel low enough for a tire to mount. Recess the joins
+ // in the pedestrian path and set a warmer furnishing strip along the curb.
+ const broad=Math.min(m.widthA,m.widthB)>4
+ const paving=snow?0xc8d6de:dirt?0xb08e62:0xb8a290
+ const stones=broad?4:2
  for(let j=0;j<4;j++){
   const a=j*.25,b=a+.25
-  strip(a,b,0,.88,.089,.089,joint)
-  strip(a+.003,b-.003,0,.868,.101,.101,j%3===row%3&&!snow&&!dirt?0xc6b9a2:pale)
-  strip(a,b,.88,.978,.106,.106,curb)
-  strip(a,b,.978,1,.106,.006,curb)
+  strip(a,b,0,.94,.034,.034,joint)
+  for(let i=0;i<stones;i++){
+   const u=i*.67/stones,v=(i+1)*.67/stones
+   const tone=(i*3+j+row)%7===1&&!snow&&!dirt?0xc6b9a2:pale
+   strip(a+.002,b-.002,u,v-.002,.046,.046,tone)
+  }
+  strip(a+.002,b-.002,.671,.934,.047,.047,paving)
+  strip(a,b,.94,.967,.069,.069,curb)
+  strip(a,b,.967,1,.069,.006,curb)
+  if(!broad)continue
+  if(j===0&&first||j===3&&last){
+   // Carry the exposed slab around the return with a painted radius.
+   const f=first&&j===0?0:1,into=f?-1:1
+   for(let i=0;i<8;i++){
+    const l=i*.106,r=l+.106
+    const corner=(u:number,t:number,y:number)=>p(f+into*t,u,y)
+    d.quad(corner(l,0,.066),corner(r,0,.066),corner(r,.031,.066),corner(l,.031,.066),curb)
+    d.quad(corner(l,0,.066),corner(l,0,-.06),corner(r,0,-.06),corner(r,0,.066),joint)
+   }
+  }
+  if(j===1&&row%5===1){
+   // Recessed service vault with a brass pull and slotted cover.
+   strip(.275,.471,.498,.635,.054,.054,glazing,detail)
+   strip(.282,.464,.503,.63,.057,.057,0x77766d,detail)
+   for(let i=0;i<7;i++)strip(.302+i*.021,.309+i*.021,.515,.618,.06,.06,0x514f48,detail)
+   strip(.32,.426,.547,.588,.063,.063,bronze,detail)
+  }
+  if((row+j)%3===0){
+   for(let i=1;i<7;i++){
+    const start=a+.018+i*.026,u=.025+((row*47+i*79)%580)/1000
+    strip(start,start+.004+i*.001,u,u+.012,.054,.054,0xaa9980,detail)
+   }
+  }
+  // Thin contrasting course and staggered cobbles, batched into the
+  // existing close-up building layer so distant blocks stay inexpensive.
+  strip(a,b,.661,.668,.057,.057,bronze,detail)
+  for(let k=0;k<3;k++){
+   const u=.675+k*.085
+   const tint=(row+k+j)%3===0?joint:paving
+   for(let stone=0;stone<3;stone++){
+    const start=a+stone/12
+    strip(start+.003,start+.08,u,u+.079,.055,.055,tint,detail)
+   }
+  }
   if(j===2&&row%3===1){
-   strip(a,b,.62,.825,.114,.114,glazing,detail)
-   for(let k=0;k<8;k++)strip(a+k/32,a+k/32+.014,.62,.825,.12,.12,0x686560,detail)
+   strip(a,b,.846,.926,.066,.066,glazing,detail)
+   for(let k=0;k<8;k++)strip(a+k/32,a+k/32+.014,.846,.926,.07,.07,0x686560,detail)
   }
  }
 }

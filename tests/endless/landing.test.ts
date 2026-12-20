@@ -1,3 +1,4 @@
+import {conflicts} from '../../src/urban/clearance'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {stage,streetPoint} from '../../src/world/endless'
@@ -16,7 +17,7 @@ test('Plazas meet the unmodified deck and have an upright physical building on e
     const solids=new Map(course.solids.map(s=>[s.id,s]))
     const roads=new Map(course.pieces.filter(m=>!m.crossing&&!m.plaza&&!m.shortcut&&m.kind!=='launch').map(m=>[m.branch+'/'+m.station,m]))
     const plazas=course.pieces.filter(m=>m.plaza)
-    assert.equal(plazas.filter(m=>m.leftWall||m.rightWall).length,course.solids.filter(s=>s.family==='facade').length)
+    assert.equal(plazas.filter(m=>m.leftWall||m.rightWall).length,course.solids.filter(s=>s.family==='facade'&&s.id.endsWith('/facade')).length)
     for(const wing of plazas){
       const side=wing.plaza!
       const main=roads.get(wing.branch+'/'+wing.station)!
@@ -26,7 +27,21 @@ test('Plazas meet the unmodified deck and have an upright physical building on e
       const box=solids.get(wing.id+'/facade')!
       if(!wing.leftWall&&!wing.rightWall){
         assert(!box)
-        assert(course.crossings.some(c=>c.branch===wing.branch&&c.side===-side&&c.start<=wing.station&&c.end>=wing.endStation))
+        if(wing.access){
+          const a=streetPoint(wing,0,side*wing.widthA/2),b=streetPoint(wing,1,side*wing.widthB/2)
+          const p=streetPoint(wing,.5,side*(wing.widthA+wing.widthB)/4)
+          const radius=.65*(Math.hypot(b.x-a.x,b.z-a.z)+.85)+2.32
+          assert(conflicts(course.features??[],p,radius+.001),wing.id)
+          continue
+        }
+        const cross=course.crossings.some(c=>c.branch===wing.branch&&c.side===-side&&c.start<=wing.station&&c.end>=wing.endStation)
+        if(!cross){
+          const turnout=course.features?.find(f=>f.kind==='transfer')?.decks.filter(d=>!d.visualOnly&&d.role!=='wall')
+          for(const t of [0,1]){
+            const edge=streetPoint(wing,t,side*(t?wing.widthB:wing.widthA)/2)
+            assert(turnout?.some(d=>d.points.some(p=>Math.hypot(p.x-edge.x,p.y-edge.y,p.z-edge.z)<.01)),wing.id)
+          }
+        }
         continue
       }
       assert.equal(box.kind,'wall')

@@ -31,6 +31,10 @@ export class Flight {
  skim=0
  surge=0
  scrub=0
+ rollHeld=0
+ rollDirection=0
+ launchRoll=0
+ launchPitch=0
  pitchHeld=0
  yawHeld=0
  flip=false
@@ -40,14 +44,18 @@ export class Flight {
  flowBoost?:Car['flowBoost']
 
  // The first third of a second of full pitch is still fine adjustment.
- // A longer press opens up the torque range. Release brakes rotation,
- // independent of where the car is pointing. Yaw follows the same idea.
+ // A longer press opens up the torque range. Neutral damps a driver-
+ // initiated spin, while strong launch momentum needs active opposition.
  controls(a:Actions,airborne:boolean){
    if(!airborne){
+     this.rollHeld=this.rollDirection=this.launchRoll=this.launchPitch=0
      this.pitchHeld=this.yawHeld=0
      this.flip=this.yawControl=false
      return
    }
+   const direction=Math.sign(a.roll)
+   this.rollHeld=Math.abs(a.roll)>.78?(direction===this.rollDirection?this.rollHeld+1:1):0
+   this.rollDirection=direction
    this.pitchHeld=Math.abs(a.pitch)>.78?this.pitchHeld+1:0
    this.yawHeld=a.steer?this.yawHeld+1:0
    if(this.pitchHeld>36)this.flip=true

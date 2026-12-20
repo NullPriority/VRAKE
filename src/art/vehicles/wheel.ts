@@ -1,4 +1,4 @@
-import { tau, type Finish, type P, type Part, type UV } from './forge'
+import { lerp, tau, type Finish, type P, type Part, type UV } from './forge'
 import {strake} from './spec'
 
 /**
@@ -7,7 +7,8 @@ import {strake} from './spec'
  * This keeps the tire tread, flange and hub inside the same physical sweep.
  */
 export function wheel(rotor:Part,carrier:Part,sign:number,disc:Part=rotor){
- const R=strake.tireRadius,W=strake.tireWidth*.5
+ const tires=rotor.spec?.tune.tires??0,style=rotor.spec?.wheels??0
+ const R=strake.tireRadius+.02*tires,W=strake.tireWidth*.5+.01*tires
  const radial=(x:number,r:number,a:number):P=>[sign*W*x,R*r*Math.cos(a),R*r*Math.sin(a)]
  const offset=(x:number,r:number,a:number,t:number):P=>
   [sign*W*x,R*(r*Math.cos(a)-t*Math.sin(a)),R*(r*Math.sin(a)+t*Math.cos(a))]
@@ -119,6 +120,7 @@ export function wheel(rotor:Part,carrier:Part,sign:number,disc:Part=rotor){
   rotor.loft('graphite',socket(.522,.022,6),socket(.548,.016,6))
   shade(rotor,[.136,.137,.17],()=>dot(rotor,'steel',lug,.162,.55,.016),.51,.34)
 
+  if(style)continue
   // Each spoke has a dark load-bearing web. It flares into the rim and the central
   // star. A separate, softly bevelled machined face follows the convex casting.
   const spine=(x:number,r:number,t:number)=>offset(x,r,a+.1*(r-.22)-sign*.062*Math.sin((r-.2)*6),t)
@@ -139,6 +141,40 @@ export function wheel(rotor:Part,carrier:Part,sign:number,disc:Part=rotor){
    const [t,drop]=bevel[Math.round(u*(bevel.length-1))]
    return spine(x-drop,r,t*h)
   }),.26,.57)
+ }
+ if(style){
+  // Each face is a casting with a bevel, a return and an inset web. The
+  // mesh style crosses two contra-swept layers, the fan has pitched vanes.
+  const count=[0,6,9,17,12][style]
+  if(style===4){
+   ring('aluminum',[[.56,.201],[.713,.255],[.87,.36],[.906,.39],[.91,.512],[.88,.547]],48)
+   ring('graphite',[[.88,.547],[.745,.551],[.694,.66],[.856,.665]],48)
+  }
+  ring('aluminum',[[.83,.67],[.896,.68],[.907,.718],[.885,.726]],48)
+  ring('tangerine',[[.898,.68],[.912,.689],[.912,.697]],48)
+  for(let i=0;i<count;i++){
+   const a=tau*i/count
+   for(const direction of style===2?[-1,1]:[1]){
+    const spoke=(u:number,v:number,drop=0)=>{
+     const r=lerp(style===4?.51:.21,.708,v)
+     const sweep=style===2?.37*direction:style===3?.31:style===1?-.07:.04
+     const t=2*u-1
+     const w=style===1?.073+.038*(v*2-1)**4:style===2?.024:style===3?.026+.047*v:.081
+     const depth=style===4?.91:.5+(style===3?.356:.423)*Math.sin(1.67*v)+.041*direction
+     const tilt=style===3?.086*t:0
+     return offset(depth-.021*t**6-drop+tilt,r,a+v*sweep*sign,w*t)
+    }
+    rotor.grid('aluminum',4,6,spoke)
+    if(style===3){
+     rotor.grid('steel',1,6,(u,v)=>spoke(.91+.09*u,v,-.012))
+     rotor.grid('graphite',1,6,(u,v)=>spoke(.16*u,v,-.006))
+    }
+    for(const e of [0,1])rotor.grid('graphite',2,6,(u,v)=>spoke(e,v,.15*u))
+    if(style===1)rotor.grid('graphite',2,4,(u,v)=>spoke(.36+.28*u,.19+.6*v,-.012))
+   }
+   if(style===4)dot(rotor,'graphite',a,.46,.915,.033,7)
+   if(style===2)for(let j=0;j<3;j++)dot(rotor,'steel',a+tau*j/27,.716,.922,.013,6)
+  }
  }
  // Orange caliper over the rearward edge of the disc. The castings sit
  // outside the swept spoke and disc volumes. The rear bridge clears the rim.

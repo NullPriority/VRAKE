@@ -52,7 +52,7 @@ test('Street crests share the asphalt and distant detail is culled without rebui
    assert(!near.visible)
    saved+=detail.geometry.index!.count/3
   })
-  assert(groups>10&&saved>10000)
+  assert(groups>10&&saved>10000&&saved<300000,'District detail must stay within 300k culled triangles')
   console.log('Facade groups and cullable triangles',groups,saved)
  }finally{env.dispose()}
 })

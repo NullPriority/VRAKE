@@ -1,4 +1,6 @@
 import * as T from 'three/webgpu'
+import {boroughJobs} from '../urban/boroughs'
+import {streets} from '../urban/render'
 import {createEnvironment} from '../art/world'
 import {buildStreets} from '../world/streets'
 import {stage,spacing} from '../world/endless'
@@ -53,6 +55,7 @@ export function airWorld(parent:T.Group,lines:RunLine[]){
   const leg=stage(id,x,theme),root=new T.Group()
   root.name='Flight / '+id+' · '+leg.title
   const tasks=[
+   ()=>streets(leg,root,palette),...boroughJobs(leg,root),
    ...avenueJobs(leg,root,palette,coast.grass,buildings),
    ...sceneryJobs(leg,root),...gardenJobs(leg,root),
    ()=>dressBiome(leg,root),()=>signs(leg,root,palette.fixtures)
@@ -80,6 +83,7 @@ export function airWorld(parent:T.Group,lines:RunLine[]){
    part.root.visible=!part.tasks.length
    const center=-pose.p.z-i*spacing
    for(const o of part.root.children){
+    if(o.userData.canopy!==undefined)o.visible=false
     const {station,length}=o.userData
     if(station!==undefined)o.visible=station<center+510&&station+length>center-360
    }

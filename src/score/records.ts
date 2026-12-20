@@ -46,7 +46,7 @@ export async function ticket(line:RunLine){
 export async function scores(b:Ladder,includeDemos=true){
  const k=ladderKey(b)
  const list=shelf(b).catch(()=>memory.get(k)??[])
- if(includeDemos&&b.seed===42&&b.drive==='awd'&&!club.has(k)){
+ if(includeDemos&&!b.tune&&b.seed===42&&b.drive==='awd'&&!club.has(k)){
   const url=import.meta.env.BASE_URL+'ghosts/'+(b.mode==='fare'?b.theme:'descent')+'.json'
   club.set(k,fetch(url).then(r=>r.json()).then(r=>r.rules===ruleId?r.lines:[]).catch(()=>[]))
  }

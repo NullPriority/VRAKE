@@ -1,0 +1,35 @@
+<!doctype html><style>body{margin:0}</style><canvas id="game"></canvas>
+<script type="module">
+import * as T from 'three/webgpu'
+import {createDownhill} from '../../src/art/world/endless'
+import {createEndlessTrack} from '../../src/world'
+import {setScene} from '../../src/render/scene'
+import {createSedan} from '../../src/art/vehicles'
+import {setupFlow} from '../../src/flow'
+import {Chase} from '../../src/camera'
+import {daylight} from '../../src/dev/graphics/settings'
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,1200)
+const gfx=await setScene(scene,camera,document.querySelector('canvas'),s=>window.failure=s)
+const sedan=createSedan()
+sedan.taxi(true)
+const track=createEndlessTrack(0,{seed:42,theme:'city',drivetrain:'awd'})
+setupFlow(track)
+const env=createDownhill(track)
+scene.add(sedan.root,env.root)
+gfx.track(track)
+window.shoot=(frame,eye,target)=>{
+ const cameraRig=new Chase(camera)
+ cameraRig.track(track)
+ sedan.apply(frame.car)
+ env.apply(frame)
+ cameraRig.show(frame.car,1/60,daylight,false,frame.hud.tick)
+ if(eye){
+  camera.position.fromArray(eye)
+  camera.lookAt(...target)
+  camera.fov=44
+  camera.updateProjectionMatrix()
+ }
+ gfx.draw(frame,false,cameraRig.lens,0)
+ return gfx.info().backend
+}
+</script>

@@ -18,7 +18,7 @@ export function fascias(add:Add){
    optics(add,face,front,k,panel,cut)
   }
   brow(face)
-  skin(face,skinPoint,'petrol',a=>ledge(Math.abs(a)),edge,holes,[...across,...columns],front?undefined:ribbon)
+  skin(face,skinPoint,'petrol',a=>ledge(Math.abs(a)),edge,holes,[...across,...columns],front||face.spec?.livery?undefined:ribbon)
   valance(face,point,front,ledge)
  }
 }

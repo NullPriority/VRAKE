@@ -49,6 +49,35 @@ function elevations(){
     rect(x-w*.5-12,y-10,w+24,185,'#3a242192')
     rect(x-w*.5-11,y-11,w+22,170,sand)
     glass(x-w*.5,y,w,147,trim[i],random()<.17)
+    // Warm rooms, gathered linen, partial blinds and reflected rooflines.
+    const left=x-w/2
+    ctx.save()
+    ctx.beginPath();ctx.rect(left+2,y+3,w-4,139);ctx.clip()
+    if((j+row+i)%3===0){
+     for(let k=0;k<18;k++)rect(left+3,y+3+k*4,w-6,1.9,'#d7d0bc69')
+    }else{
+     for(const side of [-1,1]){
+      for(let k=0;k<6;k++){
+       const f=(k+1)/6
+       ctx.fillStyle=k%2?'#edd6a747':'#ab61382b'
+       const o=x+side*w*.5
+       ctx.beginPath();ctx.moveTo(o,y+2);ctx.lineTo(o-side*w*.24*f,y+2)
+       ctx.quadraticCurveTo(o-side*w*.11*f,y+63,o-side*w*.08*f,y+101)
+       ctx.lineTo(o-side*w*.16*f,y+148);ctx.lineTo(o,y+148);ctx.fill()
+      }
+     }
+    }
+    for(let k=0;k<9;k++)rect(left+k*w/9,y+93+random()*28,w/9,65,'#15213740')
+    rect(x-2,y,4,147,trim[i]);rect(left,y+48,w,4,trim[i])
+    if(i%2===0)rect(left,y+99,w,3,trim[i])
+    ctx.restore()
+    if((i*5+j+row*3)%5===1){
+     rect(left-4,y+139,w+8,15,'#482d2b');rect(left-6,y+139,w+12,4,'#bd7256')
+     for(let k=0;k<70;k++){
+      rect(left+random()*w,y+127+random()*12,5,11,['#183e33','#53874d','#83ae54'][k%3])
+      if(k%4===0)rect(left+random()*w,y+125+random()*11,6,6,k%8?'#ff8356':'#ffe29c')
+     }
+    }
     // Stained transoms, scalloped pediment and rain trails below the sill.
     if(n===1){
      for(let k=0;k<6;k++)rect(x-w*.5+3+k*w/6,y+3,w/6-6,20,k%2?'#ecd27c':'#8bbfc4')
@@ -76,7 +105,7 @@ function elevations(){
   rect(0,0,512,512,night)
   rect(0,0,512,141,awnings[i])
   for(const y of [27,121])rect(19,y,474,4,sand)
-  ctx.font='900 52px Arial';ctx.textAlign='center';ctx.textBaseline='middle'
+  ctx.font=(i===4?'bold 42px Georgia':i===2?'italic bold 47px Georgia':'900 47px Arial');ctx.textAlign='center';ctx.textBaseline='middle'
   ctx.fillStyle='#1b1525';ctx.fillText(names[i],257,82,429)
   ctx.fillStyle='#fff5d1';ctx.fillText(names[i],255,78,429)
   for(let j=0;j<4;j++){
@@ -87,16 +116,47 @@ function elevations(){
     rect(x+78,280,6,66,sand)
     rect(x+3,161,90,13,awnings[i])
    }else{
-    rect(x+7,328,84,49,'#1f303a')
-    for(let k=0;k<7;k++){
-     const height=18+random()*43
-     rect(x+9+k*11,328-height,9,height,['#e6a44b','#ef683a','#dcdeac','#4d959b'][(k+i)%4])
+    if(i===2||i===3||i===6){
+     for(let shelf=0;shelf<3;shelf++){
+      const h=305+shelf*40
+      rect(x+2,h,94,11,'#4c2d23');rect(x+2,h,94,3,'#e4a366')
+      for(let k=0;k<4;k++){
+       const cx=x+13+k*23
+       ctx.fillStyle=i===2?'#8e4829':i===6?'#101520':['#ef5953','#b0c849','#ff992d'][shelf]
+       ctx.beginPath();ctx.ellipse(cx,h-8,10,7,0,0,2*Math.PI);ctx.fill()
+       ctx.fillStyle=i===2?'#ffca73':i===6?'#ffc7a1':'#fff6bc'
+       ctx.beginPath();ctx.ellipse(cx-2,h-10,i===2?8:4,i===2?5:2,-.2,0,2*Math.PI);ctx.fill()
+       if(i===2)for(let z=0;z<3;z++)rect(cx-6+z*4,h-14,2,6,'#b76732')
+      }
+     }
+    }else if(i===4){
+     for(const k of [-1,1])for(let u=0;u<8;u++)rect(x+48+k*(20+u*3),255,4,155,u%2?'#773436':'#a95842')
+     rect(x+36,310,27,18,sand);rect(x+47,328,5,32,'#ffbe66');rect(x+30,361,37,8,night)
+    }else if(i===5||i===1){
+     rect(x+10,260,78,131,'#ecbb68')
+     rect(x+13,263,72,125,night)
+     const hue=['#e75b4d','#54afb3','#dcab51','#8554cf'][j]
+     rect(x+14,264,70,84,hue)
+     ctx.fillStyle=sand;ctx.beginPath();ctx.arc(x+48,299,22,0,Math.PI*2);ctx.fill()
+     for(let k=0;k<8;k++)rect(x+14+k*8,316+random()*27,9,17,night)
+     rect(x+22,356,54,5,hue);rect(x+29,369,40,3,sand)
+    }else{
+     rect(x+10,352,77,35,'#8b4530')
+     for(let k=0;k<24;k++)rect(x+12+random()*64,302+random()*18,10,43,k%2?'#488b48':'#266148')
     }
+    rect(x+2,261,94,3,'#ffffe46b')
    }
   }
   rect(0,133,512,85,wash('#0d111ddb','#0d111d00',133,85))
   rect(0,412,512,100,'#443739')
   for(let j=0;j<6;j++)rect(0,414+j*12,512,2,'#211923')
+  // Glazed entrance reaches the threshold between the wainscot panels.
+  rect(253,390,110,122,night);rect(261,393,94,89,awnings[i])
+  rect(266,399,83,78,'#22191988')
+  rect(258,479,100,9,'#ddad64')
+  rect(261,268,94,6,sand)
+  rect(282,288,51,29,'#132533')
+  ctx.font='bold 15px Arial';ctx.fillStyle=sand;ctx.fillText('OPEN',308,303)
  })
  rect(1536,1536,512,512,'#ffffff')
  return sheet

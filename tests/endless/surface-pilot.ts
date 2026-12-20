@@ -87,7 +87,8 @@ export function surfacePilot(theme:'snow'|'dirt',order:Risk[]=['safe','stunt','f
    if(!to||distance(c.p,to)<1.8)return halt()
    const path=riding&&choice?[...choice.via,to]:[c.p,...(h.connector??connector),to]
    if(riding)connector=choice?.connector??[]
-   route=guide(path,riding?risk:'pickup',snow,h.theme==='dirt'&&stage>0)
+   // Slow at the first dusty fork too. A late turn clips the raised median.
+   route=guide(path,riding?risk:'pickup',snow,h.theme==='dirt')
    previous=id
    offset=0
   }

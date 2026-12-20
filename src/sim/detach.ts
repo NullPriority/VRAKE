@@ -15,13 +15,12 @@ const moment=(b:R.RigidBody)=>{
 }
 const mass=profile.wheel.reservedKg
 const remainder=profile.massKg.corner-mass
-const radius=profile.spring.radius, width=profile.wheel.width
-const axial=.5*mass*radius**2, radial=mass*(3*radius**2+width**2)/12
+
 
 // Principal frame for the remaining rigid carrier after subtracting the
 // rotating cylinder and BOTH parallel-axis offsets. Symmetric 3x3, computed
 // once per failed mount. Plane rotations accumulate in the Rapier local frame.
-function remainingInertia(diagonal:V,r:V,axle:V){
+function remainingInertia(diagonal:V,r:V,axle:V,axial:number,radial:number){
   const d=components(diagonal),a=components(axle),p=components(r)
   const k=mass*profile.massKg.corner/remainder
   const m=d.map((v,i)=>d.map((_,j)=>
@@ -48,14 +47,16 @@ function remainingInertia(diagonal:V,r:V,axle:V){
   return {q,values}
 }
 
-export function detach(world:R.World,r:Rail,tick:number,substep:number,epoch:number){
+export function detach(world:R.World,r:Rail,tick:number,substep:number,epoch:number,
+  radius:number=profile.spring.radius,width:number=profile.wheel.width){
+  const axial=.5*mass*radius**2,radial=mass*(3*radius**2+width**2)/12
   const b=r.body,q=b.rotation(),w=b.angvel(),v=b.linvel(),origin=b.worldCom()
   const initialL=moment(b)
   const local=sub(r.socket,scale(Y,r.length))
   const p=sum(origin,rotate(q,local))
   const turn=rotation(Y,r.wheel.steer),axle=rotate(turn,X)
   const orientation=mul(mul(q,turn),rotation(X,r.wheel.spin))
-  const residual=remainingInertia(b.principalInertia(),local,axle)
+  const residual=remainingInertia(b.principalInertia(),local,axle,axial,radial)
   const com=scale(local,-mass/remainder)
   const config=profile.wheel
 

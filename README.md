@@ -2,6 +2,21 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. The demo is unranked. Runs save on this device. You can choose to share a verified ghost.
 
+## City shortcuts and the custom shop
+
+For a first tour, [watch Velvet clear Red and land on Yellow](https://nullpriority.com/VRAKE/?watch=crossover&look=poolside). This two-fare input recording runs 112 seconds. The jump is 29 seconds in. The car exits a long Blue curve onto an uphill spur to the right. Angle across the lower road and match the bank at the far end. The fare destination changes on supported touchdown.
+
+| Recorded drive | What to try |
+|---|---|
+| [Sunset Parking](https://nullpriority.com/VRAKE/?watch=garage&look=night-bus) | Take the outer Blue line before the first jump. Break through the parking grille, leave across the roof, then take the garden cut, stepped streets and landslide bypass. |
+| [Spillway and Crown Circle](https://nullpriority.com/VRAKE/?watch=spillway) | Use Yellow's outside edge, carry momentum across the dry channel and skim the center island. |
+| [Moving transporter](https://nullpriority.com/VRAKE/?watch=carrier) | Catch the lowered tail of a moving hauler on Blue. |
+| [Market](https://nullpriority.com/VRAKE/?watch=chaos) | Drive the space between the storefronts and sidewalk carts. A string of small impacts builds the property tip. |
+
+In **Garage**, drag to orbit. Select a look, then choose fenders, wheels, bumpers, hood, rear wing, finish and graphics. Paint exposes six channels, each with 50 swatches and RGB adjustments. Setup gives three steps each for ride height, anti-roll response and tire size. Save three local builds. Apply keeps a configuration through reload. Cancel returns to the original. The shared board uses mechanical stock settings with unrestricted paint and bodywork. Tuned ghosts stay in separate device boards.
+
+The initial air-control response is gentle. A ramp that catches one side starts a rotation. Hold the same direction to carry it farther, release for momentum or countersteer to slow the roll. A full flat takeoff roll still needs a long jump and sustained input.
+
 ## Start a shift
 
 Choose one of eight drivers on the title screen, then open **Streets & car** for Harbor Heights, Copper Gulch or Frostline. Asphalt, loose dirt and snow change braking and cornering. Try [a free city drive](https://nullpriority.com/VRAKE/?mode=fare&theme=city&sandbox=1), [dirt](https://nullpriority.com/VRAKE/?mode=fare&theme=dirt&sandbox=1) or [snow](https://nullpriority.com/VRAKE/?mode=fare&theme=snow&sandbox=1).

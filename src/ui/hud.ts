@@ -405,6 +405,19 @@ class StageChart {
     ctx.stroke()
    }
    ctx.setLineDash([])
+   for(const f of course.features??[]){
+    if(f.kind==='driveway'||f.kind==='median')continue
+    const active=h.diversion?.label===f.name
+    ctx.beginPath()
+    for(const p of f.guide)ctx.lineTo(p.x,p.z)
+    ctx.lineWidth=Math.max(3/scale,f.width*.54);ctx.strokeStyle='#102838';ctx.stroke()
+    ctx.lineWidth=(active?2.6:1.5)/scale;ctx.strokeStyle=f.kind==='transfer'?'#ff98d6':active?'#fff8b8':'#77dec7'
+    ctx.setLineDash([4/scale,2/scale]);ctx.stroke();ctx.setLineDash([])
+    if(f.launch){
+     ctx.fillStyle=ctx.strokeStyle;ctx.beginPath()
+     ctx.arc(f.launch.x,f.launch.z,2.8/scale,0,Math.PI*2);ctx.fill()
+    }
+   }
    ctx.lineWidth=1.6/scale;ctx.strokeStyle='#ffdf41';ctx.stroke(current.ramp)
    for(const solid of course.solids){
     if(solid.kind!=='prop'||s.car.broken.includes(solid.id))continue
@@ -483,6 +496,13 @@ class StageChart {
   }
   for(const r of routes)if(r!==route)trace(r.via,downhill[r.risk].color,false)
   if(route)trace(route.via,downhill[route.risk].color,true)
+  for(const f of course.features??[]){
+   if(f.kind==='median'||f.kind==='driveway')continue
+   const active=h.diversion?.label===f.name&&h.diversion.active
+   ctx.setLineDash(active?[]:[3,2])
+   trace(f.guide,f.kind==='transfer'?'#ff98d6':'#77dec7',!!active)
+   ctx.setLineDash([])
+  }
   if(h.connector?.length)trace(h.connector,orange,!h.cut)
   if(h.shortcut?.length)trace(h.shortcut,'#ffdc61',!!h.cut)
   for(const r of routes){
@@ -1189,6 +1209,10 @@ export class DrivingHud {
         const cross=h.crossroad
         const turn=(cross.side<0?'←':'→')+' '+cross.name
         caution=cross.active?'Crossing to '+cross.name:turn+'   ·   '+(cross.distance<3?'Turn here':yards(cross.distance))
+      }
+      if(h.diversion&&!h.service&&!c.roof){
+        const hint=h.diversion
+        if(hint.active||!h.crossroad?.active)caution=(hint.active?'':hint.side>0?'→ ':'← ')+hint.label+(hint.active?'  ·  +'+hint.points:'  ·  '+yards(hint.distance))
       }
       if(h.endless&&!h.service&&target&&distance<26){
         caution=h.stopHint??(c.speed<=coastSpeed?(near?'Release gas · Auto brake':'Center for extra tips'):keys[8]+'   Slow below 14 mph')

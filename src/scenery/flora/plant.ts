@@ -21,7 +21,7 @@ function bark(b:Ribbon,start:V,end:V,r0:number,r1:number,n=5){
 
 /** Local upright blades and inclined boughs have different slopes on the
  * cross planes. No normal or position faces the active camera. */
-function crown(b:Ribbon,p:V,r:Seed,d:number,h:number,tile:number,planes:number,tint:number,shade:number){
+function crown(b:Ribbon,p:V,r:Seed,d:number,h:number,tile:number,planes:number,tint:number,shade:number,spine=false){
  const theta=r()*Math.PI
  for(let i=0;i<planes;i++){
   const a=theta+Math.PI*i/planes
@@ -33,11 +33,19 @@ function crown(b:Ribbon,p:V,r:Seed,d:number,h:number,tile:number,planes:number,t
   b.grid(tile<8?2:1,1,(u,w)=>{
    const span=width*(u-.5)
    const inset=(.5-Math.abs(u-.5))*width*.4
-   const depth=spill*(w-.5)+inset
-   const q=shift(p,span*cx+depth*sz+drift*w,w*height,span*sz-depth*cx)
+   const depth=spine?-width*.18*Math.abs(u-.5):spill*(w-.5)+inset
+   const q=shift(p,span*cx+depth*sz+(spine?.02*h:drift)*w,w*(spine?h:height),span*sz-depth*cx)
    return [q,...uv(tile,u,w),w?tint:shade]
   })
  }
+}
+
+/** Sprays cross the trunk at several oblique angles. */
+export function spruce(b:Ribbon,base:V,r:Seed,h:number){
+ const p=shift(base,0,-.31,0)
+ bark(b,p,shift(p,0,h*.88,0),.031*h,.009*h,6)
+ crown(b,p,r,h*.56,h,2,3,0xffffff,0xa5bfce,true)
+ crown(b,shift(p,h*.014,h*.32,0),r,h*.365,h*.69,3,2,0xfffdfa,0xb6ccda,true)
 }
 
 export function cypress(b:Ribbon,base:V,r:Seed,h:number){

@@ -10,6 +10,9 @@ import {createDownhill} from './art/world/endless'
 import {createYard} from './yard'
 import {proving} from './proving'
 import {contactPatch} from './lighting'
+import {blueprints} from './garage/catalog'
+import {createGarage} from './garage'
+import {loadBuild,normalizeBuild,normalizeTune,isStockTune,type Build} from './garage/build'
 import {createDriver,DRIVERS} from './drivers'
 import {createDriverSelector} from './drivers/selector'
 import {streetProps} from './chaos/layout'
@@ -31,7 +34,11 @@ export async function game(setup:Setup){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,1200)
  const canvas=document.querySelector<HTMLCanvasElement>('#game')!,app=document.querySelector<HTMLElement>('#app')!
  const boot=document.querySelector<HTMLElement>('#boot')!
- const sedan=createSedan(),shade=contactPatch()
+ const params=new URLSearchParams(location.search)
+ const requested=blueprints.find(b=>b.name.toLowerCase().replaceAll(' ','-')===params.get('look'))?.build
+ let build=requested??loadBuild(),shown=build,sedan=createSedan(build)
+ let garage:ReturnType<typeof createGarage>|undefined
+ const shade=contactPatch()
  scene.add(sedan.root,shade)
  if(sedan.debris)scene.add(sedan.debris)
  let driver:ReturnType<typeof createDriver>|undefined,driverIndex=-1
@@ -46,7 +53,7 @@ export async function game(setup:Setup){
  }
  // A warm dashboard fill lifts faces behind the tinted driver's window.
  const fill=new T.PointLight(0xffe0ac,0,1.8,1.75)
- fill.position.set(-.64,1.37,-.67)
+ fill.position.set(-.34,1.307,-.32)
  sedan.root.add(fill)
  const curbs=new T.Group();scene.add(curbs)
  const audio=new Motor()
@@ -69,9 +76,21 @@ export async function game(setup:Setup){
  let playback:Actions[]|null=null,latest:Recording|null=null
  let lane=0,chosen:RunLine|undefined
  const times:number[]=[],cost:number[]=[]
- const params=new URLSearchParams(location.search)
  const slowImpact=params.has('slow')
- const setupOptions:SetupOptions={...defaultSetup}
+ const setupOptions:SetupOptions={...defaultSetup,tune:build.tune}
+ function rebuild(next:Build){
+  if(JSON.stringify(next)===JSON.stringify(shown))return
+  passengers?.dispose();passengers=undefined
+  fill.removeFromParent();driver?.root.removeFromParent()
+  sedan.dispose()
+  shown=normalizeBuild(next)
+  sedan=createSedan(shown)
+  sedan.root.add(fill);if(driver)sedan.root.add(driver.root)
+  scene.add(sedan.root)
+  if(sedan.debris)scene.add(sedan.debris)
+  sedan.taxi(mode==='fare')
+  if(mode==='fare')passengers=createPassengers(scene,sedan)
+ }
  try{
   const saved=JSON.parse(localStorage.getItem('vrake.setup')||'{}')
   const seed=Number(params.get('seed')??saved.seed)
@@ -137,14 +156,17 @@ export async function game(setup:Setup){
     show('result')
    }
    if(playback&&frame.hud.tick>=playback.length&&frame.hud.status==='driving'){
-    show('pause');playback=null;toast('End of input recording')
+    if(track?.endless&&frame.hud.deliveries){
+     show('result');toast('Recorded shift complete')
+    }else{show('pause');playback=null;toast('End of input recording')}
    }
   }
  }
  function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0,endless=false,options:SetupOptions=setupOptions,opponent?:RunLine){
   const runId=++serial
   chosen=opponent
-  if(!endless)options={driver:options.driver,guidance:options.guidance,seed:options.seed,drivetrain:options.drivetrain,showcase:options.showcase}
+  if(garage){garage.dispose();garage=undefined}
+  if(!endless)options={tune:options.tune,driver:options.driver,guidance:options.guidance,seed:options.seed,drivetrain:options.drivetrain,showcase:options.showcase}
   // An idle Worker can rebuild its world without recompiling WASM. Never reuse
   // one with a message outstanding because that reply belongs to the old run.
   if(selector){selector.dispose();selector=undefined}
@@ -155,11 +177,12 @@ export async function game(setup:Setup){
    currentSetup.drivetrain!==options.drivetrain||!!currentSetup.showcase!==!!options.showcase||
    currentSetup.theme!==options.theme||!!currentSetup.sandbox!==!!options.sandbox
   const turn=currentSetup.guidance!==options.guidance
-  currentSetup={...options}
+  currentSetup={...options,tune:normalizeTune(options.tune)}
+  rebuild({...build,tune:currentSetup.tune!})
   currentSetup.driver??=setupOptions.driver??0
   seat(currentSetup.driver)
   banked=recorded=false;imported=!!sequence;trail=new Trail()
-  ui.launch?.(!home&&!sequence&&(endless||next==='descent'),next==='descent',currentSetup.driver)
+  ui.launch?.(!home&&(endless||!sequence&&next==='descent'),next==='descent',currentSetup.driver)
   district=-1
   if(endless){scatter??=new Scatter(curbs);scatter.view(camera)}
   else if(scatter){scatter.dispose();scatter=undefined}
@@ -196,6 +219,7 @@ export async function game(setup:Setup){
    env=mode==='yard'?proving(track):endless?createDownhill(track):createEnvironment(track)
    scene.add(env.root)
   }
+  track.tune=currentSetup.tune
   sedan.taxi(mode==='fare')
   if(mode==='fare')passengers??=createPassengers(scene,sedan)
   else if(passengers){passengers.dispose();passengers=undefined}
@@ -227,7 +251,7 @@ export async function game(setup:Setup){
    close:closeBoard,
    race(line){
     closeBoard();audio.unlock()
-    const profile={...setupOptions,seed:line.seed,theme:line.theme,drivetrain:line.drive,sandbox:false}
+    const profile={...setupOptions,tune:line.tune,seed:line.seed,theme:line.theme,drivetrain:line.drive,sandbox:false}
     open(line.mode,false,null,0,line.mode==='fare',profile,line)
    },
    watch(lines){
@@ -240,8 +264,16 @@ export async function game(setup:Setup){
   })
  }
  const callbacks:Callbacks={
-  overlay:()=>selector?'drivers':board?'board':spectator?'spectator':undefined,
-  route(n){if(spectator)spectator.navigate(n);else if(board)board.nav(n);else selector?.nav(n)},
+  garage(){
+   garage=createGarage({app,camera,initial:build,root:()=>sedan.root,preview:rebuild,close(b){
+    garage?.dispose();garage=undefined
+    build=normalizeBuild(b);setupOptions.tune=build.tune
+    rebuild(build);open('descent',true)
+   }})
+  },
+  studio(dt){garage?.update(dt)},
+  overlay:()=>garage?'garage':selector?'drivers':board?'board':spectator?'spectator':undefined,
+  route(n){if(garage)garage.nav(n);else if(spectator)spectator.navigate(n);else if(board)board.nav(n);else selector?.nav(n)},
   spectate(dt){spectator?.update(dt)},
   countdown(word){audio.countdown(word)},
   drivers(){
@@ -267,7 +299,7 @@ export async function game(setup:Setup){
   },
   crash(play){audio.unlock();if(play||!specials['./recordings/special-crash.json'])open('yard',false,null,0,false,{...setupOptions,showcase:true});else void demo('crash')},
   voices(){return audio.riders.toggle()},
-  watch(mode='descent'){audio.unlock();void demo(mode==='fare'&&setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:mode)},
+  watch(mode='descent'){audio.unlock();void demo(mode==='fare'?(setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:'crossover'):mode)},
   practice(){demoRequest++;audio.unlock();open('fare')},
   start(next){demoRequest++;audio.unlock();const ramp=next==='yard'&&screen!=='home'&&!!track?.showcase;open(next,false,null,next==='yard'&&!ramp?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless),{...(screen==='home'?setupOptions:currentSetup),guidance:setupOptions.guidance,showcase:ramp},screen!=='home'&&chosen?.mode===next?chosen:undefined)},
   home(){open('descent',true)},
@@ -283,16 +315,20 @@ export async function game(setup:Setup){
   if(spectator){ui.draw(dt,null);return}
   const visible=screen==='driving'&&!panel&&!ui.blocked&&dt>0?motion.sample(dt,frame):frame
   const {car}=visible
-  sedan.apply(car)
+  if(garage){
+   sedan.root.position.copy(car.p)
+   sedan.root.position.y+=.04*shown.tune.height+.02*shown.tune.tires
+   sedan.root.quaternion.copy(car.q)
+  }else sedan.apply(car)
   actorTime+=dt
-  const posing=!!selector||screen==='home'||visible.hud.tick<133&&(!!visible.hud.endless||mode==='descent')
-  fill.intensity=posing?.86:.035
-  driver?.update(actorTime,posing?'select':car.airborne?'air':screen==='result'?'victory':car.landing&&visible.hud.tick-car.landing.tick<40?'landing':'idle',car.wheels[0]?.steer??0)
+  const posing=!!selector||screen==='home'||visible.hud.service?.phase==='boarding'||visible.hud.tick<133&&(!!visible.hud.endless||mode==='descent')
+  fill.intensity=posing?.164:.012
+  driver?.update(actorTime,posing?'select':car.airborne?'air':screen==='result'?'victory':car.landing&&visible.hud.tick-car.landing.tick<40?'landing':'idle',car.wheels[0]?.steer??0,visible.hud.service)
   passengers?.apply(visible)
   if(scatter){
    const h=visible.hud,index=h.stage??0,ids=h.smashed??[]
    if(index!==district){
-    scatter.sync(streetProps(index,h.stageX??0,currentSetup.theme??'city',currentSetup.seed),ids)
+    scatter.sync(streetProps(index,h.stageX??0,currentSetup.theme??'city',currentSetup.seed,h.prev),ids)
     district=index
    }
    scatter.update(screen==='driving'&&!panel?dt:0,car,ids,h.tick)
@@ -302,7 +338,7 @@ export async function game(setup:Setup){
   shade.quaternion.copy(car.q)
   const supported=car.wheels.filter(w=>w.contact)
   shade.visible=!car.airborne&&!car.roof&&(supported.length>=2||frame.hud.tick===0)
-  const lift=supported.length?supported.reduce((n,w)=>n+w.center.y-.375,0)/supported.length:-.036
+  const lift=supported.length?supported.reduce((n,w)=>n+w.center.y-.375-.02*(track?.tune?.tires??0),0)/supported.length:-.036
   shade.position.add(flat.set(0,lift+.012,0).applyQuaternion(shade.quaternion))
   shade.rotateX(-Math.PI/2)
   ghost?.show(visible===frame?frame.hud.tick:motion.time,opacity,visible.hud)
@@ -392,7 +428,7 @@ export async function game(setup:Setup){
  // Read-only, structured-clone telemetry for repeatable smoke checks. No car write or pose injection.
  Object.assign(window,{vrake:{
   pace:()=>({displayTick:motion.time,solvedTick:frame?.hud.tick,samples:motion.samples,held:motion.freezes}),
-  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,driver:driverIndex,overlay:callbacks.overlay?.(),field:spectator?.info(),leader:ghost?.info(),props:scatter?.info(),version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent',false,currentSetup)?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
+  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,build:shown,tuned:!isStockTune(shown.tune),driver:driverIndex,overlay:callbacks.overlay?.(),field:spectator?.info(),leader:ghost?.info(),props:scatter?.info(),version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent',false,currentSetup)?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
  }})
  const target=params.get('mode')
  const watch=params.get('watch')

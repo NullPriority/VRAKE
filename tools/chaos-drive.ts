@@ -12,7 +12,7 @@ import {endlessPilot} from '../tests/endless/pilot'
 const clamp=(x:number)=>Math.max(-1,Math.min(1,x))
 // A hand-driven line specified as [metres downhill, metres right].
 // Aim just inside the Yellow sidewalk, then merge into the through lane.
-const points=[[0,0],[15,3],[30,9],[42,12],[48,14],[54,17],[60,21],[66,24.4],[72,27],[78,28.65],[84,29.85],[90,30.28],[96,30.83],[102,32.35],[108,34.8],[114,38.25],[120,42.1],[126,46],[132,49],[144,51],[156,55],[168,62]]
+const points=[[0,0],[15,3],[30,9],[42,12],[48,14],[54,17],[60,21],[66,24.4],[72,25.65],[78,27.4],[84,28],[90,28.5],[96,29.3],[102,30.7],[108,33.8],[114,38.25],[120,42.1],[126,46],[132,49],[144,51],[156,55],[168,62]]
 function line(s:number){
  const i=points.findIndex(([z])=>z>s)
  if(i<1)return points.at(-1)![1]
@@ -36,7 +36,7 @@ function driver(){
  }
 }
 export async function chaosDrive(recording?:Recording){
- const options:SetupOptions=recording?.options??{drivetrain:'awd',seed:51,theme:'city'}
+ const options:SetupOptions=recording?.options??{drivetrain:'awd',seed:80,theme:'city'}
  const run=await Run.start('fare',0,true,options)
  const tape=new Tape('fare',0,true,options),control=recording?undefined:driver()
  const catalog=new Map(streetProps(0,0,'city',options.seed).map(p=>[p.id,p]))
@@ -69,8 +69,8 @@ if(process.argv[1]?.replaceAll('\\','/').endsWith('/chaos-drive.ts')){
  const replay=await chaosDrive(JSON.parse(JSON.stringify(tape)))
  assert.deepEqual(replay.report,report)
  assert.deepEqual(replay.tape,tape)
- assert(report.impacts.length>=18&&report.merge&&report.speed>20)
- const folder='docs/work/evidence/chaos-drive'
+ assert(report.impacts.length>=20&&!report.walls.length&&report.merge&&report.speed>20)
+ const folder='docs/work/evidence/avenues15'
  mkdirSync(folder,{recursive:true})
  writeFileSync(folder+'/impacts.json',JSON.stringify(report,null,2)+'\n')
  console.table(report.impacts.map(({kind,tick,before,after})=>({kind,tick,before,after})))

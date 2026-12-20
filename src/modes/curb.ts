@@ -50,6 +50,11 @@ export class LastStreet{
    const near=route.reduce((a,b)=>Math.abs(b.z-c.p.z)<Math.abs(a.z-c.p.z)?b:a)
    floor=near.y
   }
+  for(const f of stage.features??[]){
+   if(f.guide.some(p=>Math.abs(p.z-c.p.z)<f.width+6&&Math.abs(p.x-c.p.x)<f.width+6)){
+    for(const v of f.guide)if(Math.abs(v.z-c.p.z)<f.width+6)floor=Math.min(floor,v.y)
+   }
+  }
   if(c.p.y>floor-5)return
   const safe=this.past.slice(0,-1).reverse().find(v=>traffic.every(t=>distance(t.p,v.p)>8))
   return safe??this.origin

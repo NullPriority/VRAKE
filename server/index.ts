@@ -81,7 +81,7 @@ export class Scoreboard extends DurableObject<Env>{
   // Deployment probes only accept the three shipped input logs. They use
   // isolated tables and cannot place a synthetic result on a player's grid.
   if(reference){
-   const fixtures=tape.mode==='fare'?['54a15b7228ca1f3b36cc4e7e3b1ab3d1f68f04483d6b17329839936d866e7788','4600b012e210481a4dda56055864a0da2e696beb7a04b9f2a4e8d1fe087f72c2']:['9d5ade8900f5af16db0f092267fa3527510d9e981c73d4160769b37a34c30383']
+   const fixtures=tape.mode==='fare'?['fa5d8dda60317a007aaaa397202109da5b0866b73b64a64686fee69e5375c155','c04ab56405a1b7080e252434eadf3e3964757a13653158f27458e3bec4552fc3']:['bb0b054979a64762fb93432eec6d9400026ca6b278abb4dc8caa9eba5f3797e3']
    if(!fixtures.includes(id))return {status:'wrong-fixture'}
   }
   const now=Date.now(),s=this.sql

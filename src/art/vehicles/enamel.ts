@@ -50,7 +50,7 @@ export function enamel(material:T.MeshPhysicalNodeMaterial){
  const coated=surface.x.greaterThan(.218).and(surface.x.lessThan(.33))
  const exposed=wear.smoothstep(.06,.65)
  const cut=sample.g.mul(1.85).add(sample.b).mul(exposed).mul(wear.add(.39)).clamp()
- const flakes=sample.r.sub(.5)
+ const flakes=sample.r.sub(.5).mul(surface.x.sub(.268).abs().lessThan(.0002).select(3.9,1))
  const primer=vec3(.42,.337,.257)
  const steel=vec3(.73,.657,.575)
  // A broad warm road reflection and cooler horizon under the clearcoat.

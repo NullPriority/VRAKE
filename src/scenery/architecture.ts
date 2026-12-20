@@ -22,11 +22,12 @@ export function grove(d:District,p:V,r:RNG,size=1,evergreen=false){
  }
 }
 
-export function villa(d:District,p:V,h:number,r:RNG,w:number,depth:number,floors:number,detail=0,style=-1){
+export function villa(d:District,p:V,h:number,r:RNG,w:number,depth:number,floors:number,detail=0,style=-1,snow=false){
  const a=basis(p,h),e=w*.5,k=depth*.5,y=3.31*floors
  const tile=style>=0?style:Math.floor(r()*8)
  const shade=choose(r,shades)
- const ceramic=r()>.26?8:9
+ const clay=r()>.26
+ const ceramic=snow?15:clay?8:9
  const tint=choose(r,[0xfff5e7,0xffe8ca,0xfffbed,0xf2fbf9,white])
  const foundation=detail?Math.max(5,p.y+.18):5
  d.block(a,0,-foundation*.5,0,w-.062,foundation+.2,depth-.062,0xb6aca2,10,.61)
@@ -36,15 +37,61 @@ export function villa(d:District,p:V,h:number,r:RNG,w:number,depth:number,floors
   d.quad(lo,hi,hi2,lo2,tint,tile,.9,1,Math.max(0,1-floors/3))
  }
  face(-e,k,e,k);face(e,k,e,-k);face(e,-k,-e,-k);face(-e,-k,-e,k)
- const lip=detail?.42:.18
- const edge=e+lip,wide=k+lip,rise=Math.min(2.5,.38*k+.33)
+ const lip=snow?.5:detail?.42:.18
+ const edge=e+lip,wide=k+lip,rise=Math.min(snow?3.2:2.5,(snow?.56:.38)*k+.33)
  const hip=(style===1||tile===2||tile===6)?.04:.53
  const left=a(-edge*(1-hip),y+rise,0),right=a(edge*(1-hip),y+rise,0)
  for(const s of [-1,1]){
-  d.quad(a(-edge,y,s*wide),left,right,a(edge,y,s*wide),tint,ceramic,.92)
-  d.tri(a(s*edge,y,-wide),s===1?right:left,a(s*edge,y,wide),tint,ceramic,.88)
+  d.quad(a(-edge,y,s*wide),left,right,a(edge,y,s*wide),snow?(clay?0xe9f4ff:0xdcecf9):tint,ceramic,snow?.78:.92)
+  d.tri(a(s*edge,y,-wide),s===1?right:left,a(s*edge,y,wide),snow?0xe5f0ff:tint,ceramic,.88)
  }
- if(!detail)return
+ if(!detail){
+  // Broad overhangs throw a dark reveal across the eaves. The ridge,
+  // chimney pots and capstones break up repeated silhouettes at distance.
+  d.block(a,0,y-.12,0,2*edge,.24,2*wide,snow?0x573938:teak)
+  if(snow)d.block(a,0,y+.014,0,2*edge+.06,.096,2*wide+.06,0xeef8ff)
+  const marker=Math.abs(Math.floor(p.z*11+p.x*7))
+  if(snow&&depth<7){
+   d.block(a,0,y+rise,.015,edge*(1-hip)*2+.15,.115,.24,0xe4f4fd)
+   // A thin skirt slips irregularly off the gutter. Darker blue on the
+   // downward face and exposed bright lips pick up the low winter sun.
+   for(const s of [-1,1]){
+    const u=(i:number)=>(i/12-.5)*edge*1.96
+    const skirt=(i:number)=>.16+.07*Math.sin(i*2.53+marker)+.09*Math.sin(.84*i+marker*s)
+    for(let i=0;i<12;i++){
+     const lo=u(i),hi=u(i+1)
+     const tip=(x:number,h:number)=>a(x,y-h,s*(wide+.046))
+     d.quad(tip(lo,skirt(i)),tip(lo,-.05),tip(hi,-.05),tip(hi,skirt(i+1)),0xe5f3ff,15,.69)
+     if(i%4===marker%4){
+      const x=(lo+hi)*.5
+      d.tri(tip(x-.07,.05),tip(x,skirt(i)+.27),tip(x+.08,.05),0xaed4eb)
+     }
+    }
+   }
+  }
+  if(marker%3!==1){
+   const offset=(marker%2?-.21:.24)*w+(marker%7-3)*.28
+   d.block(a,offset,y+rise-.14,.36,.84,1.84,.95,clay?0x864d3a:0x455661)
+   d.block(a,offset,y+rise+.75,.36,1.08,.24,1.18,snow?0xf1fbff:0x3e3433)
+  }
+  if(depth<7){
+   d.block(a,0,.16,0,w+.24,.35,depth+.43,0x9c9281,10)
+   d.block(a,0,.39,0,w+.33,.12,depth+.52,snow?0xdceefb:0xd7b289)
+   const band=snow?0x714a33:0xf6e7c7
+   d.block(a,0,3.21,0,w+.21,.17,depth+.28,band)
+   for(const s of [-1,1]){
+    for(const flank of [-1,1])d.block(a,s*(e-.06),y*.5,flank*k,.19,y,.2,band)
+    // A short panelled balcony on the street and the downhill elevation.
+    if(marker%2===0){
+     for(const n of [-1,1])d.block(a,-w*.17+n*w*.21,1.77,s*(k+.77),.17,2.93,.18,band)
+     d.block(a,-w*.17,3.25,s*(k+.42),w*.48,.2,.95,band)
+     d.block(a,-w*.17,3.72,s*(k+.82),w*.48,.78,.11,snow?0x875135:shade)
+     d.block(a,-w*.17,4.13,s*(k+.82),w*.49,.072,.16,snow?0xe6f6ff:teak)
+    }
+   }
+  }
+  return
+ }
  d.block(a,0,y-.15,0,w+.4,.29,depth+.48,teak)
  d.block(a,0,y+.025,0,w+.76,.12,depth+.75,shade)
  d.block(a,0,y+rise,0,w*(1-hip)+.4,.18,.21,teak)

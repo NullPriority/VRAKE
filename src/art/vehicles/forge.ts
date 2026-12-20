@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { attribute, materialMetalness, materialRoughness } from 'three/tsl'
 import {bindFinish,enamel} from './enamel'
+import type {Build} from '../../garage/build'
 
 export type P = [number,number,number]
 export type UV = [number,number]
@@ -22,7 +23,7 @@ export function profile(x:number,points:UV[]){
 const finishes={
  petrol:[0x294d60,.235,.52,0],cream:[0xffdfb4,.248,.22,0],tangerine:[0xff670b,.298,.27,0],
  trim:[0x434047,.55,.19,0], graphite:[0x21232c,.39,.33,0], black:[0x0b0c12,.55,.02,0],
- lens:[0x1c141b,.12,.38,0], amber:[0xff9e04,.2,.12,2],white:[0xffedd7,.17,.06,2.2],
+ lens:[0x1c141b,.12,.38,0], amber:[0xff9e04,.2,.12,2],white:[0xffedd7,.17,.06,2.2],cablight:[0xffdfb4,.248,.22,.33],
  ruby:[0xff2012,.19,.11,1.75], glass:[0x363b43,.107,.25,0], aluminum:[0xf0dfca,.254,.67,0],
  crystal:[0xa5bcbe,.38,.08,.105], copper:[0x754938,.57,.16,0], signal:[0x981509,.24,.17,.4],
  rubber:[0x1b1920,.74,0,0], tread:[0x100e16,.8,0,0], steel:[0x92897e,.42,.55,0],
@@ -58,9 +59,23 @@ export class Part{
  finish:number[]=[]
  indices:number[]=[]
  normals=new Map<number,P>()
- constructor(public id:string, public pivot:P=[0,0,0],public category='paint'){}
+ constructor(public id:string, public pivot:P=[0,0,0],public category='paint',public spec?:Build){}
  vertex([x,y,z]:P,finish:Finish){
-  const [hex,r,m,e]=finishes[finish]
+  let [hex,r,m,e]=finishes[finish]
+  const spec=this.spec
+  if(spec){
+   const p=spec.paint
+   const outside=this.category==='paint'
+   const key=finish==='petrol'?'main':finish==='cream'?(this.id==='hood'?'hood':'accent'):
+     finish==='tangerine'?'stripe':outside&&finish==='trim'?'trim':finish==='aluminum'&&this.category==='wheel'?'rim':null
+   if(key){
+    if(key!=='rim'||p.rim.toLowerCase()!=='#92897e')hex=parseInt(p[key].slice(1),16)
+    if(outside&&key!=='trim'&&spec.finish){
+     r=[r,.51,.268,.222][spec.finish]
+     m=[m,.19,.71,.87][spec.finish]
+    }
+   }
+  }
   const c=new T.Color(hex)
   // Soft contact occlusion along rocker returns, under the shoulder crest
   // and behind the lip. The tint follows the metal when it buckles.

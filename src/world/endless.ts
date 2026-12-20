@@ -1,3 +1,5 @@
+import {urbanize} from '../urban'
+import type {Feature} from '../urban/types'
 import type {DistrictTheme,RouteOption,Solid,V} from '../contracts'
 import {moduleAt,type Risk,type StreetModule,type Zone,type Connection} from './kit'
 import {cityRows,cornice,landingPlan,rampFaces,rowWidth,type Flank,type Row} from './landing'
@@ -11,10 +13,11 @@ export type Branch=Risk|'shared'
 export type EndlessPiece=StreetModule & {
   widthA:number; widthB:number; station:number; endStation:number
   bankA:number; bankB:number; branch:Branch; leftWall:boolean; rightWall:boolean; h:number
-  surface:'asphalt'|'grass'|'dirt'|'snow'; shortcut:boolean; plaza?:Flank; alley?:Flank; crossing?:Crossing['branch']
+  surface:'asphalt'|'grass'|'dirt'|'snow'; shortcut:boolean; plaza?:Flank; access?:boolean; alley?:Flank; crossing?:Crossing['branch']
 }
 type FareRoute=RouteOption & Required<Pick<RouteOption,'destination'|'nextPickup'|'connector'|'title'|'multiplier'>>
 export type EndlessStage={
+  features?:Feature[]
   index:number; pickup:V; curb:V; heading:number; drop:V; routes:FareRoute[]
   rideSeconds:number; nextSeconds:number; base:number; title:string; solids:Solid[]; pieces:EndlessPiece[]
   connections:Connection[]; crossings:Crossing[]; theme:DistrictTheme
@@ -26,6 +29,11 @@ const pi=Math.PI
 const v=(x:number,y:number,z:number):V=>({x,y,z})
 function ease(u:number){u=Math.min(1,Math.max(0,u));return u*u*(3-2*u)}
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
+/** Clear sidewalk measured in the same horizontal cut as a plaza.
+ * Flared landing wings retain their extra asphalt beyond the curb. */
+export function walkDepth(width:number){
+ return Math.min(width*.89,6.7+3.1*Math.tanh(width*.055))
+}
 export function streetPoint(m:EndlessPiece,fraction:number,offset=0,up=0):V{
   // Each half-deck meets at a diagonal. The two diagonals originate
   // on opposite cuts, including when a banked plaza flares outward.
@@ -323,7 +331,7 @@ function build(index:number,originX:number,theme:DistrictTheme):EndlessStage{
           const inner=theme==='city'&&side===alley&&m.station>=738&&m.station<894
           const size=(s:number)=>Math.max(
             inner?side*(chord(s)-center(risk,s))-12+5.25:0,
-            lot?rowWidth(lot,s):0,
+            lot?rowWidth([lot[0],lot[1],lot[2]+3.75+1.2*random(705+i*2+side)],s):0,
             plan&&s>=126&&s<=666?plan(side,s):0)
           let height=lot&&(risk==='fast'||m.station<126||m.station>=666)?cornice(lot,m.station):undefined
           // The existing inner wings also become short corner shops at
@@ -388,7 +396,14 @@ export function stage(index:number,originX=0,theme:DistrictTheme='city'):Endless
   const key=theme+'/'+index+'/'+originX
   const found=recent.get(key)
   if(found)return found
-  const value=build(index,originX,theme)
+  const value=urbanize(build(index,originX,theme))
+  // The apron may have become a street entrance. Do not draw a curb or
+  // advertise a solid wall in front of the newly connected drivable deck.
+  const fronts=new Set(value.solids.filter(o=>o.family==='facade').map(o=>o.id))
+  for(const m of value.pieces)if(m.plaza&&(m.leftWall||m.rightWall)&&!fronts.has(m.id+'/facade')){
+    m.access=true
+    m.leftWall=m.rightWall=false
+  }
   if(recent.size===6)recent.delete(recent.keys().next().value!)
   recent.set(key,value)
   return value

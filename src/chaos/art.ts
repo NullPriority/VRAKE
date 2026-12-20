@@ -52,7 +52,7 @@ export interface Part{
 
 /** Same parts feed both the intact batch and impact spray. Only pieces
  * marked fly detach. Small hardware and paint stay out of the particle pool. */
-export function streetArt(kind:PropKind){
+export function streetArt(kind:PropKind,variant=0){
  const parts:Part[]=[]
  function put(x:number,y:number,z:number,w:number,h:number,d:number,color:number,shape:keyof Shapes='box',fly=false,pitch=0,roll=0,yaw=0){
   parts.push({p:[x,y,z],size:[w,h,d],rotation:[pitch,yaw,roll],color,shape,fly})
@@ -80,6 +80,84 @@ export function streetArt(kind:PropKind){
   })
  }
  switch(kind){
+ case 'fence':
+  // Individual cedar pickets, chamfered caps and a single old waymark.
+  for(let j=0;j<7;j++){
+   const x=(j-3)*.197,h=1.025+.059*Math.sin(j*3.74+variant*1.84)
+   const tint=[0xad5726,0xce7c36,0xc27333,0xb26228,0xb96732][(j+variant*3)%5]
+   plank(x,h/2-.04,0,.174,h+.08,.065,tint)
+   put(x,h-.055,.036,.175,.102,.013,variant===1?0xffd38e:cream)
+   put(x,h+.015,0,.121,.121,.065,variant===1?0xffd38e:cream,'box',false,0,.785)
+   for(const y of [.23,.78])put(x,y,.035,.027,.016,.027,metal,'rod',false,Math.PI/2)
+   for(const k of ends)put(x+k*.054,.43+.065*Math.cos(j+k),.034,.007,.15+.095*Math.cos(j),.006,dark)
+  }
+  for(const y of [.24,.77])plank(0,y,-.068,1.39,.115,.069,dark)
+  if(variant===2){
+   put(0,.54,.086,.44,.44,.048,ink,'box',true,0,.785)
+   put(0,.54,.114,.398,.398,.024,yellow,'box',false,0,.785)
+   for(const k of ends)put(.094*k,.545,.135,.254,.078,.017,ink,'box',false,0,-k*.64)
+  }
+  break
+ case 'hedge':
+  // Waist-height modular planter boxes screen the paved garden cut.
+  plank(0,.157,0,1.365,.24,.65,0xaa593f)
+  plank(0,.284,0,1.395,.077,.716,0xe89461)
+  put(0,.321,0,1.28,.038,.56,dark)
+  for(const x of ends){
+   put(.547*x,.052,0,.16,.118,.58,metal)
+   put(.638*x,.167,.335,.038,.175,.032,honey)
+  }
+  for(const x of [-.4,0,.4]){
+   put(x,.167,.33,.086,.086,.036,cream,'box',false,0,.785)
+   put(x,.167,.354,.044,.044,.022,teal,'box',false,0,.785)
+  }
+  for(const k of ends)put(0,.32,k*.345,1.354,.052,.054,0xfabc77,'box',false,-.45*k)
+  for(let j=0;j<5;j++){
+   const seed=(j+variant*6)*2.37,x=(j-2)*.283,h=.991+.103*Math.cos(seed)+.064*Math.sin(seed*1.25+variant*1.9)
+   const tint=[0x3f8427,0x5e9c39,0x307937,0x7ea72b,0x418c42][(j+variant*3)%5]
+   ball(x,.54,.06*Math.sin(seed),.58,.612,.69,pine)
+   ball(x,h-.17,.082,.57,.66,.71,tint)
+   ball(x+.04*Math.sin(seed),h+.013,-.083,.47,.319,.52,j%2?leaf:tint)
+   for(let m=0;m<4;m++){
+    const px=x+.11*Math.cos(seed+1.57*m),py=h-.24+.195*Math.sin(1.4*m+seed)
+    ball(px,py,.336,.21,.23,.19,m%2?tint:leaf,false)
+    if((m+j+variant)%3!==0)continue
+    const petal=[0xf95370,0xffeadc,0xef9234][(variant+j)%3]
+    for(let k=0;k<5;k++){
+     const a=tau*k/5
+     ball(px+.033*Math.sin(a),py+.033*Math.cos(a),.423,.058,.058,.055,petal,k===0)
+    }
+    ball(px,py,.451,.05,.046,.033,yellow,false)
+   }
+  }
+  break
+ case 'shutter':
+  // Breakaway garage grille. Slots at eye level show the exit behind it.
+  for(const x of [-.66,.66]){
+   plank(x,2.2,0,.068,4.44,.09,metal)
+   put(x,4.56,0,.069,.39,.096,steel)
+  }
+  put(0,4.694,0,1.4,.22,.24,ink)
+  put(0,4.559,0,1.4,.067,.133,steel)
+  put(0,4.477,.12,.238,1.4,.238,steel,'rod',false,0,Math.PI/2)
+  for(const x of [-.62,.62]){
+   put(x,4.48,.14,.294,.069,.294,metal,'rod',false,0,Math.PI/2)
+   put(x,4.48,.14,.274,.145,.274,teal,'rod',false,0,Math.PI/2)
+   put(x,1.98,.052,.036,3.78,.038,steel)
+  }
+  for(let j=0;j<13;j++){
+   const y=.087+j*.163+(j>=6?2.29:0)
+   plank(0,y,0,1.393,.159,.065,j===5||j===6?yellow:j%2?teal:0x147986)
+   put(0,y+.055,.036,1.38,.021,.016,j===5||j===6?cream:0x61bebd)
+  }
+  for(let j=0;j<5;j++)put(0,1.32+j*.382,0,1.34,.036,.047,steel,'box',j%2===0)
+  for(let j=0;j<5;j++)put((j-2)*.265,.90,.051,.178,.135,.028,ink,'box',false,0,.56)
+  for(const s of ends){
+   if(variant!==2)continue
+   put(.216*s,.456,.055,.65,.195,.041,ink,'box',false,0,-s*.59)
+   put(.216*s,.456,.086,.57,.135,.031,cream,'box',true,0,-s*.59)
+  }
+  break
  case 'hotdog':
   for(const s of ends){
    for(const z of [-.4,.4]){
@@ -169,7 +247,16 @@ export function streetArt(kind:PropKind){
   put(0,1.415,0,.337,.226,.331,teal,'rod',true,Math.PI/2)
   put(0,1.416,.118,.257,.038,.246,cream,'rod',false,Math.PI/2)
   put(0,1.413,.14,.026,.153,.018,red,'box',false,0,-.56)
-  put(0,1.261,.122,.159,.047,.026,ink)
+  put(0,1.261,.119,.201,.077,.031,steel)
+  put(0,1.261,.138,.159,.035,.023,ink)
+  for(let k=-4;k<=4;k++){
+   const a=k*.423
+   put(.098*Math.sin(a),1.416+.098*Math.cos(a),.139,.011,.029,.008,k>1?red:metal,'box',false,0,-a)
+  }
+  put(0,1.416,.147,.035,.019,.035,metal,'rod',false,Math.PI/2)
+  put(0,1.416,.07,.293,.061,.293,metal,'rod',false,Math.PI/2)
+  post(0,.138,0,.169,.038,steel)
+  for(const s of ends)put(s*.177,1.29,0,.045,.18,.188,metal,'box',false,-.15)
   break
  case 'bench':
   for(const s of ends){
@@ -188,14 +275,26 @@ export function streetArt(kind:PropKind){
  case 'tree':
   put(0,.048,0,.85,.096,.85,metal)
   for(const s of ends)for(let i=1;i<5;i++)put(.089*s*i,.099,0,.047,.012,.698,ink)
-  post(0,.573,0,.266,1.122,dark,true)
-  post(0,1.625,0,.21,1.078,wood,true)
-  for(let k=0;k<7;k++){
-   const a=k*tau/7,x=.515*Math.cos(a),z=.515*Math.sin(a)
-   put(x*.5,1.63,z*.5,.112,1.02,.111,dark,'box',true,.58,0,Math.PI/2-a)
-   ball(x,2.27+.23*(k%3),z,1.43,1.48,1.34,[pine,leaf,0x79bf43][k%3])
+  post(0,.53,0,.262,1.03,dark,true)
+  put(.028,1.559,.019,.201,1.135,.204,wood,'rod',true,.035,-.054)
+  for(let j=0;j<4;j++){
+   const a=tau*j/4+.3
+   put(.115*Math.cos(a),.203,.115*Math.sin(a),.09,.32,.105,dark,'rod',false,.63,0,-Math.PI/2-a)
   }
-  ball(0,3.17,0,1.602,1.52,1.64,0x8dc73d)
+  for(let k=0;k<7;k++){
+   const a=k*tau/7,r=.61+.16*Math.cos(k*4.2),x=r*Math.cos(a),z=r*Math.sin(a)
+   const h=2.22+.30*(k%3)+.127*Math.sin(2*k),length=Math.hypot(r,h-1.55)
+   put(x*.5,(h+1.55)*.5,z*.5,.124,length,.132,k%2?wood:dark,'rod',true,Math.atan2(r,h-1.55),0,Math.PI/2-a)
+   const tint=[0x297049,0x508f35,0x6da540,0x478d42,0x42823f,0x7db632,0x5c9735][k]
+   ball(x,h+.115,z,1.019,1.07,1.029,tint)
+   ball(.78*x,h+.514,.78*z,.969,.815,.91,k%2?leaf:0x86bd36,false)
+   for(let j=0;j<5;j++){
+    const b=a+1.257*j
+    ball(x*.99+.39*Math.sin(b),h+.18+.225*Math.cos(5*b),z*.99+.39*Math.cos(b),.336,.289,.41,j%2?tint:0x80ad35,false)
+   }
+  }
+  ball(-.127,3.124,.071,1.33,1.342,1.22,0x8dc73d)
+  ball(.145,3.464,.064,.71,.686,.88,0x9dd64a,false)
   break
  case 'news':
   put(0,.539,0,1.535,1.078,.726,teal)
@@ -238,19 +337,35 @@ export function streetArt(kind:PropKind){
   put(0,.464,.302,.195,.173,.038,cream)
   for(const s of ends)put(.032*s,.447,.33,.102,.031,.023,pine,'box',false,0,s*.94)
   put(0,.495,.33,.115,.031,.022,pine)
-  for(const s of ends)ball(s*.094,.902,-.075,.185,.126,.143,s>0?cream:orange)
+  for(let k=0;k<12;k++){
+   const a=tau*k/12
+   put(.237*Math.cos(a),.857+.009*Math.sin(k*3),.237*Math.sin(a),.143,.052,.073,k%2?ink:metal,'box',false,.33*Math.sin(k),0,Math.PI/2-a)
+  }
+  put(-.063,.939,-.064,.139,.179,.137,cream,'rod',true,.14,.43)
+  put(-.063,.936,-.064,.141,.081,.139,red,'rod',false,.14,.43)
+  put(-.104,1.024,-.051,.158,.037,.155,ink,'rod',false,.14,.43)
+  put(.093,.898,.065,.129,.118,.114,steel,'box',true,.261,.446)
+  put(.151,.935,.029,.072,.103,.109,cream,'box',false,.35,.758)
   break
  case 'planter':
   put(0,.238,0,1.125,.441,.52,0xba5332)
   plank(0,.449,0,1.211,.138,.59,orange)
   put(0,.521,0,1.121,.026,.51,dark)
-  for(let k=0;k<7;k++){
-   const x=(k-3)*.157,h=.8+.103*Math.cos(k*3)
-   ball(x,.64,.094*Math.sin(k*4),.354,.413,.349,k%2?leaf:pine)
-   put(x,(h+.55)/2,.15,.024,h-.55,.024,pine)
-   put(x,(h+.63)/2,-.063,.024,h-.47,.024,pine)
-   ball(x,h,.15,.135,.135,.125,k%2?yellow:red)
-   ball(x,h+.08,-.063,.147,.142,.154,k%2?red:cream)
+  for(const s of ends){
+   put(.43*s,.044,0,.18,.086,.41,0x7e422f)
+   put(0,.385,.25*s,1.165,.085,.046,0xd06230,'box',false,.63*s)
+   put(0,.488,.29*s,1.184,.041,.041,0xffaf5c,'box',false,.58*s)
+  }
+  for(let k=0;k<8;k++){
+   const x=(k-3.5)*.132,h=.838+.105*Math.cos(k*2.6),z=.107*(k%2?1:-1)
+   ball(x,.63,z,.31,.259,.267,k%2?leaf:pine)
+   put(x,(h+.516)/2,z,.021,h-.51,.022,pine,'rod')
+   for(const s of ends)put(x+.048*s,h-.108,z+.02,.147,.042,.081,k%2?lime:leaf,'orb',false,0,.57*s)
+   for(let a=0;a<6;a++){
+    const u=a*tau/6
+    ball(x+.052*Math.cos(u),h+.046*Math.sin(u),z,.079,.074,.096,[cream,0xfa6749,0xf5af22,0xdd4766][k%4],false)
+   }
+   ball(x,h,z+.031,.09,.084,.086,yellow)
   }
  }
  return parts

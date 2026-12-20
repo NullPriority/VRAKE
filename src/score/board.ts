@@ -75,10 +75,10 @@ export function scoreBoard(opt:BoardOptions){
    text.textContent=fare?'Complete a timed delivery, then pause and cash out to save your ghost.':'Finish Daily Descent to save your ghost.'
    if(source===2)text.textContent=b.seed===42?'No shared times here yet. Share your best saved run.':'Shared runs use the starting traffic seed, 42.'
    list.append(text)
-   if(source||b.seed!==42||b.drive!=='awd'){
+   if(source||b.tune||b.seed!==42||b.drive!=='awd'){
     const stock=document.createElement('button')
     stock.textContent='View demo drives · AWD 42'
-    stock.onclick=()=>{b.seed=42;b.drive='awd';source=0;void refresh()}
+    stock.onclick=()=>{b.tune=undefined;b.seed=42;b.drive='awd';source=0;void refresh()}
     list.append(stock)
    }
   }
@@ -95,13 +95,14 @@ export function scoreBoard(opt:BoardOptions){
   status.textContent=''
   confirm=false;btn('share').hidden=true;btn('share').textContent='Share my best'
   info.textContent=b.drive.toUpperCase()+'  /  Seed '+b.seed+'  /  '+(b.mode==='fare'?'Highest score':'Fastest finish')+'  ·  Unranked'
+  if(b.tune)info.textContent+=' · Tuned / device only'
   list.textContent='Reading saved runs…'
   const grid={...b}
   const remote=source===1?null:friends(grid).catch(()=>null)
   const entries=await scores(grid,source===0)
   if(!live||n!==token)return
   own=entries.find(l=>l.source==='local')
-  btn('share').hidden=!own||grid.seed!==42||own.ticks>600*HZ
+  btn('share').hidden=!own||!!grid.tune||grid.seed!==42||own.ticks>600*HZ
   lines=source===2?[]:entries
   if(source!==2)build()
   if(!remote)return
@@ -117,7 +118,7 @@ export function scoreBoard(opt:BoardOptions){
   }
  }
  btn('map').onclick=()=>{map=map==='city'?'dirt':map==='dirt'?'snow':'city';void refresh()}
- btn('source').onclick=()=>{source=(source+1)%3;void refresh()}
+ btn('source').onclick=()=>{source=(source+1)%(b.tune||b.seed!==42?2:3);void refresh()}
  for(const mode of ['fare','descent'] as const)btn(mode).onclick=()=>{b.mode=mode;void refresh()}
  void refresh()
  btn(b.mode).focus()

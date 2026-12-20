@@ -38,7 +38,7 @@ const entries:[start:number,end:number,steer:number,throttle:number,lock:boolean
 ]
 const tuning={
   accel:8.4,loose:7.5,decel:7,look:.68,gain:3.35,damping:.16,
-  approach:24,roll:189,pitch:21,kick:1444,steerRate:8,gasRate:6,catch:.22,
+  approach:24,roll:192,pitch:21,kick:1444,steerRate:8,gasRate:6,catch:.22,
 } as const
 type Driver={tick:number;steer:number;pedal:number;air:number}
 const memory=new WeakMap<Streets,Driver>()

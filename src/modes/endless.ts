@@ -5,6 +5,7 @@ import {forward,stance} from './style'
 import {Skills,skillAward} from './skills'
 import {heavyContact,jobs} from './fare'
 import {planService,updateService} from './service'
+import {CityLines} from '../urban/rewards'
 import {StreetHits} from '../chaos/contact'
 import {streetProps} from '../chaos/layout'
 import {inDispatch,LastStreet,canCoast,precise,stopTicks,crossingAt} from './curb'
@@ -38,10 +39,11 @@ export class Endless implements Rules {
   private course:Stage
   private track:Track
   private shift=shiftStart
+  private prev?:HUD['prev']
   private street:StreetHits
   private fixtures(){
     const s=this.course
-    return new StreetHits(streetProps(s.index,s.pickup.x,s.theme,this.track.seed??42))
+    return new StreetHits(streetProps(s.index,s.pickup.x,s.theme,this.track.seed??42,this.prev))
   }
   private remaining:number
   private total:number
@@ -66,6 +68,9 @@ export class Endless implements Rules {
   private returned?:number
   private docking=false
   private crossed=new Set<string>()
+  private lines=new CityLines()
+  private sky?:{tick:number;start:V}
+  private skyLock=0
   private laneChange?:ReturnType<typeof crossingAt>
   private factor=0
   private paidDistance=0
@@ -98,7 +103,7 @@ export class Endless implements Rules {
   private begin(){
     this.credit=undefined;this.docking=false;this.precision=0
     this.locked=false
-    this.crossed.clear();this.paidDistance=this.factor=0;this.laneChange=undefined
+    this.lines=new CityLines();this.sky=undefined;this.skyLock=0;this.crossed.clear();this.paidDistance=this.factor=0;this.laneChange=undefined
     this.paidLanding=false
     this.landingCredit=undefined
     this.remaining=this.total=this.ride?meterTicks(this.course):0
@@ -131,6 +136,37 @@ export class Endless implements Rules {
     const p=c.p
     const {routes,pickup}=this.course
     if(this.locked){
+      const fly=this.course.features?.find(f=>f.kind==='transfer'&&f.from===this.route.risk)
+      if(fly?.launch&&fly.landing){
+        const dir=Math.sign(fly.landing.x-fly.launch.x)
+        if(c.airborne&&!this.sky&&distance(c.p,fly.launch)<18&&c.v.x*dir>6&&Math.abs(c.p.y-fly.launch.y)<4){
+          this.sky={tick:this.tick,start:{...c.p}}
+          this.event('sky launch',c.speed,fly.id)
+        }
+        if(this.sky&&this.tick-this.sky.tick>5*HZ)this.sky=undefined
+        if(this.sky&&stance(c)&&!c.airborne){
+          const travel=(c.p.x-this.sky.start.x)*dir
+          const over=travel>35&&(c.p.x-fly.launch.x)*dir>32
+          const age=this.tick-this.sky.tick
+          this.sky=undefined
+          if(age>30&&travel>9){
+            const where=Math.min(dropStation,Math.max(this.paidDistance,pickup.z-p.z))
+            this.factor+=(where-this.paidDistance)*this.route.multiplier
+            this.paidDistance=where
+            this.selected=routes.findIndex(r=>r.risk===(over?fly.to:'fast'))
+            this.skyLock=this.tick+HZ*3;this.laneChange=undefined
+            this.event('switch',this.route.multiplier,this.route.id)
+            if(over&&!this.crossed.has(fly.id)&&this.tick-this.lastImpact>HZ){
+              this.crossed.add(fly.id)
+              this.ride!.style.stunts+=fly.points
+              this.credit={tick:this.tick+1,label:fly.name,points:fly.points}
+              this.event('sky transfer',fly.points,fly.id)
+            }
+            this.say((over?'Over Red':'Lower landing')+' · '+this.title)
+          }
+        }
+      }
+      if(this.sky||this.tick<this.skyLock)return
       const turn=this.laneChange=crossingAt(this.course,this.route,c)
       if(turn?.switched){
         const where=Math.min(dropStation,Math.max(this.paidDistance,pickup.z-p.z))
@@ -191,8 +227,8 @@ export class Endless implements Rules {
       service?.phase==='alighting'?'Delivered · '+this.title:
       this.dwell?'Hold still':this.tick<this.expires?this.note:
       a?(this.locked?'Drive to '+this.title:'Choose your destination'):'Pick up '+this.name
-    return {status,tick:this.tick,limit:0,endless:true,shiftTicks:this.shift,smashed:this.street.broken,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
-      stageX:s.pickup.x,nextX:this.locked?this.route.nextPickup.x:undefined,locked:this.locked,connector:this.connector,shortcut:this.shortcut,cut:this.cut,
+    return {status,tick:this.tick,limit:0,endless:true,shiftTicks:this.shift,prev:this.prev,smashed:this.street.broken,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
+      diversion:a?this.lines.hint:undefined,stageX:s.pickup.x,nextX:this.locked?this.route.nextPickup.x:undefined,locked:this.locked,connector:this.connector,shortcut:this.shortcut,cut:this.cut,
       sandbox:!!this.track.sandbox,theme:s.theme,crossroad:this.laneChange?.info,roadReturn:this.returned,
       stopHint:this.docking?'Braking to a stop':undefined,
       credit:this.credit,mistakes:this.mistakes,score:this.score,deliveries:this.deliveries,...earnings,
@@ -235,6 +271,7 @@ export class Endless implements Rules {
       this.event('exit')
       this.connector=this.route.connector
       this.shortcut=this.route.shortcut
+      this.prev={index:this.course.index,x:this.course.pickup.x,id:this.route.id}
       this.course=stage(this.course.index+1,this.route.nextPickup.x,this.track.theme)
       this.street=this.fixtures()
       this.selected=0
@@ -300,6 +337,8 @@ export class Endless implements Rules {
         if(prop)props.push((prop.family==='sign'?'sign/':'crate/')+id)
       }
       const events=rider.style.update(this.tick,c,a,traffic,heavy,props.sort())
+      const awards=this.lines.step(s.features??[],this.route.risk,c,this.tick+1,!serious&&this.tick-this.lastImpact>35)
+      for(const award of awards){rider.style.stunts+=award.points;events.unshift(award)}
       if(events.length){
         for(const event of events)this.event(event.label,event.points)
         const points=events.reduce((n,x)=>n+x.points,0)
@@ -332,9 +371,13 @@ export class Endless implements Rules {
       this.dwell=0;this.docking=false
       if(!this.service)this.say('Move closer · rear door blocked')
       else if(rider){
+        if(this.precision&&this.lines.valet){
+          rider.style.stunts+=this.lines.valet
+          this.event('Valet express',this.lines.valet)
+        }
         const {pending}=this.earnings(rider.style)
         if(this.precision){
-          this.credit={tick:this.tick+1,label:'Precision stop',points:this.precision}
+          this.credit={tick:this.tick+1,label:this.lines.valet?'Valet express + precision':'Precision stop',points:this.precision+this.lines.valet}
           this.event('precision stop',this.precision)
         }
         if(!this.track.sandbox){this.shift+=deliveryTime;this.event('shift time',deliveryTime)}

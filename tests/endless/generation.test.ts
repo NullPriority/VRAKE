@@ -24,7 +24,13 @@ test('Translated routes remain deterministic after eviction and direct starts',(
   for(const x of [NaN,Infinity,-Infinity])assert.throws(()=>stage(0,x))
   const distant=stage(1_000_000,-672.5)
   assert.equal(distant.pickup.z,-spacing*1_000_000)
-  assert.equal(distant.solids.length,t.solids.length)
+  // New arcade mouths open a different number of facade spans on each grade.
+  // Verify the actual road inventory and bounded placement instead of assuming
+  // every district contains an identical quantity of wall geometry.
+  const roads=(s:typeof t)=>s.solids.filter(x=>x.kind==='road').map(x=>x.family).sort()
+  assert.deepEqual(roads(distant),roads(t))
+  assert.ok(Math.abs(distant.solids.length-t.solids.length)<t.solids.length*.1)
+  assert.ok(distant.features?.every(f=>f.guide.every(p=>Math.abs(p.z-distant.pickup.z)<=spacing)))
 })
 
 test('128 districts each have three distinct destinations and three valid successor streets',()=>{

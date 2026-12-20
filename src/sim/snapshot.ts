@@ -1,5 +1,6 @@
 import type {Simulation} from './index'
 import {profile} from './profile'
+import {isStockTune} from '../garage/build'
 
 // Preserve IEEE signed zero. Keys use UTF-16 order, never a locale-dependent sort.
 // Caller materializes Maps and Sets into arrays in their simulation iteration order.
@@ -22,7 +23,7 @@ export function snapshot(s:Simulation):Uint8Array{
   const wasm=s.world.takeSnapshot()
   const state={
     schema:'vrake-physics-state-v1',profile,tick:s.tick,origin:s.origin,
-    track:{mode:s.track.mode,seed:s.track.seed??42,drivetrain:s.track.drivetrain??'awd',theme:s.track.theme,sandbox:s.track.sandbox,showcase:!!s.track.showcase,spawn:s.track.spawn,solids:[...s.solids.values()]},
+    track:{tune:isStockTune(s.tune)?undefined:s.tune,mode:s.track.mode,seed:s.track.seed??42,drivetrain:s.track.drivetrain??'awd',theme:s.track.theme,sandbox:s.track.sandbox,showcase:!!s.track.showcase,spawn:s.track.spawn,solids:[...s.solids.values()]},
     controller:{
       steer:s.steer,qualification:s.qualification,reverse:s.reverse,tools:s.tools,timer:s.timer,
       air:s.air,grounded:s.grounded,loss:s.loss,hull:s.hull,roof:s.roof,blocked:s.blocked??null,

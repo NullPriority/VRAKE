@@ -1,5 +1,8 @@
 import * as T from 'three/webgpu'
-import {color,mix,normalMap,texture,uv,vec2} from 'three/tsl'
+import {Ribbon} from '../ribbon'
+import {foliage} from '../../../scenery/flora/atlas'
+import {spruce} from '../../../scenery/flora/plant'
+import {color,mix,normalMap,texture,uv,vec2,positionWorld} from 'three/tsl'
 import type {DistrictTheme} from '../../../contracts'
 import {streetPoint,type EndlessPiece,type EndlessStage} from '../../../world/endless'
 import type {ground} from '../../../surfaces'
@@ -28,8 +31,19 @@ export function configureBiome(theme:DistrictTheme,palette:ReturnType<typeof sur
  const weather=cloud.g.mul(.47).add(.76).mul(cast.a.mul(.34).add(.83))
  const soil=mix(color(snow?0xc1d9e8:0xc57b47),color(snow?0xeef6fc:0xd8a473),side)
  const packed=mix(soil,color(snow?0x7392ae:0x5e351f),rut)
- road.colorNode=packed.mul(weather).mul(crystals)
- road.roughnessNode=base.a.sub(rut.mul(snow?.49:.22)).clamp(.29,.98)
+ const drifts=packed.mul(weather).mul(crystals)
+ const rough=base.a.sub(rut.mul(snow?.49:.22)).clamp(.29,.98)
+ if(snow){
+  // Melt follows altitude continuously across streamed district seams.
+  // A wet ice glaze remains over exposed pavement and retains snow grip.
+  const thaw=positionWorld.y.add(cloud.g.sub(.5).mul(19)).smoothstep(-35,58).oneMinus()
+  const plowed=thaw.mul(side.oneMinus()).mul(cast.a.mul(.22).add(.64)).clamp(0,.87)
+  road.colorNode=mix(drifts,color(0x394f62).mul(weather).mul(crystals),plowed)
+  road.roughnessNode=mix(rough,base.a.mul(.21).add(.13),plowed)
+ }else{
+  road.colorNode=drifts
+  road.roughnessNode=rough
+ }
  road.normalNode=normalMap(texture(gravel.normalMap!,grain).rgb,vec2(rut.mul(.52).oneMinus().mul(snow?.39:1.03)))
  const verge=coast.grass
  const turf=texture(verge.map!,metre.div(5.93))
@@ -89,28 +103,6 @@ function bunchGrass(d:District,at:Local,r:RNG){
  }
 }
 
-function fir(d:District,at:Local,r:RNG){
- const h=4+r()*4
- d.cylinder(at,0,-.76,0,.19,.08,h*.91,0x684a42,6)
- for(let i=0;i<5;i++){
-  const y=h*(.13+i*.145),w=h*(.226-i*.035)
-  const peak=at(0,y+h*.303,0)
-  // Alternating long and short tips give the boughs a ragged edge.
-  // Each lower skirt stays green beneath a varying thickness of powder.
-  const tips=Array.from({length:14},(_,k)=>{
-   const a=(k+r()*.32)*Math.PI/7+i*1.3
-   const length=w*(k%2?.6+r()*.18:.91+r()*.15)
-   const x=Math.sin(a)*length,z=Math.cos(a)*length
-   const branch=y+(k%2?.071:r()*.036)*h,cap=.034+r()*.053
-   return {twig:at(x,branch,z),ice:at(x*.87,branch+h*cap,z*.87)}
-  })
-  for(let k=0;k<tips.length;k++){
-   const a=tips[k],b=tips[(k+1)%tips.length]
-   d.quad(a.twig,a.ice,b.ice,b.twig,k%3?0x244b45:0x346457,15,.53)
-   d.tri(a.ice,peak,b.ice,0xe8f5ff,15,.72)
-  }
- }
-}
 /** Restrict details to the two outside boundaries of each station.
  * Interpolate the full road edge, so the bank follows every width change
  * without ever occupying the pavement or a playable inter-road opening. */
@@ -120,7 +112,7 @@ export function dressBiome(leg:EndlessStage,district:T.Group){
   if(o instanceof T.Mesh&&o.name.endsWith('/asphalt'))wheelChannels(o)
  })
  const d=new District(),r=generator(54771+leg.index*139)
- const snow=leg.theme==='snow'
+ const snow=leg.theme==='snow',trees=new Ribbon()
  const rows=new Map<number,EndlessPiece[]>()
  for(const p of leg.pieces){
   if(p.kind==='launch')continue
@@ -167,7 +159,16 @@ export function dressBiome(leg:EndlessStage,district:T.Group){
   }
   if(r()<.74)outcrop(d,at(.5,1.84),r,snow,.62+r()*(snow?.62:1.07))
   if(snow){
-   if(r()<.51&&(side<0||Math.abs(m.station)>6))fir(d,at(.5,3.6),r)
+   if(r()<.51&&(side<0||Math.abs(m.station)>6)){
+    const local=at(.5,3.55),start=trees.pos.length
+    spruce(trees,local(0,0,0),r,4+r()*3.5)
+    // The edge can flare on the uphill half of a verge. Clamp the
+    // outer needles to the same limit as the berm and retaining stone.
+    for(let j=start;j<trees.pos.length;j+=3){
+     const f=(trees.pos[j+2]-m.a.z)/(m.b.z-m.a.z)
+     trees.pos[j]=side*Math.max(side*trees.pos[j],side*sample(f,.08,0).x)
+    }
+   }
   }else{
    for(let j=0;j<4;j++)bunchGrass(d,at(.21+j*.18,1.28+r()*.65),r)
   }
@@ -178,6 +179,11 @@ export function dressBiome(leg:EndlessStage,district:T.Group){
    d.cylinder(f,0,2.23,0,.076,.076,.143,0xffffff,6)
   }
  }
+ const index=district.children.length
  d.add(district,new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.89,side:T.DoubleSide}),
   snow?'plowed banks and firs':'ochre cuts and bunchgrass',true)
+ if(trees.index.length){
+  const grove=trees.mesh('Frostline · spruce stands',foliage('snow'),true)
+  if(grove)district.children[index].add(grove)
+ }
 }

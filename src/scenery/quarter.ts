@@ -113,7 +113,7 @@ export class Lot{
 
 /** Compact market, machine works, ferry business, cinema retail frontage.
  * Single unit envelope: 15 × 9.5 m. Center stands on the local grade. */
-export function storefront(l:Lot,trade=1){
+export function storefront(l:Lot,trade=1,snow=false){
  const {a,d,theme:t,id,r}=l
  const height=6.88+Math.floor(r()*2)*2.74
  l.box(0,height*.5,-.83,14.15,height,7.2,t.wall,11)
@@ -122,25 +122,42 @@ export function storefront(l:Lot,trade=1){
   l.box(side*6.92,height*.5,2.84,.31,height,.39,t.dark)
   l.box(side*7.12,height*.5,0,.13,height,5.32,0xede2c9,glazing)
  }
+ // The service street faces the backs of many stores. Wrap glazing and
+ // cornices around all three return walls, with a recessed loading bay.
+ for(const side of [-1,1]){
+  const cx=side*7.13
+  l.box(cx,height*.5,-3.5,.18,height,1.8,cream,glazing)
+  l.box(cx,height*.5,-4.35,.24,height,.19,t.dark)
+ }
+ const rear=-4.45
+ l.box(0,.28,-.83,14.61,.53,7.43,0x9f9885,10)
+ l.box(0,.59,-.83,14.64,.13,7.52,snow?0xd8e9f8:cream)
+ d.quad(a(7,0,rear),a(7,height,rear),a(-7,height,rear),a(-7,0,rear),0xf8eee3,glazing,.7,1,height<8?.33:0)
+ l.box(0,3.34,-.82,14.61,.19,7.72,t.dark)
+ l.box(-2.77,1.62,rear-.09,4.03,3.24,.18,t.dark)
+ l.box(-2.77,1.46,rear-.21,3.71,2.87,.11,0x50636a)
+ for(let j=1;j<=6;j++)l.box(-2.77,j*.4,rear-.28,3.72,.052,.072,0x2c3d43)
+ l.box(-2.77,3.11,rear-.26,1.58,.134,.18,0xffcb7a)
  l.arcade(13.42,.06,2.88,id===2?6:4)
  for(let j=0;j<2;j++)d.quad(a(-6.83+j*6.83,3.42,2.81),a(-6.83+j*6.83,height,2.81),
   a(j*6.83,height,2.81),a(j*6.83,3.42,2.81),0xf9eee2,glazing,.75,.635,.03)
  l.box(0,height+.04,-.84,14.59,.32,7.61,t.dark)
- l.box(0,height+.29,-.86,14.8,.18,7.67,t.accent)
+ l.box(0,height+.29,-.86,14.8,.18,7.67,snow?0xe5f5ff:t.accent)
  if(id===0){
   for(const side of [-1,1]){
    const z=-.81+side*3.9
-   d.quad(a(-7.45,height+.41,z),a(-5.4,height+2.34,-.81),a(5.4,height+2.34,-.81),a(7.45,height+.41,z),0xffe4c4,8)
-   d.tri(a(7.45*side,height+.41,-4.71),a(5.4*side,height+2.34,-.81),a(7.45*side,height+.41,3.09),t.wall,8)
+   d.quad(a(-7.45,height+.41,z),a(-5.4,height+2.34,-.81),a(5.4,height+2.34,-.81),a(7.45,height+.41,z),snow?0xeaf5ff:0xffe4c4,snow?15:8)
+   d.tri(a(7.45*side,height+.41,-4.71),a(5.4*side,height+2.34,-.81),a(7.45*side,height+.41,3.09),snow?0xeaf5ff:t.wall,snow?15:8)
   }
   for(let j=0;j<15;j++){
    const x=j*.91-6.825
    l.box(x+.455,2.89,4.18,.905,.54,.061,j%2?t.accent:cream)
   }
-  for(const s of [-1,1])l.flowers(s*5,3.81,3.21,3.17)
+  if(!snow)for(const s of [-1,1])l.flowers(s*5,3.81,3.21,3.17)
  }else if(id===1){
   for(let j=-1;j<=1;j++){
    l.box(4.51*j,height+.78,-1.1,3.16,1.19,3.3,0x455963)
+   if(snow)l.box(4.51*j,height+1.42,-1.1,3.26,.17,3.43,0xf4faff)
    for(let k=-2;k<=2;k++)l.box(4.51*j,height+.77+k*.17,.57,2.66,.057,.16,coal)
   }
   for(const s of [-1,1]){
@@ -161,6 +178,7 @@ export function storefront(l:Lot,trade=1){
   for(let i=-12;i<=12;i++)l.circle(i*.52,3.46,4.46,.089,t.sun,6)
  }
  l.box(0,3.26,3.61,13.94,.22,1.66,t.accent)
+ if(snow)l.box(0,3.41,3.61,14.07,.13,1.75,0xeef7ff)
  l.sign(0,4.28,3.88,6.77,1.46,trade)
 }
 export function sampleBlock(root:T.Group,p:V,h:number,seed:number){

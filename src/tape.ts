@@ -1,10 +1,12 @@
+import {isStockTune,normalizeTune} from './garage/build'
 import {encode,decode,FRAME_BYTES} from './codec'
 import type {Actions,Mode,Snapshot,SetupOptions} from './contracts'
 import {HZ} from './contracts'
 import {profile} from './sim/profile'
-export const ruleId='tidebreak-09.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
+export const ruleId='tidebreak-10.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
 export const defaultSetup:SetupOptions={seed:42,drivetrain:'awd'}
 const key=(m:Mode,endless=false,opts=defaultSetup)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId+'/'+opts.seed+'/'+opts.drivetrain+
+ (isStockTune(opts.tune)?'':'/tune/'+Object.values(normalizeTune(opts.tune)).join('.'))+
  (endless?'/'+(opts.theme??'city')+(opts.sandbox?'/free':'/timed'):'')
 type PoseSample=[number,number,number,number,number,number,number,number]
 export type Recording={rules:string; mode:Mode; options?:SetupOptions;endless?:boolean;lane:number; scope:'personal/local';ticks:number;score:number;status:string;inputs:string;poses:PoseSample[]}
@@ -17,6 +19,7 @@ const maxTicks=(mode:Mode,endless=false)=>(mode==='fare'?(endless?600:90):180)*H
 export function unpack(r:Recording){
  if(r.options!==undefined){
   const o=r.options
+  if(o?.tune!==undefined&&(!o.tune||(['height','roll','tires'] as const).some(k=>![-1,0,1].includes(o.tune![k]))))throw Error('Invalid suspension setup')
   if(o?.driver!==undefined&&(!Number.isInteger(o.driver)||o.driver<0||o.driver>7)||o?.guidance!==undefined&&!['street','full'].includes(o.guidance))throw Error('Invalid presentation profile')
   if(o?.theme!==undefined&&!['city','dirt','snow'].includes(o.theme)||o?.sandbox!==undefined&&typeof o.sandbox!=='boolean')throw Error('Invalid district setup')
   if(!o||!Number.isInteger(o.seed)||o.seed<0||o.seed>999999||!['awd','rwd'].includes(o.drivetrain)||

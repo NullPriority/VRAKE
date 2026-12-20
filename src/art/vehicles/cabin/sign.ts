@@ -31,7 +31,7 @@ export function sign(m:Part){
  }
  for(const k of [-1,1]){
   for(const [a,b] of [[0,3],[3,9]]){
-   m.grid(a===0?'graphite':'cream',12,b-a,(u,v)=>{
+   m.grid(a===0?'graphite':'cablight',12,b-a,(u,v)=>{
     const q=lerp(a,b,v)
     return surface(k,(2*u-1)*sectionAt(q)[3],q)
    })

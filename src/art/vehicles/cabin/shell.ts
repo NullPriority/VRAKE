@@ -236,6 +236,16 @@ function sideWindow(s:number,add:Add,frame:Part,trim:Part,door:Part,quarter:Part
 }
 export function shell(add:Add,frame:Part,trim:Part,doors:Part[]){
  frame.grid('cream',40,24,(u,v)=>canopy(1+v,2*u-1))
+ if(frame.spec?.livery===2){
+  for(const s of [-1,1])for(const i of [0,1]){
+   frame.grid(i?'petrol':'tangerine',6,24,(u,v)=>{
+    const x=s*(i?.216+.017*u:.024+.171*u)
+    const p=canopy(1+v,x/canopy(1+v,1)[0])
+    p[1]+=.0025
+    return p
+   })
+  }
+ }
  const quarter=windshield(add,frame,trim,false)
  windshield(add,frame,trim,true)
  for(const k of [-1,1]){

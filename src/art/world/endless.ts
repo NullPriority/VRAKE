@@ -1,6 +1,9 @@
 import * as T from 'three/webgpu'
 import type {Track,Snapshot} from '../../contracts'
 import type {Environment} from '../../assets'
+import {createCarrierArt} from '../../urban/carrierArt'
+import {boroughJobs} from '../../urban/boroughs'
+import {streets,underneath} from '../../urban/render'
 import {stage,spacing,stageFall} from '../../world/endless'
 import {point} from '../../world/streets'
 import {createEndlessWayfinding} from '../../trackside/endless'
@@ -51,6 +54,8 @@ export function createDownhill(track:Track):Environment{
   district.userData.stage=id
   district.userData.stageX=x
   const jobs=[
+   ()=>streets(leg,district,palette),
+   ...boroughJobs(leg,district),
    ()=>signs(leg,district,palette.fixtures),
    ...avenueJobs(leg,district,palette,coast.grass,buildings),
    ()=>dressBiome(leg,district),
@@ -70,7 +75,7 @@ export function createDownhill(track:Track):Environment{
    district.add(mesh)
    return {s,mesh}
   })
-  return {id,x,district,props,jobs}
+  return {id,x,district,props,jobs,leg}
  }
  // A successor's origin is the committed branch's next stop. Geometry is
  // prepared in bounded sections during the ride, never on a guessed fork.
@@ -96,10 +101,13 @@ export function createDownhill(track:Track):Environment{
  }
  const start=(track as Track&{startStage?:number}).startStage??0
  finish(mount(start,track.spawn.p.x))
+ const carrier=createCarrierArt(root,track)
  const fleet=mountTraffic(root,track.solids)
  return {
   root,
-  apply({car,hud,traffic}:Snapshot){
+  apply(frame:Snapshot){
+   const {car,hud,traffic}=frame
+   carrier.update(frame)
    const active=hud.stage??start
    const along=-car.p.z-active*spacing
    peaks.position.set(car.p.x,-24+car.p.z*stageFall/spacing,car.p.z)
@@ -120,10 +128,13 @@ export function createDownhill(track:Track):Environment{
    }
    fleet.apply(traffic,hud.tick)
    guide.apply(car,hud)
-   for(const {id,district,props} of parts.values()){
+   for(const {id,district,props,leg} of parts.values()){
     if(!district.visible)continue
     const center=-car.p.z-id*spacing
+    const under=underneath(leg,car.p)
     for(const obj of district.children){
+     const cap=obj.userData.canopy
+     if(cap!==undefined)obj.visible=!under||cap<car.p.z-4||cap>car.p.z+20
      const {station,length}=obj.userData
      if(station!==undefined)obj.visible=station<center+490&&station+length>center-190
     }
@@ -135,7 +146,7 @@ export function createDownhill(track:Track):Environment{
    }
   },
   dispose(){
-   fleet.dispose()
+   carrier.dispose();fleet.dispose()
    discard(root,shared)
    const maps=new Set<T.Texture>()
    for(const m of [...Object.values(palette),...Object.values(coast),buildings]){

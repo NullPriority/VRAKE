@@ -1,6 +1,7 @@
 import {Adapter,type Nav} from '../input'
 import * as T from 'three/webgpu'
 import {Haptics} from '../input/haptics'
+import {followStreet,skyCamera} from '../urban/navigation'
 import {Launch} from '../ui/launch'
 import {GameMenu} from '../ui/menu'
 import {DrivingHud} from '../ui/hud'
@@ -21,7 +22,7 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
  const haptics=new Haptics()
  try{haptics.enabled=localStorage.getItem('vrake.haptics')!=='0'}catch{}
  const pad=()=>input.pad&&input.ready?input.raw:null
- const launch=new Launch(app,word=>{haptics.countdown(pad(),word);callbacks.countdown?.(word)})
+ const launch=new Launch(app,word=>{if(!replaying)haptics.countdown(pad(),word);callbacks.countdown?.(word)})
  const neutralLens={service:0,rush:0,boost:0,drift:0,yaw:0,projection:new T.Vector2(.5,.55)}
  let replaying=false
  window.addEventListener('blur',()=>haptics.reset())
@@ -95,6 +96,11 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
   draw(dt,f,motor){
    const layer=overlay()
    menu.root.hidden=!!layer||panel.open||menu.state==='driving'
+   if(layer==='garage'){
+    callbacks.studio?.(dt)
+    gfx.draw(f,false,neutralLens,dt)
+    return
+   }
    if(layer==='spectator'){
     callbacks.spectate?.(dt)
     gfx.draw(null,false,neutralLens,dt)
@@ -105,11 +111,12 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
     const frozen=panel.open||menu.state==='pause'||menu.state==='result'||phone?.blocked
     chase.stream(f.hud.stage??0,f.hud.stageX)
     chase.show(f.car,frozen?0:dt,panel.settings,menu.state==='home',f.hud.tick,f.hud.service,input.look)
+    if(replaying&&menu.state==='driving'&&!panel.open)skyCamera(camera,f)
     if(menu.state==='driving'&&!panel.open){
      launch.show(dt,f,!!phone?.blocked)
      hud.visible(!launch.close)
      if(launch.close&&!phone?.blocked)launch.pose(camera,f,false)
-     hud.update(f,phone?.driving?phone.name:input.pad?input.family:'Keyboard',best,motor,input)
+     hud.update(followStreet(f),phone?.driving?phone.name:input.pad?input.family:'Keyboard',best,motor,input)
      phone?.draw(f)
     }
    }

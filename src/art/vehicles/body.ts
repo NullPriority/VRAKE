@@ -250,23 +250,36 @@ function graphics(core:Part,s:number,rear:Part){
 // the 04 outlines in panel coordinates, never the reading order of the text.
 function details(front:Part,rear:Part,fender:Part,quarter:Part,s:number){
  const pt=(z:number,y:number,d=.003):P=>skin(s,z,y,d)
- const digit=(x:number,y:number):P=>pt(-.493-s*(x+.198*(y-.081)),y+.611,.0047)
+ const digit=(x:number,y:number,d=.0047):P=>pt(-.493-s*(x+.198*(y-.081)),y+.611,d)
  // Subdivide the vertical strokes so the vinyl hugs the waist crease
  // and the door's impact pocket, even when fully collapsed.
- const zero=(w:number,h:number,r:number)=>{
+ const zero=(w:number,h:number,r:number,d=.0047)=>{
   const path=rect(-.1,.107,w,h,r)
   return path.flatMap(([x,y],i)=>{
    const [a,b]=path[(i+1)%path.length]
-   return samples(8,t=>digit(lerp(x,a,t),lerp(y,b,t))).slice(0,-1)
+   return samples(8,t=>digit(lerp(x,a,t),lerp(y,b,t),d)).slice(0,-1)
   })
  }
- front.loft('cream',zero(.149,.214,.048),zero(.078,.152,.022))
+ const paint=front.spec?.paint
+ if(paint&&!front.spec?.livery){
+  const luma=(hex:string)=>.2126*parseInt(hex.slice(1,3),16)+.7152*parseInt(hex.slice(3,5),16)+.0722*parseInt(hex.slice(5,7),16)
+  if(Math.abs(luma(paint.main)-luma(paint.accent))<110){
+   const ink=luma(paint.main)>110?'black':'aluminum'
+   front.loft(ink,zero(.169,.234,.054,.003),zero(.058,.132,.016,.003))
+   front.grid(ink,3,18,(u,v)=>digit(.099+.057*u,-.01+.234*v,.003))
+   front.grid(ink,3,18,(u,v)=>digit(.003+.094*v+.059*u,.078+.146*v,.003))
+   front.grid(ink,9,3,(u,v)=>digit(.003+.181*u,.042+.053*v,.003))
+  }
+ }
+ if(!front.spec?.livery)front.loft('cream',zero(.149,.214,.048),zero(.078,.152,.022))
  const bar=(x0:number,y0:number,x1:number,y1:number,w:number)=>{
   front.grid('cream',2,14,(u,v)=>digit(lerp(x0,x1,v)+w*u,lerp(y0,y1,v)))
  }
- bar(.109,0,.109,.214,.037)
- bar(.013,.085,.108,.214,.037)
- front.grid('cream',9,3,(u,v)=>digit(.013+.161*u,.052+.033*v))
+ if(!front.spec?.livery){
+  bar(.109,0,.109,.214,.037)
+  bar(.013,.085,.108,.214,.037)
+  front.grid('cream',9,3,(u,v)=>digit(.013+.161*u,.052+.033*v))
+ }
  // Recesses, shadow seals and brushed pull levers.
  for(const [part,z] of [[front,.031],[rear,.718]] as const){
   const y=.825
@@ -319,6 +332,10 @@ function details(front:Part,rear:Part,fender:Part,quarter:Part,s:number){
  * around the asymmetric vent to keep the highlights symmetrical. */
 function bonnet(part:Part){
  const surface=(x:number,z:number,h=0):P=>[x,crown(x,z)+h,skinZ(x,z)]
+ if(part.spec?.hood){
+  part.grid('cream',44,30,(u,v)=>surface((u*2-1)*.68,lerp(-2.25,-.985,v)))
+  return
+ }
  const border=(u:number,v:number):UV=>{
   const a=lerp(-.488,-.59,v),b=lerp(-.33,-.428,v)
   return [lerp(a,b,u)+.014*(1-2*u)*(2*v-1)**8,lerp(-1.596,-1.083,v)-.091*u+.017*(1-2*v)*(2*u-1)**6]
@@ -370,6 +387,7 @@ function boot(lid:Part){
   const x=(u*2-1)*.68,z=lerp(1.5,2.25,v)
   return [x,crown(x,z),skinZ(x,z)]
  })
+ if(lid.spec?.spoiler)return
  const profile:UV[]=[[1.987,-.003],[2.008,.004],[2.048,.013],[2.112,.042],[2.169,.067],[2.18,.067],[2.187,.064],[2.19,.057],[2.179,.027],[2.175,.017],[2.182,.009],[2.184,-.002]]
  const lip=(u:number,v:number):P=>{
   const a=2*u-1
@@ -407,7 +425,7 @@ export function body(add:Add){
   panel(quarter,s,axle+outer,seam,7)
   corner(fender,s,-1)
   corner(quarter,s,1)
-  graphics(core,s,rear)
+  if(!core.spec?.livery)graphics(core,s,rear)
   details(front,rear,fender,quarter,s)
   doorCard(rear,core,s)
   doors.push(rear)

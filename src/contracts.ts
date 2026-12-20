@@ -13,7 +13,7 @@ export type Tool = 'kick'|'clamp'|'trim'
 export type Surface='asphalt'|'gravel'|'grass'|'dirt'|'snow'|'rumble'|'paint'
 export type DistrictTheme='city'|'dirt'|'snow'
 export type Solid = POSE & {id:string; size:V; kind:'road'|'wall'|'prop'|'traffic'; family?:string;surface?:Surface;points?:V[];velocity?:V}
-export type SetupOptions={drivetrain:'awd'|'rwd';seed:number;showcase?:boolean;theme?:DistrictTheme;sandbox?:boolean;driver?:number;guidance?:'street'|'full'}
+export type SetupOptions={tune?:import('./garage/build').Tune;drivetrain:'awd'|'rwd';seed:number;showcase?:boolean;theme?:DistrictTheme;sandbox?:boolean;driver?:number;guidance?:'street'|'full'}
 export type Track = {mode:Mode;spawn:POSE; solids:Solid[];endless?:boolean;cinematic?:boolean}&Partial<SetupOptions>
 export type Wheel = {center:V; steer:number; spin:number; contact:boolean; failed:boolean; load:number;contactPoint?:V;lateralSlip?:number;slipSpeed?:number;locked?:boolean;surface?:Surface}
 export type Dent = {section:number;p:V;n:V;shear:V;depth:number;radius:number}
@@ -21,7 +21,7 @@ export type Rebound = {tick:number;id:string;normal:V;incoming:number;outgoing:n
 export type Impact = {part?:string;normal?:V;relative?:V;breakaway?:boolean;id:string; speed:number; impulse:number; point:V; direct:boolean}
 /** wheel centers in car local space; FL FR RL RR. damage corners normalized in same order. speed in m/s, angular velocity world rad/s */
 export type Drift = {slip:number;active:boolean;chain:number;boost:number;charge:number;cooldown:number}
-export type Car = POSE & Partial<SetupOptions> & {v:V;omega:V;speed:number;airborne:boolean;roof:boolean;wheels:Wheel[]; damage:number[]; severity:number; wreck:boolean; tools:Record<Tool,boolean>; reverse:boolean; impacts:Impact[]; broken:string[];blocked?:{id:string; normal:V}; rebound?:Rebound;hull?:boolean;rails?:{center:V;rest:number;compression:number}[];detached?:DetachedWheel[];flowBoost?:{kind:'landing'|'drift'|'boost';strength:number};boostCharge?:number;drift?:Drift; sections?:number[]; dents?:Dent[]; repaired?:number[]; repairTick?:number; recovery?:number;landing?:{grade:string;tick:number;angle:number};airAim?:{pitch:number;bank:number}}
+export type Car = POSE & Partial<SetupOptions> & {carrier?:POSE;v:V;omega:V;speed:number;airborne:boolean;roof:boolean;wheels:Wheel[]; damage:number[]; severity:number; wreck:boolean; tools:Record<Tool,boolean>; reverse:boolean; impacts:Impact[]; broken:string[];blocked?:{id:string; normal:V}; rebound?:Rebound;hull?:boolean;rails?:{center:V;rest:number;compression:number}[];detached?:DetachedWheel[];flowBoost?:{kind:'landing'|'drift'|'boost';strength:number};boostCharge?:number;drift?:Drift; sections?:number[]; dents?:Dent[]; repaired?:number[]; repairTick?:number; recovery?:number;landing?:{grade:string;tick:number;angle:number};airAim?:{pitch:number;bank:number}}
 export interface Physics {
  repair?():void
  stream?(removeIds:string[],add:Solid[]):void
@@ -40,6 +40,8 @@ export type Service={phase:'boarding'|'alighting';rider:number;name:string;bay:n
 export type HUD = {
   theme?:DistrictTheme;sandbox?:boolean
   crossroad?:{name:string;side:number;distance:number;active:boolean;risk:string}
+  prev?:{index:number;x:number;id:string}
+  diversion?:{label:string;distance:number;active:boolean;side:number;points:number}
   stopHint?:string;roadReturn?:number;connector?:V[];shortcut?:V[];cut?:boolean
   locked?:boolean;stageX?:number;nextX?:number;credit?:{tick:number;label:string;points:number};landingCredit?:{tick:number;seconds:number}
   status:'driving'|'finished'|'wrecked'|'timeout';tick:number;limit:number;message:string;targets:Objective[]

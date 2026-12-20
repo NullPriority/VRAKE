@@ -64,7 +64,7 @@ const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-con
 [['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Boost','1','A','Cross'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
 `</tbody></table><p>¹ Center the stick or release the keys at takeoff. Steer to roll, press W or S again to pitch, and yaw with Q / E or the bumpers. Match the road angle for a clean landing.</p>
 <p>In Descent and endless Fare, clean landings, controlled drift exits and clean driving at speed charge Boost. Hold T or D-pad down after a tumble to right the car or push away from a wall at low speed.</p>
-<p>A rider boards at the start. Red has the shortest road and heavy traffic. Blue has sweeping jumps. Yellow combines drifts and jumps. Take a marked cross street to change destinations. Your fare reflects the risk of the streets you actually drive.</p>
+<p>Open Garage on the title screen to change bodywork, paint and handling. Custom suspension or tires use a separate device-only board. A rider boards at the start. Red has the shortest road and heavy traffic. Blue has sweeping jumps. Yellow combines drifts and jumps. Follow dotted mint lines through Sunset Parking and the spillway. The pink line is the Skyline Flyover. Launch across Red to switch to Yellow, or take a marked cross street. Your fare reflects the risk of the streets you actually drive.</p>
 <p>Take the side road to skip a jump. Ease off the throttle in a stop zone below 14 mph and the brakes help you settle. Stop straight near the center for a tip. Your shift starts at 2 minutes. Each delivery adds 40 seconds. Door animations pause the clock. The speed tip shrinks separately. Even a late fare can still pay. Sandbox removes the shift limit.</p>
 <p>Drifts, aerial tricks and close passes earn tips. The first clean landing adds up to 1.25 seconds to the speed tip. Break market stalls and street furniture for extra tips. Cash out from Pause after a delivery. Stop at your drop-off, then follow the orange pickup marker. Every third delivery repairs up to two sections. Pause to inspect all 19.</p>
 <p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost. Use Leaderboard to race a recorded drive or follow the group in Air Cam. Sharing your best is optional on seed 42 for runs up to 10 minutes.</p>
@@ -117,6 +117,7 @@ export class GameMenu{
    switch(b.dataset.go){
     case 'watch': this.calls.watch();break
     case 'watch-fare': this.calls.watch('fare');break
+    case 'garage': this.calls.garage?.();break
     case 'drivers': this.calls.drivers?.();break
     case 'board': this.calls.board?.();break
     case 'bank': this.calls.bank?.();break
@@ -271,7 +272,7 @@ export class GameMenu{
    <div class="vr-selector">${front?tile('descent','Time trial · Race a ghost')+tile('fare',names[this.theme]+' · '+(this.free?'Sandbox':'Timed shift'))+tile('yard','Free drive · Stunt ramp'):
     (state==='pause'?simple('resume','Resume')+(this.calls.canBank?.()?simple('bank','Cash out'):''):this.mode!=='yard'?simple('board','Leaderboard'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
    ${front?`<button class="vr-setup" data-go="setup">${icon('tune')} Streets &amp; car <b>${this.drive.toUpperCase()}</b><span>${terrain[this.theme]}</span>${icon('arrow')}</button>`:''}
-   ${front?`<div class="vr-team"><button data-go="drivers"><img src="${import.meta.env.BASE_URL}drivers/${driver.id}.webp" alt="">${driver.name}</button><button data-go="board">Leaderboard ${icon('arrow')}</button></div>`:''}
+   ${front?`<div class="vr-team"><button data-go="garage">Garage</button><button data-go="drivers"><img src="${import.meta.env.BASE_URL}drivers/${driver.id}.webp" alt="">${driver.name}</button><button data-go="board">Leaderboard ${icon('arrow')}</button></div>`:''}
    ${front?`<div class="vr-shortcuts"><button data-go="ramp">Drive ramp ${icon('arrow')}</button><button data-go="practice">Lowerworks · 90s taxi practice ${icon('arrow')}</button></div>`:''}${nav}</div>
    <div class="vr-footer"><span data-controller></span>${front?'<div class="vr-shows"><button data-go="watch"><i></i> Watch descent</button><button data-go="watch-fare"><i></i> Watch fares</button><button data-go="crash"><i></i> Watch crash</button><button data-go="kit">Street kit ↗</button></div>':''}<span>Unranked practice</span></div>
    ${front?'<div class="vr-badge"><b>04</b><div>Strake S4<small>Sport sedan</small></div></div>':'<aside class="vr-report"></aside>'}`

@@ -6,7 +6,7 @@ import {ticket} from './records'
 const endpoint=(g:Ladder)=>import.meta.env.BASE_URL+'api/runs/'+g.mode+'/'+g.theme+'/'+g.drive
 const delay=(ms:number)=>new Promise(r=>setTimeout(r,ms))
 export async function friends(g:Ladder):Promise<RunLine[]>{
- if(g.seed!==42)return []
+ if(g.seed!==42||g.tune)return []
  const r=await fetch(endpoint(g),{signal:AbortSignal.timeout(7500)})
  if(!r.ok)throw Error('Board offline')
  const data=await r.json()
@@ -15,7 +15,7 @@ export async function friends(g:Ladder):Promise<RunLine[]>{
 }
 export async function submit(line:RunLine,signal:AbortSignal,progress:(message:string)=>void){
  const tape=await ticket(line)
- if(line.source!=='local'||line.seed!==42||!tape||tape.rules!==ruleId)throw Error('This run is only saved on this device.')
+ if(line.tune||line.source!=='local'||line.seed!==42||!tape||tape.rules!==ruleId)throw Error('This run is only saved on this device.')
  const url=endpoint(line)
  const r=await fetch(url,{method:'POST',signal,headers:{'Content-Type':'application/json'},
   body:JSON.stringify({seed:42,theme:line.theme,drive:line.drive,driver:line.driver,mode:line.mode,ticks:tape.ticks,rules:ruleId,inputs:tape.inputs})})

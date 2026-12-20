@@ -8,6 +8,7 @@ import {repairInterval} from './sim/damage'
 
 export function trackFor(mode:Mode,endless=false,options?:SetupOptions):Track{
  const track:Track=mode==='yard'?createYard(options?.showcase):mode==='fare'&&endless?createEndlessTrack(0,options):createTrack(mode)
+ track.tune=options?.tune
  track.seed=options?.seed??42
  track.drivetrain=options?.drivetrain??'awd'
  if(mode!=='yard')setupFlow(track)

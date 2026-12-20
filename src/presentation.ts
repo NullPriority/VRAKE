@@ -5,12 +5,14 @@ export type Screen='home'|'driving'|'pause'|'result'
 export interface Callbacks {
  setup?:SetupOptions
  countdown?(word:string):void
+ garage?():void
+ studio?(dt:number):void
  drivers?():void
  board?():void
  bank?():void
  canBank?():boolean
  guidance?():void
- overlay?():'drivers'|'board'|'spectator'|undefined
+ overlay?():'garage'|'drivers'|'board'|'spectator'|undefined
  route?(n:Nav):void
  spectate?(dt:number):void
  configure(drivetrain:'awd'|'rwd',seed:number,theme?:DistrictTheme,sandbox?:boolean):void
