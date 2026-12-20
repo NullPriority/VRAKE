@@ -10,7 +10,7 @@ type Risk=RouteOption['risk']
 
 /** Horizontal arc length is independent of road tessellation and landing height.
  * A local speed envelope works backward from bends and the next service bay. */
-function guide(points:V[],risk:Risk|'pickup',snow:boolean){
+function guide(points:V[],risk:Risk|'pickup',snow:boolean,looseFork:boolean){
  // Aim a little outside the inside edge on each return to pavement.
  // Ease onto the grass chord without following the outer switchback.
  const path=points.filter((p,i)=>!i||distance(p,points[i-1])>.001).map(p=>{
@@ -50,12 +50,14 @@ function guide(points:V[],risk:Risk|'pickup',snow:boolean){
   const mid=at(s)
   const k=s>7&&s<length-7?turn(direction(mid,at(s+9))-direction(at(s-9),mid))/9:0
   const z=path[0].z-mid.z
-  // Reach the downtown U-turn after the first car has swung out.
+  // Let downhill traffic build a lead before the first bend.
   // Leave grip in reserve on the first landing for the left-right.
   let ceiling=max
   if(snow&&(risk==='safe'||risk==='stunt')&&z>50&&z<142)ceiling=13.5
+  if(looseFork&&risk==='safe'&&z>50&&z<142)ceiling=14
   if(snow&&risk==='safe'&&z>618)ceiling=14
-  // Reserve traction for the last downtown S and traffic reversal.
+  // Reserve traction for the last downtown S and the parked cars.
+  if(snow&&risk==='fast'&&points[0].z===0&&z>256&&z<340)ceiling=14
   if(snow&&risk==='fast'&&z>=548&&z<640)ceiling=14
   if(risk==='fast'&&z<110)ceiling=13.5
   if(risk==='stunt'&&z>=196&&z<245)ceiling=snow?22:20.5
@@ -85,7 +87,7 @@ export function surfacePilot(theme:'snow'|'dirt',order:Risk[]=['safe','stunt','f
    if(!to||distance(c.p,to)<1.8)return halt()
    const path=riding&&choice?[...choice.via,to]:[c.p,...(h.connector??connector),to]
    if(riding)connector=choice?.connector??[]
-   route=guide(path,riding?risk:'pickup',snow)
+   route=guide(path,riding?risk:'pickup',snow,h.theme==='dirt'&&stage>0)
    previous=id
    offset=0
   }

@@ -13,7 +13,7 @@ export type Tool = 'kick'|'clamp'|'trim'
 export type Surface='asphalt'|'gravel'|'grass'|'dirt'|'snow'|'rumble'|'paint'
 export type DistrictTheme='city'|'dirt'|'snow'
 export type Solid = POSE & {id:string; size:V; kind:'road'|'wall'|'prop'|'traffic'; family?:string;surface?:Surface;points?:V[];velocity?:V}
-export type SetupOptions={drivetrain:'awd'|'rwd';seed:number;showcase?:boolean;theme?:DistrictTheme;sandbox?:boolean}
+export type SetupOptions={drivetrain:'awd'|'rwd';seed:number;showcase?:boolean;theme?:DistrictTheme;sandbox?:boolean;driver?:number;guidance?:'street'|'full'}
 export type Track = {mode:Mode;spawn:POSE; solids:Solid[];endless?:boolean;cinematic?:boolean}&Partial<SetupOptions>
 export type Wheel = {center:V; steer:number; spin:number; contact:boolean; failed:boolean; load:number;contactPoint?:V;lateralSlip?:number;slipSpeed?:number;locked?:boolean;surface?:Surface}
 export type Dent = {section:number;p:V;n:V;shear:V;depth:number;radius:number}
@@ -46,7 +46,7 @@ export type HUD = {
   score:number;pending:number;progress:number;dwell:number;fareTicks:number;recovery:number;passenger?:string;guide?:V
   variety?:number;base?:number;bonus?:number;tips?:number;qualified?:boolean;routes?:RouteOption[];fareTotal?:number;choice?:string
   deliveries?:number;routeHint?:string;service?:Service;riders?:{rider:number;bay:number;name:string;curb:V}[];rider?:number
-  riderSide?:-1|1;stage?:number;legTicks?:number;legTotal?:number;mistakes?:number;endless?:boolean
+  riderSide?:-1|1;stage?:number;shiftTicks?:number;smashed?:readonly string[];legTicks?:number;legTotal?:number;mistakes?:number;endless?:boolean
 }
 export interface Rules {
  before?(c:Car,a:Actions,traffic?:Solid[]):{neutral:boolean;hold?:boolean;braking?:boolean;recover?:POSE}
@@ -54,6 +54,6 @@ export interface Rules {
  advance(c:Car,a:Actions,traffic?:Solid[]):{hud:HUD;refill?:boolean;recover?:POSE}
  initial():HUD
 }
-export type Snapshot = {mode:Mode; car:Car; hud:HUD; traffic:Solid[]}
+export type Snapshot = {leader?:V;leaderName?:string;leaderScore?:number;mode:Mode; car:Car; hud:HUD; traffic:Solid[]}
 export type RequestFrame = {type:'start'; mode:Mode; lane?:number;endless?:boolean;options?:SetupOptions}|{type:'step'; a:Actions; count:number; sequence?:Actions[]}
 export type ReplyFrame = {type:'frame'; frame:Snapshot;cost:number[];history?:Snapshot[]}|{type:'error'; message:string}

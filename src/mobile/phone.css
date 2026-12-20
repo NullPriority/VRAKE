@@ -120,7 +120,7 @@ body:has(.phone) .vr-quote{top:calc(54px + env(safe-area-inset-top))!important;f
  .phone-driving .vr-hud .vr-balance b{font-size:1.7em}
  .phone-driving .vr-hud .vr-time{font-size:2.6em}
  .phone-driving .vr-hud .vr-summary{font-size:.85em}
- .phone-driving .vr-hud .vr-chances{margin-top:.24em}
+ .phone-driving .vr-hud .vr-speed-tip{margin-top:.24em}
  .phone-driving .vr-hud .vr-credit{position:fixed;top:var(--t);left:calc(var(--l) + 163px);max-width:calc(50vw - var(--l) - 199px)}
 }
 @media(orientation:portrait){
@@ -157,7 +157,7 @@ body:has(.phone) .vr-quote{top:calc(54px + env(safe-area-inset-top))!important;f
  .phone-driving .vr-hud .vr-credit{left:calc(var(--l) + 131px);max-width:calc(50vw - var(--l) - 175px)}
  .phone-driving .vr-hud .vr-map{width:clamp(100px,32vmin,116px)}
  .phone-driving .vr-hud .vr-route{font-size:9px;padding:2px 3px}
- .phone-driving .vr-hud .vr-chances{margin-top:0}
+ .phone-driving .vr-hud .vr-speed-tip{margin-top:0}
  .phone-driving .vr-hud .vr-map-label{font-size:8px}
  .phone-driving .vr-hud .vr-note{display:none}
  .phone-driving .vr-hud .vr-heading{font-size:10px}
@@ -168,10 +168,15 @@ body:has(.phone) .vr-quote{top:calc(54px + env(safe-area-inset-top))!important;f
  .phone-driving .vr-hud .vr-map{bottom:calc(var(--b) + 1.45*var(--key) + 24px);width:132px}
  .phone-driving .vr-hud .vr-committed{display:none}
 }
+@media(orientation:landscape) and (max-height:400px){
+ .phone-driving .vr-hud[data-mode=fare] .vr-clock .vr-progress{display:none}
+ .phone-driving .vr-hud .vr-clock .vr-time{margin-top:0}
+ .phone-driving .vr-hud .vr-clock .vr-balance{margin-top:2px}
+}
 @media(orientation:landscape) and (max-height:355px){
  .phone-driving .vr-hud .vr-time{font-size:2.05em}
- .phone-driving .vr-hud .vr-chances{position:absolute;left:calc(100% + 4px);top:0;white-space:nowrap}
- .phone-driving .vr-hud .vr-chances span{display:none}
+ .phone-driving .vr-hud .vr-speed-tip{position:absolute;left:calc(100% + 6px);top:0;white-space:nowrap;display:grid;line-height:1.1}
+ .phone-driving .vr-hud .vr-credit{top:calc(var(--t) + 38px)}
  .phone-driving .vr-hud .vr-clock .vr-progress{margin:.26em 0 .1em}
  .phone-driving .vr-hud .vr-balance b{font-size:1.54em}
  .phone-driving .vr-hud .vr-clock .vr-balance{margin-top:3px}

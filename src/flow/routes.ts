@@ -1,6 +1,6 @@
 import {trafficFamilies} from '../traffic/catalog'
 import type {DistrictTheme} from '../contracts'
-import {stage,streetPoint,type EndlessPiece} from '../world/endless'
+import {stage,streetPoint} from '../world/endless'
 import {at,location,v,type Streets} from '../world/streets'
 import {actor,ease,schedule,type Mark} from './path'
 
@@ -16,51 +16,52 @@ function random(seed:number,street:number){
  }
 }
 
-/** A closed two-way express lane. Vehicles reverse on the two widened
- * aprons, never crossing the other branches or a stop box. */
+/** Start two small convoys as the district streams in. Each car owns
+ * one berth just beyond its lane. The leader parks furthest along so
+ * followers never have to swing around it to get to their own spaces. */
 export function district(index:number,seed:number,originX=0,theme:DistrictTheme='city'){
  const road=stage(index,originX,theme),rng=random(seed,index)
- const branch=road.pieces.filter(m=>m.branch==='fast'&&!m.crossing&&!m.plaza&&m.kind!=='launch'&&!m.shortcut)
- const lanes:Mark[]=[]
- const phase=rng()*Math.PI*2
- const low=116, high=652, radius=3.2
+ const branch=road.pieces.filter(m=>m.branch==='fast'&&!m.crossing&&!m.plaza&&m.kind!=='launch')
+ const cars:ReturnType<typeof actor>[]=[]
+ const model=Math.floor(rng()*trafficFamilies.length)
+ function section(s:number){
+  const m=branch[Math.floor((s-branch[0].station)/6)]
+  return {m,u:(s-m.station)/(m.endStation-m.station)}
+ }
  const hazards=road.solids.filter(o=>o.kind==='prop'&&o.id.includes('/fast/')).map(o=>{
   const s=road.pickup.z-o.p.z
-  const m=branch.find(p=>p.station<=s&&p.endStation>=s)!
-  const lateral=o.p.x-streetPoint(m,(s-m.station)/(m.endStation-m.station)).x
-  return {s,side:Math.sign(lateral),space:Math.max(2.14,Math.abs(lateral)-2.12)}
+  const {m,u}=section(s)
+  const lateral=o.p.x-streetPoint(m,u).x
+  return {s,side:Math.sign(lateral),space:Math.max(2.16,Math.abs(lateral)-2.16)}
  })
- function lane(s:number,x:number,sign:number,room:number){
-  const m=branch.find(p=>p.station<=s&&p.endStation>=s)!
-  const u=(s-m.station)/(m.endStation-m.station)
-  lanes.push({p:streetPoint(m,u,x),bank:sign*(m.bankA+(m.bankB-m.bankA)*u),room})
- }
- function turn(s:number,sign:number){
-  for(let i=0;i<12;i++){
-   const a=i*Math.PI/12
-   lane(s+sign*radius*Math.sin(a),sign*radius*Math.cos(a),sign*Math.cos(a),.05)
+ function convoy(sign:number,starts:number[],end:number,cruise:number){
+  const pace=cruise+rng()*.7
+  for(const [j,start] of starts.entries()){
+   const marks:Mark[]=[]
+   const berth=end-sign*j*10,from=start+2*Math.floor(6*rng())
+   for(let s=from;sign*(berth-s)>=0;s+=sign*2){
+    const {m,u}=section(s)
+    // A single smooth pull-in. Keep the last section straight so that
+    // a parked vehicle is parallel to the curb and out of the lane.
+    const pull=ease((48-Math.abs(berth-s))/38)
+    let lane=3.36+2.54*pull,room=.38*(1-pull)
+    for(const h of hazards)if(h.side===sign){
+     const clear=ease((28-Math.abs(s-h.s))/21)
+     lane-=Math.max(0,lane-h.space)*clear
+     room*=1-clear
+    }
+    marks.push({p:streetPoint(m,u,sign*lane),bank:sign*(m.bankA+(m.bankB-m.bankA)*u),room})
+   }
+   const i=cars.length,family=trafficFamilies[(model+2*i)%trafficFamilies.length]
+   // Trailing traffic travels slightly slower. Even a long transfer
+   // leaves a late oncoming car and never stacks two cars in one bay.
+   const path=schedule(marks,pace-j*.56)
+   cars.push(actor('traffic/'+index+'/'+i,family,path,0))
   }
  }
- function straight(s:number,sign:number){
-  const room=ease(Math.min(s-low,high-s)/26)
-  const wave=.51*Math.sin(s*.052+phase+sign)+.27*Math.sin(s*.098+sign*phase)
-  let x=radius+wave*room,avoidance=.6
-  for(const h of hazards){
-   if(h.side!==sign)continue
-   const weight=ease((25-Math.abs(s-h.s))/20)
-   x-=Math.max(0,x-h.space)*weight
-   avoidance=Math.min(avoidance,.6-.48*weight)
-  }
-  lane(s,sign*x,sign,avoidance*room)
- }
- turn(low,-1)
- for(let s=low;s<high;s+=2)straight(s,1)
- turn(high,1)
- for(let s=high;s>low;s-=2)straight(s,-1)
- const path=schedule(lanes,21.5+3*rng(),true)
- const start=rng(),model=Math.floor(rng()*trafficFamilies.length)
- return Array.from({length:7},(_,i)=>actor('traffic/'+index+'/'+i,trafficFamilies[(model+2*i)%trafficFamilies.length],path,
-  path.duration*((start+(i+.22*rng())/7)%1)))
+ convoy(1,[336,232,134],662,11.8)
+ convoy(-1,[326,432,538,644],96,12.1)
+ return cars
 }
 
 export function descent(t:Streets,seed:number){
@@ -69,14 +70,14 @@ export function descent(t:Streets,seed:number){
  const obstacles=t.solids.filter(s=>s.kind==='prop'||s.family==='concrete'||s.family==='tire')
   .map(s=>({...location(t,s.p),half:s.size.x/2}))
  function convoy(sign:number,starts:number[],speed:number){
-  const phase=rng()*Math.PI*2
+  const lane=3.04+.18*rng()
   const marks:Mark[]=[]
   const from=sign>0?0:1560
   for(let i=0;i<=780;i++){
    const s=from+sign*i*2
-   let x=sign*(2.92+1.15*Math.sin(phase+s*.042))
+   let x=sign*lane
    if(sign<0&&s<170)x=-3.8+(x+3.8)*ease((s-112)/58)
-   let room=.89
+   let room=.4
    // Reserve the swept volume of each kerbside fixture. Ease towards
    // its inside edge before it comes level with the front axle.
    for(const hazard of obstacles){
@@ -85,11 +86,6 @@ export function descent(t:Streets,seed:number){
     const inside=Math.abs(hazard.across)-hazard.half-1.72
     x-=sign*clear*Math.max(0,x*sign-inside)
     room=Math.min(room,.89-.64*clear)
-   }
-   // Give the first pickup a decisive sweep across the centreline.
-   if(sign>0&&s<154){
-    const merge=2.65-3.34*ease((s-59)/35)
-    x=merge+(x-merge)*ease((s-113)/41)
    }
    // Trade places around the jump. Uphill traffic passes beside the
    // ramp, leaving the launch and the entire receiving lane clear.

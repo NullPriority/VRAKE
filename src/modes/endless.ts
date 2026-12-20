@@ -5,14 +5,13 @@ import {forward,stance} from './style'
 import {Skills,skillAward} from './skills'
 import {heavyContact,jobs} from './fare'
 import {planService,updateService} from './service'
+import {StreetHits} from '../chaos/contact'
+import {streetProps} from '../chaos/layout'
 import {inDispatch,LastStreet,canCoast,precise,stopTicks,crossingAt} from './curb'
 
 const origin=v(0,0,0)
-const maxMistakes=2
-const legBudget=(seconds:number,loaded:boolean)=>Math.ceil(seconds*HZ)+maxMistakes*Math.ceil((loaded?3:1.35)*HZ)
-// The snow and loose aggregate lines need earlier braking and a longer
-// approach. The two-incident allowance is unchanged on a timed shift.
-const weatherTime=(s:Stage,riding:boolean)=>s.theme==='city'?0:riding?s.theme==='snow'?10:5:4
+export const shiftStart=120*HZ,deliveryTime=40*HZ
+const meterTicks=(s:Stage)=>HZ*(s.theme==='snow'?55:s.theme==='dirt'?50:45)
 const riderNames=jobs.map(j=>j.name)
 const delta=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
 type Stage=ReturnType<typeof stage>
@@ -29,8 +28,8 @@ function projection(path:V[],p:V){
   return {index,offset}
 }
 
-/** Pickup and delivery have independent clocks. The world still advances
- * throughout a service transition. Only the driving budgets pause. */
+/** Shift time covers driving and finding the next rider.
+ * Door sequences are free. A passenger's declining tip never ends a run. */
 export class Endless implements Rules {
   tick=0
   score=0
@@ -38,6 +37,12 @@ export class Endless implements Rules {
   ledger:Event[]=[]
   private course:Stage
   private track:Track
+  private shift=shiftStart
+  private street:StreetHits
+  private fixtures(){
+    const s=this.course
+    return new StreetHits(streetProps(s.index,s.pickup.x,s.theme,this.track.seed??42))
+  }
   private remaining:number
   private total:number
   private mistakes=0
@@ -73,8 +78,9 @@ export class Endless implements Rules {
   constructor(track:Track){
     this.track=track
     this.course=stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x,track.theme)
+    this.street=this.fixtures()
     this.lastStreet=new LastStreet(track.spawn)
-    this.total=this.remaining=legBudget(this.course.nextSeconds+weatherTime(this.course,false),false)
+    this.total=this.remaining=0
     // A new shift always begins with a waiting rider walking to the car.
     const s=this.course
     if(inDispatch(track.spawn.p,s.pickup,false)){
@@ -89,13 +95,13 @@ export class Endless implements Rules {
     if(this.ledger.length>256)this.ledger.shift()
   }
   private say(text:string){this.note=text;this.expires=this.tick+2*HZ}
-  private begin(seconds:number){
+  private begin(){
     this.credit=undefined;this.docking=false;this.precision=0
     this.locked=false
     this.crossed.clear();this.paidDistance=this.factor=0;this.laneChange=undefined
     this.paidLanding=false
     this.landingCredit=undefined
-    this.remaining=this.total=legBudget(seconds+weatherTime(this.course,!!this.ride),!!this.ride)
+    this.remaining=this.total=this.ride?meterTicks(this.course):0
     this.mistakes=0;this.dwell=0;this.lastImpact=-Infinity
     this.service=undefined
   }
@@ -115,7 +121,7 @@ export class Endless implements Rules {
       this.alleyDistance+=Math.max(0,-c.v.z/HZ)
       if(!this.passed&&this.alleyDistance>=46&&station>=113){
         this.passed=true
-        this.pickupTip=140
+        this.pickupTip+=140
         this.credit={tick:this.tick+1,label:'Alley cut',points:this.pickupTip}
         this.event('alley cut',this.pickupTip)
       }
@@ -185,7 +191,7 @@ export class Endless implements Rules {
       service?.phase==='alighting'?'Delivered · '+this.title:
       this.dwell?'Hold still':this.tick<this.expires?this.note:
       a?(this.locked?'Drive to '+this.title:'Choose your destination'):'Pick up '+this.name
-    return {status,tick:this.tick,limit:0,endless:true,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
+    return {status,tick:this.tick,limit:0,endless:true,shiftTicks:this.shift,smashed:this.street.broken,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
       stageX:s.pickup.x,nextX:this.locked?this.route.nextPickup.x:undefined,locked:this.locked,connector:this.connector,shortcut:this.shortcut,cut:this.cut,
       sandbox:!!this.track.sandbox,theme:s.theme,crossroad:this.laneChange?.info,roadReturn:this.returned,
       stopHint:this.docking?'Braking to a stop':undefined,
@@ -221,18 +227,18 @@ export class Endless implements Rules {
       this.ride.style.stunts=this.pickupTip
       this.selected=this.course.routes.findIndex(r=>r.risk==='fast')
       this.connector=this.shortcut=undefined;this.cut=this.passed=false;this.alleyDistance=0
-      this.begin(this.course.rideSeconds)
+      this.begin()
       if(this.pickupTip)this.credit={tick:this.tick+1,label:'Pickup tips',points:this.pickupTip}
       this.pickupTip=0
       this.say(this.name+' · Choose a route')
     }else{
       this.event('exit')
-      const allowance=this.course.nextSeconds
       this.connector=this.route.connector
       this.shortcut=this.route.shortcut
       this.course=stage(this.course.index+1,this.route.nextPickup.x,this.track.theme)
+      this.street=this.fixtures()
       this.selected=0
-      this.begin(allowance)
+      this.begin()
       this.say('Next pickup · '+this.name)
     }
   }
@@ -255,6 +261,7 @@ export class Endless implements Rules {
     }
     // One crash may emit contacts for four wheels and several chassis pieces.
     // A single 1.25 second rearm window counts the episode once.
+    if(!this.track.sandbox)this.shift--
     const rescue=this.lastStreet.check(c,s,this.ride?this.route.via:this.connector??[s.pickup],traffic)
     if(!rescue)this.lastStreet.mark(c)
     const serious=!!rescue||damaged||c.roof||c.impacts.some(i=>i.direct&&i.speed>=7&&
@@ -262,13 +269,13 @@ export class Endless implements Rules {
     if(serious){
       if(this.tick-this.lastImpact>=Math.ceil(HZ*1.25)){
         this.mistakes++;this.event('incident',this.mistakes)
-        if(this.mistakes>maxMistakes&&!this.track.sandbox)return this.end(c,'Third crash · time up')
-        if(!this.track.sandbox)this.say(this.mistakes===2?'No more mistakes':'One mistake remaining')
+        if(!this.track.sandbox)this.say('Keep moving · '+Math.ceil(this.shift/HZ)+'s left')
       }
       this.lastImpact=this.tick
     }
     const rider=this.ride
     if(rescue){
+      if(this.shift<=0)return this.end(c,'Shift over · banked fares kept')
       rider?.style.update(this.tick,c,neutral(),traffic,true,[])
       this.tick++;this.docking=false;this.dwell=0
       this.returned=this.tick
@@ -285,7 +292,7 @@ export class Endless implements Rules {
         this.paidLanding=true
         this.landingCredit={tick:c.landing.tick,seconds:gained/HZ}
         this.event('clean landing',gained)
-        this.say('Clean landing · +'+(gained/HZ).toFixed(2)+'s')
+        this.say('Speed tip · +'+(gained/HZ).toFixed(2)+'s')
       }
       const props:string[]=[]
       for(const id of this.spent)if(!prior.has(id)&&c.impacts.some(i=>i.id===id&&i.direct)){
@@ -302,6 +309,15 @@ export class Endless implements Rules {
         const label=names.length<=2?names.join(' + '):names.slice(0,2).join(' + ')+' combo'
         this.credit={tick:this.tick+1,points,label}
       }
+    }
+    const broken=this.street.step(c)
+    if(broken){
+      // Bank on delivery. Between riders, carry a small bonus to the next job.
+      const points=Math.min(broken,Math.max(0,rider?Math.floor(s.base/4)-rider.style.property:90-this.pickupTip))
+      if(rider)rider.style.property+=points
+      else this.pickupTip+=points
+      this.event('street smash',points)
+      if(points)this.credit={tick:this.tick+1,label:'Street smash',points}
     }
     if(!rider)this.approach(c)
     const goal=rider?this.drop:s.pickup
@@ -321,6 +337,7 @@ export class Endless implements Rules {
           this.credit={tick:this.tick+1,label:'Precision stop',points:this.precision}
           this.event('precision stop',this.precision)
         }
+        if(!this.track.sandbox){this.shift+=deliveryTime;this.event('shift time',deliveryTime)}
         this.event('delivery',pending)
         this.score+=pending;this.deliveries++;this.ride=undefined;refill=true
       }else{
@@ -328,9 +345,9 @@ export class Endless implements Rules {
         if(this.precision)this.event('curb pickup',this.precision)
       }
     }
+    if(this.shift<=0)return this.end(c,'Shift over · banked fares kept')
     if(!this.service){
       this.remaining=Math.max(0,this.remaining-1)
-      if(!this.remaining&&!this.track.sandbox)return this.end(c,rider?'Fare expired':'Pickup missed')
     }
     this.tick++
     return {hud:this.hud(c),refill}

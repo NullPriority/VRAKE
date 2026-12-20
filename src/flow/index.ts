@@ -3,14 +3,14 @@ import {trafficAt,type Streets} from '../world/streets'
 import {descent,district} from './routes'
 
 const hills=new WeakMap<Track,ReturnType<typeof descent>>()
-const circuits=new Map<string,ReturnType<typeof district>>()
-function loop(index:number,seed:number,x=0,theme:DistrictTheme='city'){
+const districts=new Map<string,ReturnType<typeof district>>()
+function fleet(index:number,seed:number,x=0,theme:DistrictTheme='city'){
  const key=theme+'/'+seed+'/'+index+'/'+x
- const known=circuits.get(key)
+ const known=districts.get(key)
  if(known)return known
  const lanes=district(index,seed,x,theme)
- if(circuits.size===6)circuits.delete(circuits.keys().next().value!)
- circuits.set(key,lanes)
+ if(districts.size===6)districts.delete(districts.keys().next().value!)
+ districts.set(key,lanes)
  return lanes
 }
 const first=(track:Track)=>(track as Track&{startStage?:number}).startStage??0
@@ -27,14 +27,16 @@ export function setupFlow(track:Track):void{
  }
 }
 
+/** Fare ticks count from district activation. New streets start
+ * with a fresh fleet even on long, untimed shifts. */
 export function flowStage(index:number,seed:number,tick=0,x=0,theme:DistrictTheme='city'):Solid[]{
- return loop(index,seed,x,theme).map(move=>move(tick,undefined,true))
+ return fleet(index,seed,x,theme).map(move=>move(tick,undefined,true))
 }
 
 export function flowTargets(track:Track,tick:number,car?:Car,stage=first(track),x=0):Solid[]{
  if(track.endless){
   if(track.seed===undefined)return []
-  return loop(stage,track.seed,x,track.theme).map(move=>move(tick,car))
+  return fleet(stage,track.seed,x,track.theme).map(move=>move(tick,car))
  }
  const cars=hills.get(track)
  if(cars)return cars.map(move=>move(tick,car))

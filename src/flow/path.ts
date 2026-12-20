@@ -12,41 +12,38 @@ export type Mark={p:V;bank:number;room:number}
 
 /** Bake a monotone travel clock along the physical ribbon. Round the joins,
  * limit lateral acceleration, then propagate braking into the approaches.
- * All actors on a road use the same clock with different start times. */
-export function schedule(marks:Mark[],cruise:number,loop=false){
+ * Ease into a fixed destination with zero final speed. */
+export function schedule(marks:Mark[],cruise:number){
  const n=marks.length
- const index=(i:number)=>loop?(i+n)%n:Math.max(0,Math.min(i,n-1))
+ const index=(i:number)=>Math.max(0,Math.min(i,n-1))
  const smooth=marks.map(({p,bank,room},i)=>{
   const a=marks[index(i-1)].p,b=marks[index(i+1)].p
-  return {p:mix(p,mix(a,b,.5),.62),bank,room}
+  return {p:i===0||i===n-1?p:mix(p,mix(a,b,.5),.62),bank,room}
  })
  const pos=(i:number)=>smooth[index(i)].p
  const knots=smooth.map(({p,bank,room},i)=>{
   const a=pos(i-2),b=pos(i+2)
-  const turn=angle(direction(p,b)-direction(a,p))
+  const turn=i===0||i===n-1?0:angle(direction(p,b)-direction(a,p))
   const speed=Math.min(cruise,Math.sqrt(3.8*(distance(a,p)+distance(p,b))/(Math.abs(turn)||.0001)))
   const h=direction(a,b),g=Math.atan2(b.y-a.y,distance(a,b))
   return {p,bank,room,speed,h,g,length:distance(p,pos(i+1)),time:0}
  })
- if(!loop)knots[n-1].speed=0
- for(let j=0;j<(loop?2:1);j++){
-  for(let i=loop?n-1:n-2;i>=0;i--){
-   const k=knots[i]
-   k.speed=Math.min(k.speed,Math.sqrt(knots[index(i+1)].speed**2+11*k.length))
-  }
-  for(let i=0;i<(loop?n:n-1);i++){
-   const k=knots[i],b=knots[index(i+1)]
-   b.speed=Math.min(b.speed,Math.sqrt(k.speed**2+7*k.length))
-  }
+ knots[n-1].speed=0
+ for(let i=n-2;i>=0;i--){
+  const k=knots[i]
+  k.speed=Math.min(k.speed,Math.sqrt(knots[i+1].speed**2+11*k.length))
  }
- if(loop)knots.push({...knots[0]})
- for(let i=1;i<knots.length;i++){
+ for(let i=1;i<n;i++){
   const a=knots[i-1],b=knots[i]
+  b.speed=Math.min(b.speed,Math.sqrt(a.speed**2+7*a.length))
   b.time=a.time+2*a.length/(a.speed+b.speed)
+  // Unwrap headings at north so the finite-mass follower receives a
+  // continuous quaternion even when travelling uphill around a bend.
+  b.h=a.h+angle(b.h-a.h)
  }
  const duration=knots.at(-1)!.time
  function poseAt(seconds:number,car?:Car){
-  const t=loop?seconds%duration:Math.min(seconds,duration)
+  const t=Math.min(Math.max(0,seconds),duration)
   let lo=0,hi=knots.length-1
   while(hi-lo>1){
    const i=(lo+hi)>>1
@@ -58,16 +55,17 @@ export function schedule(marks:Mark[],cruise:number,loop=false){
   const u=f*(a.speed+blend(a.speed,b.speed,f))/(a.speed+b.speed)
   const h=a.h+angle(b.h-a.h)*u,g=blend(a.g,b.g,u),bank=blend(a.bank,b.bank,u)
   let p=mix(a.p,b.p,u)
-  if(car&&Math.abs(p.y-car.p.y)<7&&distance(p,car.p)<38){
-   // Make room for a closing car. A continuous response around zero
-   // avoids abruptly reversing the steer request when it crosses our line.
+  if(car&&t<duration&&Math.abs(p.y-car.p.y)<5&&distance(p,car.p)<23){
+   // Only move to the right, away from the centreline. An approaching
+   // player already on the curb side cannot push us into oncoming cars.
    const dx=car.p.x-p.x,dz=car.p.z-p.z
    const side=dx*Math.cos(h)+dz*Math.sin(h)
    const along=dx*Math.sin(h)-dz*Math.cos(h)
    const speed=car.v.x*Math.sin(h)-car.v.z*Math.cos(h)
-   const closing=(blend(a.speed,b.speed,f)-speed)*along
-   const urgency=ease((36-Math.abs(along))/24)*ease((6-Math.abs(side))/3)*ease((7-Math.abs(p.y-car.p.y))/2)
-   const dodge=-side/Math.sqrt(1+side*side)*urgency*blend(a.room,b.room,u)*(.35+.65*ease(closing/40))
+   const relative=blend(a.speed,b.speed,f)-speed
+   const closing=ease((Math.abs(relative)-2)/9)*ease((Math.sign(relative)*along+8)/12)
+   const danger=ease((21-Math.abs(along))/14)*ease((4+side)/2)*ease((.7-side)/1.35)
+   const dodge=danger*blend(a.room,b.room,u)*closing*ease((5-Math.abs(p.y-car.p.y))/2)
    p=point(p,h,dodge,0,dodge*Math.tan(bank))
   }
   return {p,q:orient(h,g,bank)}

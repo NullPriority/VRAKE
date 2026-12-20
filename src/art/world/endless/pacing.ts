@@ -3,7 +3,6 @@ import {District} from '../../../scenery/mesh'
 import {streetPoint,type EndlessPiece,type EndlessStage} from '../../../world/endless'
 
 const enamel=0x163346,brass=0xb58a50,iron=0x414950
-const route={shared:0xffc95c,fast:0xff474c,safe:0x48bfff,stunt:0xffcc2c}
 
 /** Curb furniture is cosmetic. Only the narrow drain plates, studs and
  * approach paint touch the road. Keep luminous surfaces in one unlit
@@ -37,16 +36,14 @@ export function paceFurniture(leg:EndlessStage,district:T.Group){
    const patch=(d:District,a:number,b:number,x:number,w:number,h:number,c:number)=>{
     d.quad(edge(a,x,h),edge(a,x+w,h),edge(b,x+w,h),edge(b,x,h),c)
    }
-   // Small retroreflective edge studs. On the last 36 m, groups
-   // compress from one to four beats per cut leading into the lip.
-   const beats=approach?Math.max(1,5-approach):1
+   // A second amber stud warns of a grade break.
+   const beats=approach&&approach<=3?2:1
    for(let i=0;i<beats;i++){
     const a=(i+.37)/beats,b=a+(approach?.072:.043)
     const x=m.plaza?.32:wall?.28:.12
-    const w=approach?Math.min(1.32,m.width*.11):.23
+    const w=approach?.275:.19
     patch(metal,a,b,x,w,.036,enamel)
-    patch(glass,a+.004,b-.007,x+.022,w-.044,.042,approach?route[m.branch]:0xffe0a4)
-    if(approach)patch(glass,a+.004,b-.007,x+w+.045,.167,.042,0xfff8d9)
+    patch(glass,a+.004,b-.007,x+.022,w-.044,.042,approach?0xffbb39:0xffe0a4)
    }
    // Slotted bronze grates at staggered intervals along the curb.
    if(wall&&!approach&&(n+(side<0?2:0))%4===0){

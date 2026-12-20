@@ -332,7 +332,9 @@ export class Simulation implements Physics {
       const pedal=Math.max(0,(this.response.throttle-.55)/.45)
       const grip=1/(1+lateral*lateral*.21)
       const loose=wheel.surface==='dirt'||wheel.surface==='snow'
-      const extra=this.track.mode==='descent'?.12:loose?.15:.28
+      // Make a full-pedal restart quicker after a stop without raising terminal speed.
+      const restart=Math.max(0,Math.min(1,(24-long)/12))
+      const extra=this.track.mode==='descent'?.12:loose?.15+.09*restart:.28+.27*restart
       tire.longitudinal*=1+extra*pedal*pedal*grip
     }
     if(wheel.surface==='grass'&&this.rally&&!lock){

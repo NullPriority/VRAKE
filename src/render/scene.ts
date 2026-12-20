@@ -276,6 +276,10 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
     fx?.apply(f,active.particles)
     tireFX.apply(f,active)
     air.apply(f,active,title)
+   }else{
+    coast.update(dt)
+    sun.target.position.copy(camera.position).addScaledVector(dir,90)
+    sun.position.copy(sun.target.position).add(sunDir)
    }
    pipe.render();frame++
    cost.add(performance.now()-begin)

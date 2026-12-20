@@ -5,15 +5,17 @@ import {distance} from '../../src/world/streets'
 import {setupFlow,flowTargets} from '../../src/flow'
 
 // Park the test car and sample the active district. Use -1 for Descent.
+const surface=process.env.THEME
+const theme=surface==='dirt'||surface==='snow'?surface:'city'
 const seed=Number(process.env.SEED||42)
 for(const index of (process.argv.slice(2).length?process.argv.slice(2):['-1','0','2','4','6']).map(Number)){
- const track=index<0?createTrack('descent'):createEndlessTrack(index)
+ const track=index<0?createTrack('descent'):createEndlessTrack(index,{seed,drivetrain:'awd',theme})
  track.seed=seed
  setupFlow(track)
  const sim=await createPhysics(track) as Simulation
  const hand={...neutral(),handbrake:true,brake:1}
  const firstHit=new Map<string,number>()
- const seconds=index<0?160:38
+ const seconds=index<0?170:72
  let maxY=0,maxXZ=0,maxSpeed=0
  try{
   for(let tick=1;tick<=HZ*seconds;tick++){
@@ -39,8 +41,9 @@ for(const index of (process.argv.slice(2).length?process.argv.slice(2):['-1','0'
     }
    }
   }
-  console.log(JSON.stringify({seed,index,seconds,hz:HZ/4,count:sim.actors.size,maxSpeed,maxXZ,maxY,
+  const parked=Math.max(...sim.traffic().map(s=>Math.hypot(s.velocity!.x,s.velocity!.z)))
+  console.log(JSON.stringify({seed,index,theme,parked,seconds,hz:HZ/4,count:sim.actors.size,maxSpeed,maxXZ,maxY,
    firstHit:[...firstHit],broken:[...sim.broken]}))
-  if(firstHit.size||sim.broken.size||maxXZ>.6||maxY>.4)process.exitCode=1
+  if(parked>.1||firstHit.size||sim.broken.size||maxXZ>.6||maxY>.4)process.exitCode=1
  }finally{sim.dispose()}
 }

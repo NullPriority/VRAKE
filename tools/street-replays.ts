@@ -29,7 +29,7 @@ function script(id:Case){
    a.throttle=1;a.brake=0;a.kick=-c.p.z>11&&c.tools.kick
    if(-c.p.z<133)a.steer=0
   }
-  // Leave a gap for the car crossing the final switchback.
+  // Slow for the last downhill cars approaching their curb spaces.
   if(id==='rush'&&h.passenger&&-c.p.z>591&&-c.p.z<626){
    const curve=Number(process.env.CRAWL??11)
    a.throttle=Math.max(0,Math.min(1,(curve-c.speed)*.8))
@@ -93,5 +93,5 @@ for(const id of cases){
  const checks=await drive(id,unpack(tape))
  assert.deepEqual(checks,{report,tape})
  writeFileSync(dir+'/'+id+'.vrake',JSON.stringify(tape))
- writeFileSync('src/recordings/special-'+id+'.json',JSON.stringify({...tape,poses:[]})+'\n')
+ if(!process.env.SCRATCH_ONLY)writeFileSync('src/recordings/special-'+id+'.json',JSON.stringify({...tape,poses:[]})+'\n')
 }

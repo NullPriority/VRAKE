@@ -10,6 +10,17 @@ import {createDownhill} from './art/world/endless'
 import {createYard} from './yard'
 import {proving} from './proving'
 import {contactPatch} from './lighting'
+import {createDriver,DRIVERS} from './drivers'
+import {createDriverSelector} from './drivers/selector'
+import {streetProps} from './chaos/layout'
+import {Scatter} from './chaos/scatter'
+import {Trail,bracket} from './score/runline'
+import {friends} from './score/friends'
+import {rank} from './score/runline'
+import {remember,scores} from './score/records'
+import {scoreBoard} from './score/board'
+import type {RunLine} from './score/types'
+import {Spectator} from './spectator'
 import {createGhost} from './ghost'
 import {defaultSetup,personal,Tape,unpack,type Recording} from './tape'
 import {Motor} from './audio'
@@ -23,6 +34,21 @@ export async function game(setup:Setup){
  const sedan=createSedan(),shade=contactPatch()
  scene.add(sedan.root,shade)
  if(sedan.debris)scene.add(sedan.debris)
+ let driver:ReturnType<typeof createDriver>|undefined,driverIndex=-1
+ let actorTime=0,scatter:Scatter|undefined,district=-1
+ let selector:ReturnType<typeof createDriverSelector>|undefined,board:ReturnType<typeof scoreBoard>|undefined
+ let spectator:Spectator|undefined,hidden:T.Object3D[]=[]
+ let trail=new Trail(),serial=0,banked=false,recorded=false,imported=false
+ function seat(i:number){
+  if(i===driverIndex)return
+  driver?.dispose();driverIndex=DRIVERS[i]?i:0;driver=createDriver(driverIndex)
+  sedan.root.add(driver.root);actorTime=0
+ }
+ // A warm dashboard fill lifts faces behind the tinted driver's window.
+ const fill=new T.PointLight(0xffe0ac,0,1.8,1.75)
+ fill.position.set(-.64,1.37,-.67)
+ sedan.root.add(fill)
+ const curbs=new T.Group();scene.add(curbs)
  const audio=new Motor()
  const motion=new Motion()
  let passengers:ReturnType<typeof createPassengers>|undefined
@@ -41,7 +67,7 @@ export async function game(setup:Setup){
  let lastTime=0,accumulator=0,edge=neutral(),sent:Actions[]=[],tape:Tape
  let ghost:ReturnType<typeof createGhost>|undefined,opacity=.24
  let playback:Actions[]|null=null,latest:Recording|null=null
- let lane=0
+ let lane=0,chosen:RunLine|undefined
  const times:number[]=[],cost:number[]=[]
  const params=new URLSearchParams(location.search)
  const slowImpact=params.has('slow')
@@ -51,11 +77,21 @@ export async function game(setup:Setup){
   const seed=Number(params.get('seed')??saved.seed)
   if(Number.isInteger(seed)&&seed>=0&&seed<=999999)setupOptions.seed=seed
   if((params.get('class')??saved.drivetrain)==='rwd')setupOptions.drivetrain='rwd'
+  const driver=Number(params.get('driver')??saved.driver)
+  setupOptions.driver=Number.isInteger(driver)&&DRIVERS[driver]?driver:0
+  setupOptions.guidance=(params.get('guidance')??saved.guidance)==='full'?'full':'street'
   const theme=params.get('theme')??saved.theme
   if(theme==='snow'||theme==='dirt')setupOptions.theme=theme
   setupOptions.sandbox=params.has('sandbox')?params.get('sandbox')!=='0':saved.sandbox===true
  }catch{/* Browser storage may be unavailable. */}
  let currentSetup={...setupOptions}
+ function saveSetup(){try{localStorage.setItem('vrake.setup',JSON.stringify(setupOptions))}catch{}}
+ function saveResult(){
+  if(recorded||imported||playback||!frame||mode==='yard'||(mode==='fare'?(!frame.hud.endless||frame.hud.sandbox||!frame.hud.deliveries):frame.hud.status!=='finished'))return
+  recorded=true
+  const line=trail.finish(frame,currentSetup,crypto.randomUUID())
+  void remember(line,latest).catch(()=>toast('Storage unavailable · saved for this session'))
+ }
  const show=(next:Screen)=>{
   edge=neutral();accumulator=0;screen=next
   if(frame)motion.reset(frame)
@@ -74,7 +110,7 @@ export async function game(setup:Setup){
   frame=data.frame
   if(!ready){
    if(screen==='home'&&frame.hud.tick===0){post({type:'step',a:neutral(),count:60});return}
-   if(screen!=='home')tape.append([],frame)
+   if(screen!=='home'){tape.append([],frame);trail.append(frame)}
    show(screen)
    motion.reset(frame,true)
    // Resolve shadow and postprocessing pipelines on a stationary simulation.
@@ -87,12 +123,16 @@ export async function game(setup:Setup){
    let sample=0
    for(const solved of [...(data.history??[]),frame]){
     motion.push(solved)
-    if(screen==='driving'&&!panel)audio.update(solved,previous,sent[sample]??neutral())
+    if(!playback&&mode!=='yard'&&!currentSetup.sandbox)trail.append(solved)
+    if(screen==='driving'&&!panel){
+     audio.update(solved,previous,sent[sample]??neutral())
+     if(!playback)ui.pulse?.(solved)
+    }
     previous=solved
     sample++
    }
    if(frame.hud.status!=='driving'){
-    latest=tape.finish(frame,!playback)
+    latest=tape.finish(frame,!imported);saveResult()
     present(0)
     show('result')
    }
@@ -101,30 +141,53 @@ export async function game(setup:Setup){
    }
   }
  }
- function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0,endless=false,options:SetupOptions=setupOptions){
-  if(!endless)options={seed:options.seed,drivetrain:options.drivetrain,showcase:options.showcase}
+ function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0,endless=false,options:SetupOptions=setupOptions,opponent?:RunLine){
+  const runId=++serial
+  chosen=opponent
+  if(!endless)options={driver:options.driver,guidance:options.guidance,seed:options.seed,drivetrain:options.drivetrain,showcase:options.showcase}
   // An idle Worker can rebuild its world without recompiling WASM. Never reuse
   // one with a message outstanding because that reply belongs to the old run.
+  if(selector){selector.dispose();selector=undefined}
+  closeBoard();stopAir()
   if(busy||!ready){worker?.terminate();worker=undefined}
   const cinematic=(!!options.showcase||endless)&&!!sequence
   const switching=track?.mode!==next||!!track.endless!==endless||!!track.cinematic!==cinematic||currentSetup.seed!==options.seed||
    currentSetup.drivetrain!==options.drivetrain||!!currentSetup.showcase!==!!options.showcase||
    currentSetup.theme!==options.theme||!!currentSetup.sandbox!==!!options.sandbox
+  const turn=currentSetup.guidance!==options.guidance
   currentSetup={...options}
+  currentSetup.driver??=setupOptions.driver??0
+  seat(currentSetup.driver)
+  banked=recorded=false;imported=!!sequence;trail=new Trail()
+  ui.launch?.(!home&&!sequence&&(endless||next==='descent'),next==='descent',currentSetup.driver)
+  district=-1
+  if(endless){scatter??=new Scatter(curbs);scatter.view(camera)}
+  else if(scatter){scatter.dispose();scatter=undefined}
   app.classList.toggle('vr-showcase',!!options.showcase&&!!sequence)
   ready=false;busy=false;warmFrames=0;audio.reset()
   panel=false;mode=next;screen=home?'home':'driving';lane=next==='yard'?offset:0
   playback=sequence;tape=new Tape(mode,lane,endless,currentSetup);frame=null;edge=neutral();sent=[]
   cost.length=0;times.length=0
   ghost?.dispose();ghost=undefined
-  if(!home&&mode==='descent'&&!sequence){
-   const best=personal('descent',false,currentSetup)
-   if(best)ghost=createGhost(scene,best)
+  if(!home&&!sequence&&!currentSetup.sandbox&&(mode==='descent'||endless)){
+   const chase=(leader:RunLine|Recording|undefined|null)=>{
+    if(serial!==runId||!leader)return
+    ghost=createGhost(scene,leader)
+    if('name' in leader)chosen=leader
+   }
+   if(opponent)chase(opponent)
+   else{
+    const grid=bracket(next==='fare'?'fare':'descent',currentSetup)
+    void Promise.all([scores(grid,false),friends(grid).catch(()=>[])]).then(([local,shared])=>{
+     if(frame&&frame.hud.tick>(endless?480:60))return
+     chase([...local,...shared].sort(rank)[0]??(next==='descent'?personal('descent',false,currentSetup):null))
+    })
+   }
   }
   worker??=new Worker(new URL('./bridge.ts',import.meta.url),{type:'module',name:'vrake-physics'})
   worker.onmessage=accept;worker.onerror=e=>fail(e.message)
   post({type:'start',mode,lane,endless,options:currentSetup})
-  if(switching||!track){
+  if(switching||turn||!track){
    env?.dispose()
    track=mode==='yard'?createYard(!!currentSetup.showcase):endless?createEndlessTrack(0,currentSetup):createTrack(mode)
    Object.assign(track,currentSetup)
@@ -151,7 +214,51 @@ export async function game(setup:Setup){
    open(input.mode,false,unpack(input),input.lane,!!input.endless,input.options??defaultSetup)
   }catch(e){ fail('Could not load input recording. '+String(e)) }
  }
+ function closeBoard(){board?.dispose();board=undefined}
+ function stopAir(){
+  spectator?.dispose();spectator=undefined
+  for(const o of hidden)o.visible=true
+  hidden=[]
+ }
+ function openBoard(){
+  closeBoard()
+  const opts=screen==='home'?setupOptions:currentSetup
+  board=scoreBoard({app,initial:bracket(screen==='home'||mode==='fare'?'fare':'descent',opts),
+   close:closeBoard,
+   race(line){
+    closeBoard();audio.unlock()
+    const profile={...setupOptions,seed:line.seed,theme:line.theme,drivetrain:line.drive,sandbox:false}
+    open(line.mode,false,null,0,line.mode==='fare',profile,line)
+   },
+   watch(lines){
+    closeBoard()
+    hidden=scene.children.filter(o=>o.visible&&(o instanceof T.Group||o===shade||o.name.startsWith('Curb ·')||o.name.startsWith('Scatter ·')))
+    for(const o of hidden)o.visible=false
+    audio.stop()
+    spectator=new Spectator({scene,camera,app,lines,exit(){stopAir();openBoard()}})
+   }
+  })
+ }
  const callbacks:Callbacks={
+  overlay:()=>selector?'drivers':board?'board':spectator?'spectator':undefined,
+  route(n){if(spectator)spectator.navigate(n);else if(board)board.nav(n);else selector?.nav(n)},
+  spectate(dt){spectator?.update(dt)},
+  countdown(word){audio.countdown(word)},
+  drivers(){
+   const finish=(i:number)=>{
+    selector?.dispose();selector=undefined;seat(i);setupOptions.driver=i;saveSetup();show('home')
+   }
+   selector=createDriverSelector(app,setupOptions.driver??0,seat,finish,()=>finish(setupOptions.driver??0))
+  },
+  board:openBoard,
+  canBank:()=>!!frame?.hud.deliveries&&!!frame.hud.endless&&!frame.hud.sandbox&&!imported&&!playback&&!banked,
+  bank(){
+   if(!frame||!callbacks.canBank?.())return
+   if(busy){window.setTimeout(()=>{if(screen==='pause')callbacks.bank?.()},30);return}
+   latest=tape.finish(frame,false)
+   saveResult();banked=true;show('result')
+  },
+  guidance(){setupOptions.guidance=setupOptions.guidance==='full'?'street':'full';saveSetup()},
   setup:setupOptions,
   configure(drivetrain,seed,theme='city',sandbox=false){
    setupOptions.theme=theme;setupOptions.sandbox=sandbox
@@ -162,7 +269,7 @@ export async function game(setup:Setup){
   voices(){return audio.riders.toggle()},
   watch(mode='descent'){audio.unlock();void demo(mode==='fare'&&setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:mode)},
   practice(){demoRequest++;audio.unlock();open('fare')},
-  start(next){demoRequest++;audio.unlock();const ramp=next==='yard'&&screen!=='home'&&!!track?.showcase;open(next,false,null,next==='yard'&&!ramp?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless),{...setupOptions,showcase:ramp})},
+  start(next){demoRequest++;audio.unlock();const ramp=next==='yard'&&screen!=='home'&&!!track?.showcase;open(next,false,null,next==='yard'&&!ramp?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless),{...(screen==='home'?setupOptions:currentSetup),guidance:setupOptions.guidance,showcase:ramp},screen!=='home'&&chosen?.mode===next?chosen:undefined)},
   home(){open('descent',true)},
   pause(){if(screen==='driving')show('pause')},
   resume(){if(screen==='pause')show('driving')},
@@ -173,10 +280,23 @@ export async function game(setup:Setup){
  function present(dt:number){
   if(!frame)return
   replayLabel.hidden=!playback||panel||screen!=='driving'
+  if(spectator){ui.draw(dt,null);return}
   const visible=screen==='driving'&&!panel&&!ui.blocked&&dt>0?motion.sample(dt,frame):frame
   const {car}=visible
   sedan.apply(car)
+  actorTime+=dt
+  const posing=!!selector||screen==='home'||visible.hud.tick<133&&(!!visible.hud.endless||mode==='descent')
+  fill.intensity=posing?.86:.035
+  driver?.update(actorTime,posing?'select':car.airborne?'air':screen==='result'?'victory':car.landing&&visible.hud.tick-car.landing.tick<40?'landing':'idle',car.wheels[0]?.steer??0)
   passengers?.apply(visible)
+  if(scatter){
+   const h=visible.hud,index=h.stage??0,ids=h.smashed??[]
+   if(index!==district){
+    scatter.sync(streetProps(index,h.stageX??0,currentSetup.theme??'city',currentSetup.seed),ids)
+    district=index
+   }
+   scatter.update(screen==='driving'&&!panel?dt:0,car,ids,h.tick)
+  }
   env?.apply(visible)
   shade.position.copy(car.p)
   shade.quaternion.copy(car.q)
@@ -185,8 +305,9 @@ export async function game(setup:Setup){
   const lift=supported.length?supported.reduce((n,w)=>n+w.center.y-.375,0)/supported.length:-.036
   shade.position.add(flat.set(0,lift+.012,0).applyQuaternion(shade.quaternion))
   shade.rotateX(-Math.PI/2)
-  ghost?.show(visible===frame?frame.hud.tick:motion.time,opacity)
-  ui.draw(dt,visible,audio.info)
+  ghost?.show(visible===frame?frame.hud.tick:motion.time,opacity,visible.hud)
+  const leader=ghost?.target()
+  ui.draw(dt,leader?{...visible,leader,leaderName:chosen?.name,leaderScore:chosen?.score}:visible,audio.info)
  }
  function animate(now:number){
   const elapsed=Math.max(0,(now-lastTime)/1000)
@@ -237,15 +358,15 @@ export async function game(setup:Setup){
  }
  window.addEventListener('dragover',e=>{if(!panel)e.preventDefault()})
  window.addEventListener('drop',e=>{
-  if(panel)return
+  if(panel||callbacks.overlay?.())return
   e.preventDefault();const file=e.dataTransfer?.files[0]
   if(file&&file.name.endsWith('.vrake'))void readReplay(file)
  })
  window.addEventListener('keydown',e=>{
-  if(panel||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLInputElement)return
-  if(e.code==='KeyG'&&mode==='descent'){
+  if(callbacks.overlay?.()||panel||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLInputElement)return
+  if(e.code==='KeyG'&&(mode==='descent'||track?.endless)){
    opacity=opacity===.24?.10:opacity===.10?0:.24
-   toast('Personal ghost · '+(opacity?Math.round(100*opacity)+'%':'off'))
+   toast('Ghost · '+(opacity?Math.round(100*opacity)+'%':'off'))
   }
   if(e.code==='KeyL'&&screen!=='driving'){
    const file=document.createElement('input');file.type='file';file.accept='.vrake'
@@ -271,7 +392,7 @@ export async function game(setup:Setup){
  // Read-only, structured-clone telemetry for repeatable smoke checks. No car write or pose injection.
  Object.assign(window,{vrake:{
   pace:()=>({displayTick:motion.time,solvedTick:frame?.hud.tick,samples:motion.samples,held:motion.freezes}),
-  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent',false,currentSetup)?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
+  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,driver:driverIndex,overlay:callbacks.overlay?.(),field:spectator?.info(),leader:ghost?.info(),props:scatter?.info(),version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent',false,currentSetup)?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
  }})
  const target=params.get('mode')
  const watch=params.get('watch')

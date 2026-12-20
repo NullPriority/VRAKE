@@ -44,11 +44,11 @@ test('Endless uses the actual curb, holds still and starts the fare only after s
     run.step(neutral())
     assert.equal(run.frame.hud.passenger,'Nori')
     assert.equal(run.frame.hud.legTicks,run.frame.hud.legTotal)
-    assert.equal(run.frame.hud.fareTicks,(first.rideSeconds+6)*HZ)
+    assert.equal(run.frame.hud.fareTicks,45*HZ)
     assert.equal(run.frame.hud.routes?.length,3)
   }finally{run.dispose()}
 })
-test('Separate delivery and pickup clocks start after their own door sequence',()=>{
+test('A shift gets 40s per delivery, pauses for doors and counts the next pickup drive',()=>{
   const f=new Endless(data)
   board(f)
   const delivered=advance(f,first.drop,dwellTicks)
@@ -59,15 +59,16 @@ test('Separate delivery and pickup clocks start after their own door sequence',(
   const next=advance(f,first.drop,serviceTicks)
   assert.equal(next.stage,1)
   assert.equal(next.legTicks,next.legTotal)
-  assert.equal(next.legTicks,Math.round((first.nextSeconds+2.7)*HZ))
+  assert.equal(next.shiftTicks,160*HZ-dwellTicks)
+  assert.equal(next.shiftTicks,delivered.shiftTicks)
   assert.equal(next.targets[0].type,'pickup')
-  const missed=advance(f,first.drop,next.legTicks!)
+  const missed=advance(f,first.drop,next.shiftTicks!)
   assert.equal(missed.status,'timeout')
   assert.equal(missed.score,delivered.score)
   assert.equal(missed.pending,0)
   assert.deepEqual(f.advance(at(first.drop),neutral()).hud,missed)
 })
-test('Multiple contacts in one crash count once, third independent incident fails the leg',()=>{
+test('Multiple contacts in one crash count once, a third incident costs driving time without ending the run',()=>{
   const f=new Endless(data)
   board(f)
   assert.equal(advance(f,active,35,true).mistakes,1)
@@ -76,9 +77,13 @@ test('Multiple contacts in one crash count once, third independent incident fail
   advance(f,active,HZ*2)
   const out=advance(f,active,1,true)
   assert.equal(out.mistakes,3)
-  assert.equal(out.status,'timeout')
-  assert.equal(out.legTicks,0)
-  assert.equal(out.pending,0)
+  assert.equal(out.status,'driving')
+  assert.ok(out.shiftTicks!<120*HZ)
+  const late=advance(f,active,46*HZ)
+  assert.equal(late.bonus,0)
+  assert.ok(late.pending>0)
+  assert.equal(late.status,'driving')
+  assert.equal(advance(f,first.drop,dwellTicks).deliveries,1)
 })
 test('A completed leg clears incident counts. Wreck takes priority over the same-tick delivery.',()=>{
   const f=new Endless(data)
@@ -97,10 +102,10 @@ test('A completed leg clears incident counts. Wreck takes priority over the same
   assert.equal(wreck.hud.score,next.score)
   assert.equal(wreck.hud.pending,0)
 })
-test('Missing a loaded deadline never creates a new offer or salvages pending tips',()=>{
+test('Running the shift clock out while carrying a passenger never creates a new offer or salvages pending tips',()=>{
   const f=new Endless(data)
   const start=board(f)
-  const out=advance(f,active,start.fareTicks)
+  const out=advance(f,active,start.shiftTicks!)
   assert.equal(out.status,'timeout')
   assert.equal(out.targets.length,0)
   assert.equal(out.score,0)

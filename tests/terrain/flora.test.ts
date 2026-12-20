@@ -70,7 +70,7 @@ test('Lowerworks gardens use two meshes and stay behind outer walls',()=>{
 })
 
 test('Successive downhill jobs replace their projected guidance, including mirrored forks and ramps',()=>{
- const guide=createEndlessWayfinding(createEndlessTrack())
+ const guide=createEndlessWayfinding({...createEndlessTrack(),guidance:'full'})
  const meshes=guide.root.children.length
  let max=0,gap=Infinity
  for(let index=0;index<12;index++){
@@ -117,7 +117,7 @@ test('Successive downhill jobs replace their projected guidance, including mirro
 })
 
 test('Only the selected road supplies the next district and the connecting pickup paint',()=>{
- const env=createDownhill(createEndlessTrack())
+ const env=createDownhill({...createEndlessTrack(),guidance:'full'})
  const current=stage(0),choice=current.routes[2],p=choice.nextPickup
  const districts=()=>env.root.children.filter(o=>o.userData.stage!==undefined)
  const frame=(index:number,x:number,position:V,extra:Partial<HUD>={})=>{

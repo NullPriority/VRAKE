@@ -1,3 +1,4 @@
+import type {Ribbon} from '../art/world/ribbon'
 import type {Batch} from '../art/world/kit'
 import type {V} from '../contracts'
 import {streetPoint,type EndlessStage} from '../world/endless'
@@ -39,25 +40,30 @@ export function trestle(b:Batch,a:Pier,z:Pier,accent:number){
 
 /** Fare's segmented launches have the same station cuts as the downhill
  * bypass beneath. Bake directly into its streaming district fixture batch. */
-export function launchSupports(b:Batch,stage:EndlessStage){
+export function launchSupports(b:Batch,stage:EndlessStage,wall:Ribbon){
  const key=(m:EndlessStage['pieces'][number])=>m.branch+'/'+m.station
  const road=new Map(stage.pieces.filter(m=>!m.shortcut&&m.kind!=='launch').map(m=>[key(m),m]))
  for(const m of stage.pieces)if(m.kind==='launch'){
   const lane=road.get(key(m))
   if(!lane)continue
-  const tint=m.branch==='safe'?0x319eff:0xffd22a
-  const foot=(t:number,x:number):Pier=>({head:streetPoint(m,t,x,-.28),base:streetPoint(lane,t,x)})
-  const w=Math.min(m.widthA,m.widthB)/2
+  // Close the exact gap between the two grades. The curb is entirely
+  // below the upper surface, including at the start of the crest.
   for(const k of [-1,1]){
-   const x=k*(w-.42)
-   trestle(b,foot(0,x),foot(1,x),tint)
-   for(const offset of [w-.18,w*.34]){
-    b.beam(streetPoint(m,0,k*offset,-.19),streetPoint(m,1,k*offset,-.19),.19,iron)
+   const edge=(t:number,raised:boolean,dy:number)=>{
+    const cut=raised?m:lane
+    const x=k*(cut.widthA+t*(cut.widthB-cut.widthA))*.5
+    return streetPoint(cut,t,x,dy)
    }
-  }
-  if(m.b.y>lane.b.y+.36){
-   b.beam(streetPoint(m,1,-w+.16,-.285),streetPoint(m,1,w-.16,-.285),.22,web)
-   trestle(b,foot(0,0),foot(1,0),tint)
+   wall.grid(1,1,(u,t)=>{
+    const p=edge(t,u===1,u===1?.001:-.18)
+    return [p,t,u,u===1?0xb8a48a:0x776458]
+   },k<0)
+   const a=edge(0,true,-.092),z=edge(1,true,-.092)
+   b.beam(a,z,.173,0xcbb99e,.137)
+   for(let i=0;i<3;i++){
+    const t=(i+.5)/3,base=edge(t,false,-.084),head=edge(t,true,-.145)
+    if(head.y>base.y)b.beam(base,head,.148,0x95816d,.126)
+   }
   }
  }
 }

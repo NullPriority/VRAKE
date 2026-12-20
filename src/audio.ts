@@ -21,6 +21,7 @@ export class Motor{
  private rpm=1100
  private lastShift=-100
  private lastBump=-100
+ private lastStreet=-100
  private lastHit=-100
  private lastBoost=-100
  private pressure=0
@@ -126,9 +127,13 @@ export class Motor{
   this.muted=value
   if(this.ctx&&this.master)this.master.gain.setTargetAtTime(value?0:.84,this.ctx.currentTime,.025)
  }
+ countdown(word:string){
+  if(word==='GO')this.play('bell',.84,1.38)
+  else this.play('shift',.65,1.26-.15*Number(word),0,.03,.23)
+ }
  horn(){this.play('horn',.55)}
  stop(){for(const k of loops)this.mix(k,0,1,.025);this.riders.silence()}
- reset(){this.stop();this.riders.reset();for(const s of this.active)s.stop();this.active.clear();this.gear=0;this.rpm=1100;this.pressure=this.throttle=0;this.lastShift=this.lastBump=this.lastHit=this.lastBoost=this.spoolTick=this.liftTick=-160}
+ reset(){this.stop();this.riders.reset();for(const s of this.active)s.stop();this.active.clear();this.gear=0;this.rpm=1100;this.pressure=this.throttle=0;this.lastStreet=this.lastShift=this.lastBump=this.lastHit=this.lastBoost=this.spoolTick=this.liftTick=-160}
  update(f:Snapshot,old:Snapshot|null,a:Actions){
   const c=this.ctx
   if(f.mode==='fare'){this.riders.load();this.riders.update(f)}
@@ -162,6 +167,13 @@ export class Motor{
   this.mix('scrub',(.6-.38*loose)*sat((scrub-1.15)/5.5),.88+sat(scrub/14)*.34,.032)
   this.mix('grit',sat(speed/21)*(.47*loose+.095*edge+(car.hull?.34:0)),.73+sat(speed/34)*.72,.035)
   if(!old)return
+  const broken=f.hud.smashed?.length??0
+  if(broken>(old.hud.smashed?.length??0)&&tick-this.lastStreet>11){
+   const n=broken%4
+   this.play('tear',.59,1.45+n*.12,0,.04,.29)
+   this.play('bump',.43,1.08+n*.1,.04,.01,.28)
+   this.lastStreet=tick
+  }
   const impact=Math.max(0,...car.impacts.filter(i=>!i.id.startsWith('road')).map(i=>i.speed))
   if(impact>3.2&&tick-this.lastHit>25){
    this.play('hit',.31+sat(impact/15)*1.1,.88+.25*sat(impact/12));this.lastHit=tick

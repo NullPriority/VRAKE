@@ -30,7 +30,21 @@ function grassLine(){
   return a
  }
 }
-const make={blue:sidewaysPilot,red:()=>endlessPilot(['fast']),yellow:grassLine}
+function stationApproach(){
+ const drive=endlessPilot(['fast'])
+ return (frame:Snapshot)=>{
+  const a=drive(frame),{car:c}=frame,s=-c.p.z
+  // Leave a gap behind the last downhill driver pulling into the curb.
+  if(s>510&&s<642){
+   const demand=(14-c.speed)*.7
+   a.throttle=Math.max(0,Math.min(1,demand))
+   a.brake=Math.max(0,Math.min(1,-demand))
+   a.kick=false
+  }
+  return a
+ }
+}
+const make={blue:sidewaysPilot,red:stationApproach,yellow:grassLine}
 async function take(id:keyof typeof make,actions?:Actions[]){
  const run=await Run.start('fare',0,true)
  const tape=new Tape('fare',0,true),pilot=make[id]()
@@ -71,5 +85,5 @@ for(const id of Object.keys(make) as (keyof typeof make)[]){
  assert.deepEqual(replay,{report,recording})
  writeFileSync(out+'/'+id+'.vrake',JSON.stringify(recording))
  writeFileSync(out+'/'+id+'.json',JSON.stringify(report,null,2))
- writeFileSync('src/recordings/special-'+id+'.json',JSON.stringify({...recording,poses:[]})+'\n')
+ if(!process.env.SCRATCH_ONLY)writeFileSync('src/recordings/special-'+id+'.json',JSON.stringify({...recording,poses:[]})+'\n')
 }

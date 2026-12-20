@@ -34,14 +34,12 @@ export function project(m:EndlessPiece){
 function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:number[],lip?:EndlessPiece,detour=false,shops?:Set<string>){
  const sample=project(m)
  const isJump=m.kind==='launch'
- const receiving=m.branch==='stunt'&&Math.abs(m.bankA)>.07&&
-  ((m.station>=246&&m.station<292)||(m.station>=498&&m.station<544))
- const ribbon=m.shortcut?soil:isJump?b.plate:b.asphalt
+ const ribbon=m.shortcut?soil:b.asphalt
  const tone=m.branch==='stunt'?0xe8d5bc:m.branch==='fast'?0xfce3cd:0xffffff
  const len=m.endStation-m.station
  for(const k of [0,1]){
   ribbon.grid(2,2,(u,f)=>{
-   const a=(k+u)/2,p=sample(a,f,isJump?.017:bias)
+   const a=(k+u)/2,p=sample(a,f,bias)
    if(!m.shortcut)profile.normal(a,f,normals)
    return [p,p.x,-p.z,tone]
   })
@@ -62,10 +60,8 @@ function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:numb
   const narrow=Math.min(m.widthA,m.widthB)
   if(narrow>2){
    stripe(edge-side*Math.min(.34,2.05/m.width),.094,.04,.96,white,.029)
-   if(detour&&narrow>4){
-    const center=.5-side*.073
-    for(const k of [-1,1])stripe(center+k*.49/m.width,.31,.28,.59,0xfff6de,.034,-k*.98)
-    stripe(center,.33,.03,.34,0xfff6de,.033)
+   if(detour&&narrow>4&&m.station%18===0){
+    stripe(edge-side*2.36/m.width,.18,.38,.59,0xd6b481,.032)
    }
   }
   return
@@ -74,68 +70,48 @@ function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:numb
   const edge=side<0?.0:1
   const sign=-side
   const wall=side<0?m.leftWall:m.rightWall
-  if(wall||isJump){
+  if(wall&&!isJump){
    b.concrete.grid(1,1,(u,f)=>{
-    // Continuous outside returns close the raised lane down past the
-    // adjacent pavement even at the highest take-off lip.
-    const p=sample(edge,f,(isJump?.017:.001)-u*(isJump?6:1.37))
+    const p=sample(edge,f,.001-u*1.37)
     return [p,f*len,u,0x67584d]
    })
   }
   if(m.shortcut){
-   // Amber dotted shoulders outline the drivable grass skirt. Restrained
-   // flush diamonds distinguish the unguarded cut from the main path.
-   if(wall&&m.width>.68)stripe(edge+.08*sign,.22,.13,.64,0xb7ef49,.024)
-   if(m.width>2.7&&!wall){
-    const track=edge+sign*(1-2.5/m.width)
-    for(const k of [-1,1])stripe(track+k*.34/m.width,.27,.34,.65,0xb7ef49,.024,-k*.68)
-    stripe(track,.18,.08,.34,white,.022)
-   }
-  }else if(isJump){
-   const count=Math.max(1,Math.round(len*.64))
-   for(let i=0;i<count;i++){
-    stripe(edge+.031*sign,.83,i/count,(i+1)/count,i%2?0x1a2735:tint[m.branch],.025)
-   }
-   b.paint.grid(8,1,(u,w)=>{
-    const p=sample(.5+side*.377*u,.701-.31*u+.136*w,.057)
-    return [p,p.x,-p.z,tint[m.branch]]
-   })
-  }else{
-   if(!receiving&&shops?.has(m.branch+'/'+side+'/'+m.station)){
-    // Treat a paved wing as a curb lane. Alternating broken strips
-    // leave a legible merge instead of outlining a continuous barrier.
-    stripe(edge+.045*sign,.13,.09,.53,white,.023)
-    stripe(edge+.045*sign,.166,.58,.79,tint[m.branch],.023)
-    continue
-   }
-   stripe(edge+.045*sign,.157,0,1,wall?white:tint[m.branch],.023)
-   if(m.branch!=='shared')stripe(edge+.071*sign,.135,0,1,tint[m.branch],.024)
-   if(m.branch==='fast'&&wall)stripe(.5+side/6,.117,.095,.598,0xe8ddc8)
-   if(m.branch==='safe'&&wall)stripe(.5+side*.249,.117,.095,.598,0xe8ddc8)
-   if(receiving){
-    // Pairs of flared touchdown marks converge towards the apex. Keep
-    // the centre strip clear for the route projected over the pavement.
-    stripe(.5+side*.241,.35,.13,.76,tint.stunt,.025,-side*1.94)
-    stripe(.5+side*.271,.13,.13,.76,white,.027,-side*1.94)
-    if(side===Math.sign(m.bankA)){
-     for(let i=0;i<3;i++)stripe(edge+sign*.106,.76,i/3,(i+1)/3,i%2?navy:tint.stunt,.021)
-    }
-   }
-   if(m.branch==='shared'&&m.station>=12&&m.station<30)stripe(.5+side*.1667,.112,.11,.64,white)
+   if(wall&&m.width>.68)stripe(edge+.08*sign,.13,.11,.54,0xeab65b,.024)
+   continue
   }
+  // Broken curbside lines continue up the crest. Only a short run
+  // of amber thermoplastic marks the exposed edges of the high street.
+  const flanked=shops?.has(m.branch+'/'+side+'/'+m.station)
+  if(isJump||flanked||!wall){
+   stripe(edge+.045*sign,.13,.09,.53,white,.023)
+   if(isJump)stripe(edge+.19*sign/m.width,.16,.04,.95,0xe0a24b,.022)
+  }else stripe(edge+.045*sign,.14,0,1,white,.023)
+  if(m.branch==='fast'&&wall)stripe(.5+side/6,.117,.095,.598,0xe8ddc8)
+  if(m.branch==='stunt'&&m.station>=90)stripe(.5+side*.187,.119,.062,.497,0xede1cb)
+  if(m.branch==='safe'&&m.station>=90)stripe(.5+side*.228,.124,.095,.598,0xded5c0)
+  if(m.branch==='shared'&&m.station>=12&&m.station<30)stripe(.5+side*.1667,.112,.11,.64,white)
  }
  if(lip){
-  // A launch is the upper driving face, with a vertical headwall down
-  // to the through road. The air beyond the leading edge stays open.
-  const h=m.b.y-lip.b.y
-  const face=(u:number,y:number,z:number)=>v(m.b.x+(u-.5)*m.widthB,y,m.b.z-z)
-  b.concrete.grid(1,1,(u,t)=>[face(u,lip.b.y-.12+t*(h+.134),0),u,t,0x273948])
-  const n=Math.ceil(m.widthB/1.09)
-  for(let j=0;j<n;j++){
-   b.concrete.grid(1,1,(u,t)=>[face((j+u)/n,m.b.y-.24+t*.25,.016),u,t,j%2?white:tint[m.branch]])
-   b.concrete.grid(1,1,(u,t)=>[face((j+.08+u*.84)/n,lip.b.y+.16+t*(h-.62),.009),u,t,0x465768])
+  // A panelled retaining wall closes the cut, capped with a shallow
+  // coping and a tar joint at the last strip of pavement.
+  const face=(u:number,t:number,z:number)=>{
+   const low=streetPoint(lip,1,(u-.5)*lip.widthB,-.18)
+   const high=streetPoint(m,1,(u-.5)*m.widthB,bias)
+   const p=mix(low,high,t)
+   p.z-=z
+   return p
   }
-  stripe(.5,m.widthB-.26,.964,1,white,.027)
+  b.concrete.grid(1,1,(u,t)=>[face(u,t,0),u,t,0x645949])
+  const n=Math.ceil(m.widthB/2.55)
+  for(let j=0;j<n;j++){
+   b.concrete.grid(1,1,(u,t)=>[face((j+.006+u*.988)/n,t*.94,.012),u,t,j%2?0xad9880:0xb6a48e])
+  }
+  b.concrete.grid(1,1,(u,t)=>[face(u,.94+t*.06,.019),u,t,0xdbcab3])
+  stripe(.5,m.widthB-.24,.953,.976,0x514940,.015)
+  for(const side of [-1,1])for(const x of [.49,.421,.352]){
+   stripe(.5+side*x,.139,.862,.91,0xffc557,.024)
+  }
  }
  if(m.branch==='shared'){
   if(m.station===12)for(let i=0;i<18;i++){
@@ -215,7 +191,7 @@ function shelter(b:Batch,stage:EndlessStage){
 function rail(b:Layers,m:EndlessPiece,side:number,profile:Profile){
  const {steps,points}=profile.edge(side)
  const cuts=Array.from({length:steps+1},(_,i)=>points(i/steps))
- const band=m.branch==='shared'?ivory:tint[m.branch]
+ const band=m.branch==='shared'?ivory:0xcbbba3
  const shell=(row:number[][],colors:number[])=>{
   for(let i=0;i<row.length-1;i++)b.concrete.grid(1,steps,(u,f)=>{
    const [x,y]=row[i+u],p=cuts[Math.round(f*steps)](x,y)
@@ -237,7 +213,7 @@ function rail(b:Layers,m:EndlessPiece,side:number,profile:Profile){
 function hardware(b:Layers,stage:EndlessStage){
  const fixtures=b.fixtures
  if(stage.pieces[0]?.station<0)shelter(fixtures,stage)
- launchSupports(fixtures,{...stage,pieces:stage.pieces.filter(m=>!m.plaza&&!m.crossing)})
+ launchSupports(fixtures,{...stage,pieces:stage.pieces.filter(m=>!m.plaza&&!m.crossing)},b.concrete)
  for(const m of stage.pieces){
   if(m.kind==='launch'||m.shortcut||m.plaza||!m.leftWall||!m.rightWall)continue
   if(Math.abs(m.bankA)>.065&&m.station%12===0){
@@ -281,14 +257,17 @@ export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,g
   const pieces=stage.pieces.filter(m=>inside(m.station))
   const solids=stage.solids.filter(s=>inside(stage.pickup.z-s.p.z))
   const section={...stage,pieces,solids}
-  const b=batches(),soil=new Ribbon(),fronts=new District()
-  const asphalt:number[]=[],plate:number[]=[]
+  const b=batches(),soil=new Ribbon()
+  // Spatial batches have independent frusta. Only the near pass
+  // contributes fine ironwork, recessed doors and gutter gratings.
+  const rows=new Map<string,{shell:District,detail:District}>()
+  const asphalt:number[]=[]
   for(let i=0;i<pieces.length;i+=30)jobs.push(()=>{
    for(const m of pieces.slice(i,i+30)){
     const raised=replaced.has(m.branch+'/'+m.station)
     if(m.kind!=='launch'&&!m.plaza&&raised)continue
     const detour=!!m.plaza&&jumps.some(j=>m.branch===j.branch&&j.station-m.station>=-18&&j.station-m.station<=30)
-    paving(m,b,soil,profiles.get(m)!,m.kind==='launch'?plate:asphalt,lip.get(m),detour,stage.theme==='city'?shops:undefined)
+    paving(m,b,soil,profiles.get(m)!,asphalt,lip.get(m),detour,stage.theme==='city'?shops:undefined)
    }
   })
   for(let i=0;i<pieces.length;i+=20)jobs.push(()=>{
@@ -298,8 +277,11 @@ export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,g
      if(wall){
       const first=!shops.has(key(m,m.station-(m.endStation-m.station)))
       const last=!shops.has(key(m,m.endStation))
-      shopHouse(fronts,wall,m,stage.index,stage.theme,first?1:last?-1:0)
-      sidewalk(fronts,m,stage.theme)
+      const id=m.branch+'/'+(m.station<start+78?start:start+78)
+      if(!rows.has(id))rows.set(id,{shell:new District(),detail:new District()})
+      const {shell,detail}=rows.get(id)!
+      shopHouse(shell,wall,m,stage.index,stage.theme,first?1:last?-1:0,detail)
+      sidewalk(shell,m,stage.theme,detail)
      }
      continue
     }
@@ -316,10 +298,20 @@ export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,g
     b.fixtures.beam(at(0,-s.size.y/2,0),at(0,s.size.y/2,0),s.size.x,0xe87a26,s.size.z)
    }
    const group=grouped(b,palette,'Terrace '+stage.index+' / '+start)
-   fronts.add(group,buildings,'street frontage / '+start,true)
+   for(const [id,{shell,detail}] of rows){
+    shell.add(group,buildings,'street frontage / '+id,true)
+    if(!detail.indices.length)continue
+    const near=new T.Group(),lod=new T.LOD()
+    detail.add(near,buildings,'street details / '+id)
+    const mesh=near.children[0] as T.Mesh
+    lod.position.copy(mesh.geometry.boundingSphere!.center)
+    near.position.copy(lod.position).negate()
+    lod.addLevel(near,0)
+    lod.addLevel(new T.Group(),121,.09)
+    group.add(lod)
+   }
    for(const o of group.children)if(o instanceof T.Mesh){
     if(o.material===palette.asphalt)o.geometry.attributes.normal.array.set(asphalt)
-    if(o.material===palette.plate)o.geometry.attributes.normal.array.set(plate)
    }
    group.userData.station=start
    group.userData.length=156

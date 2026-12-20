@@ -1,6 +1,16 @@
 # VRAKE
 
-An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. All results are unranked and local.
+An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. The demo is unranked. Runs save on this device. You can choose to share a verified ghost.
+
+## Start a shift
+
+Choose one of eight drivers on the title screen, then open **Streets & car** for Harbor Heights, Copper Gulch or Frostline. Asphalt, loose dirt and snow change braking and cornering. Try [a free city drive](https://nullpriority.com/VRAKE/?mode=fare&theme=city&sandbox=1), [dirt](https://nullpriority.com/VRAKE/?mode=fare&theme=dirt&sandbox=1) or [snow](https://nullpriority.com/VRAKE/?mode=fare&theme=snow&sandbox=1).
+
+**Leaderboard** orders fares by banked points and descents by finish time. Switch between all drives, your own runs and shared runs. Select a row to race it or choose **Race leader**. The cyan diamond tracks the noncolliding ghost on the road and map. Press G to change its visibility. **Air Cam** synchronizes up to six recordings on one timeline and favors higher-scoring fares or faster finishes. The driver list distinguishes scripted demo drives from personal and shared records. The clock and scores follow saved driving, with no live player tracking.
+
+Use ↑ ↓ to select an individual or return to the group, ← → to scrub five seconds, Enter to pause and R to change playback speed. A controller uses the D-pad, confirm, back and menu buttons. The timeline and buttons support touch. For vibration, choose Controls → Vibration. Hardware and browser support vary.
+
+**Sharing** is optional. Finish a timed run or pause after a delivery and cash out. Open the board and choose **Share my best** twice. Starting seed 42 has a separate shared top ten for each mode, district and drivetrain. The server checks up to ten minutes of normalized controls in the pinned solver and rebuilds the trajectory, score and time. During verification the controls wait in a queue. After processing, only qualifying trajectories, driver aliases, results and short-lived receipts are retained. There is no account or player identity check. Imported replays, sandbox and practice drives do not set leaderboard records. Custom seeds stay local. Server verification checks the result of the controls and cannot distinguish automation from a human.
 
 ## Phone controls
 
@@ -26,7 +36,7 @@ Controls appear automatically on touch-first devices. The URL flag `?mobile=1` f
 
 [Compare 12 directional hits](https://nullpriority.com/VRAKE/?workshop&hits) · [Watch the ramp crash at ⅓ speed](https://nullpriority.com/VRAKE/?watch=crash&slow=1) · [Drive the ramp](https://nullpriority.com/VRAKE/?mode=yard&ramp=1) · [RWD 180](https://nullpriority.com/VRAKE/?watch=turn) · [AWD 180](https://nullpriority.com/VRAKE/?watch=awd)
 
-Use Car & traffic to choose rear-wheel drive or all-wheel drive and set a traffic seed. The default is AWD and seed 42. A seed repeats the traffic plan. Cars can change their line in response to the player, so repeating a run also requires the same inputs. For a handbrake turn, reach about 34 mph, release the throttle, hold full steering with the handbrake for roughly 0.8 seconds, release the brake, countersteer briefly and drive out.
+Use Streets & car to choose rear-wheel drive or all-wheel drive and set a traffic seed. The default is AWD and seed 42. A seed repeats the traffic plan. Cars can change their line in response to the player, so repeating a run also requires the same inputs. For a handbrake turn, reach about 34 mph, release the throttle, hold full steering with the handbrake for roughly 0.8 seconds, release the brake, countersteer briefly and drive out.
 
 Pause to inspect 19 body sections. The strongest contacts can cave in the shell, damage suspension mounts or tear off a wheel. Every third drop-off repairs up to two sections to full health, prioritizing failed mounts and then the worst damage. When tipped at low speed, hold T or D-pad down to rock the car upright. Damage stays with you. Total axle loss or extreme structural damage ends the run.
 
@@ -38,9 +48,11 @@ Choose **Watch descent** on the title screen to play the recorded driver through
 
 **Slide through a corner.** Brake before turning. Briefly pull the handbrake on entry or use a weight-transfer flick, then release, countersteer and feed in throttle. At Needle Point, slow down for the tight 174° right, briefly steer left to load the right tires, then turn hard right. Catch the rear as it slides. A clean recovery with sufficient angle, distance and support can earn 0.45 seconds of additional forward thrust. Watch the charge meter. Dirt and gravel give way sooner than asphalt, and one tire on the berm can change the line. Drifting in Fare builds tips under its own rules.
 
-**Fare Frenzy** keeps generating downhill districts while you stay on time. You begin in the first orange pickup box. Let Nori get into the back seat before accelerating. The map previews three streets. Commit by steering into one at the split. At 90 m your choice locks. Each line has its own drop-off and next pickup. Your choice determines where the next district starts.
+**Fare Frenzy** keeps generating downhill districts while you stay on time. You begin in the first orange pickup box. Let Nori get into the back seat before accelerating. The map previews three streets. Commit by steering into one at the split. After the opening split, a connector can still change your destination. Look for a cross street on the map. Your fare reflects distance traveled on each road. Each line has its own drop-off and next pickup. Your choice determines where the next district starts.
 
-You have 54 seconds to deliver and 17.7 seconds to reach the next pickup. Come almost to rest and release the throttle for 0.4 seconds. Each boarding or exit takes four seconds and pauses the leg clock. Each leg allows two serious mistakes. A third incident, a missed deadline or a terminal wreck ends the shift. Your bank stays intact.
+Start with **2 minutes**. Every delivery adds **40 seconds**. The clock runs between riders and pauses for door animations. Ease off the throttle below 14 mph inside the zone. A centered stop earns extra points. A missed jump can put you on the lower road or bounce you off a building. You can continue with damage until the clock runs out or the car is wrecked. Your bank stays intact.
+
+The passenger’s speed tip drains over 45 seconds in Harbor Heights, 50 on dirt and 55 on snow. A clean landing can restore up to 1.25 seconds of tip time. You can still deliver after the speed tip reaches zero. Try the [market run](https://nullpriority.com/VRAKE/?watch=chaos) to see light street furniture scatter. Each fixture can pay once. Property tips cap at a quarter of the base fare.
 
 **Score** · The route multiplies the base fare. The speed bonus adds twice the adjusted fare times the fraction of time remaining. Tips reward drift angle and distance, a well-timed handbrake release, exit speed and clean passes within 1.35 m of moving cars. Stable landings cash out airtime, sideways launches, rolls, spins and flips. You bank the total at the drop. Daily Descent adds 15 points per second left at the finish to the skill score. Best times still determine the personal ghost.
 
@@ -67,7 +79,7 @@ Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) 
 
 Press and release a controller button with your game tab focused. The first press selects the device. In **Controls**, confirm the slot and check live input, calibrate neutral and deadzones, or map a nonstandard device. Xbox and PlayStation mappings have synthetic tests. Physical hardware and Bluetooth behavior still need manual checks. Release the triggers and sticks before returning to driving. From neutral a fresh trigger squeeze can take over from the keyboard. In the yard and taxi, hold brake near rest to engage reverse. Recovery requires qualifying as stuck, forfeits the active fare, and costs eight seconds. It keeps the damage and leaves detached wheels in the world.
 
-Use G to cycle personal ghost visibility. P exports the last result or a paused input recording. L loads a local .vrake file from the menu. Dropping it on the game also works. Replay drives a new simulation with the recorded actions. Imported records do not set your personal best. Endless play has no fixed timer for the whole run. Input export is limited to ten minutes.
+Use G to cycle personal ghost visibility. P exports the last result or a paused input recording. L loads a local .vrake file from the menu. Dropping it on the game also works. Replay drives a new simulation with the recorded actions. Imported records do not set your personal best. Sandbox has no shift deadline. Input export is limited to ten minutes.
 
 The graphics workbench opens on Tidebreak Daylight. It pauses practice. Use the six tabs, save up to ten local presets, or transfer settings as JSON. Reset a group, revert the last change, or restore the built-in default. Graphics settings never enter the simulation.
 
@@ -95,7 +107,7 @@ npm run preview
 
 Verification drives both courses with feedback-controlled actions, encodes the inputs, creates new WASM worlds, then compares complete physics snapshots and mode state from tick zero. It writes practice inputs and telemetry under docs/work/evidence/integration. Serve dist over HTTPS, or use localhost for testing. The Rapier compatibility distribution embeds WASM in the dedicated browser Worker. Jolt is used only for the independent comparison fixture. Three.js WebGPURenderer, TSL materials, GPU effects, Web Audio, keyboard, Gamepad and UI run on the main thread.
 
-The Strake uses a 1,250 kg physical assembly with four translating, permanently shortening suspension carriers. Severe local crush releases an 18 kg wheel from its 100 kg carrier, leaves 82 kg on the car, removes the tire's support and sends a freely colliding body into the same world. Explore the [wheel-loss timeline](https://nullpriority.com/VRAKE/?workshop&impact&view=impact&loss). The model handles bounded corner deformation and wheel loss. It does not simulate arbitrary body tearing. Both modes use 120 fixed ticks per second and two physics substeps. Verification covers unranked practice, with no accounts or public leaderboard.
+The Strake uses a 1,250 kg physical assembly with four translating, permanently shortening suspension carriers. Severe local crush releases an 18 kg wheel from its 100 kg carrier, leaves 82 kg on the car, removes the tire's support and sends a freely colliding body into the same world. Explore the [wheel-loss timeline](https://nullpriority.com/VRAKE/?workshop&impact&view=impact&loss). The model handles bounded corner deformation and wheel loss. It does not simulate arbitrary body tearing. Both modes use 120 fixed ticks per second and two physics substeps. Ghost sharing compares unranked drives.
 
 ## Reproduce the film
 
@@ -108,10 +120,12 @@ node --import tsx tools/wheel.ts docs/work/evidence/integration
 node --import tsx tools/crash.ts
 node --import tsx tools/forks.ts scratch/forks
 node tools/package-replays.mjs
+node --import tsx tests/endless/field-pilot.ts
+node --import tsx tools/ghosts.ts
 node tools/film.mjs docs/work/evidence/integration/descent.vrake scratch/race
 ```
 
-The driver in tests/world/drive.ts steers from observed heading, lane position and upcoming bends. Twelve cars move in opposing convoys on Descent. Seven cars weave through Red on each fare stage. Lowerworks retains three actors on its circuit. Five traffic families share geometry across color variants.
+The driver in tests/world/drive.ts steers from observed heading, lane position and upcoming bends. Twelve cars move in opposing convoys on Descent. Fare traffic follows seeded destinations with limited lane changes. Lowerworks retains three actors on its circuit. Five traffic families share geometry across color variants.
 
 `node --import tsx tools/turns.ts` regenerates the handbrake demonstrations. The recording tools leave simulation authority in the game. The replay viewer accepts `?slow=1` for the ramp impact. The [impact lab](https://nullpriority.com/VRAKE/?workshop&hits) solves a fresh 1,450 kg test carriage strike for each selection and centers only the damaged vehicle in the studio. Drag the camera or use Before, After, Play and the timeline to compare results.
 

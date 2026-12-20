@@ -6,7 +6,7 @@ import {dispatchBay as pickupZone} from '../modes/curb'
 import {faceSign} from './drop'
 import {badge, inks} from './farePaint'
 import {createWayfinding} from './wayfinding'
-import {bake,trail} from './trails'
+import {bake,trail,streetCues} from './trails'
 
 /** Heights are needed only while baking a new trail. The two-metre bins
  * keep the cost independent of the number of stages already driven. */
@@ -64,8 +64,9 @@ export function createEndlessWayfinding(track:Track){
  let ground=current
  const guide=createWayfinding(track,(x,z)=>ground(x,z))
  const root=guide.root
- const transfer=trail((x,z)=>ground(x,z),true)
- const cut=trail((x,z)=>ground(x,z),true)
+ const street=streetCues(track)
+ const transfer=trail((x,z)=>ground(x,z),true,street)
+ const cut=trail((x,z)=>ground(x,z),true,street)
  root.add(transfer.mesh,cut.mesh)
  let marks:ReturnType<typeof bake>=[],alley:ReturnType<typeof bake>=[],linked=false
  root.name='Downhill dispatch · corridor guidance'
@@ -100,6 +101,7 @@ export function createEndlessWayfinding(track:Track){
     const d=distance(car.p,m.p)
     if(d<best){best=d;s=m.s}
    }
+   if(street&&s>101)transfer.mesh.visible=cut.mesh.visible=false
    transfer.pulse(hud.tick,s-2.7,hud.cut&&s<155?.4:1)
    if(cut.mesh.visible){
     const along=link[0].z-car.p.z

@@ -43,7 +43,7 @@ test('Pickup contact is derived by Rapier and changes the vehicle trajectory',as
     let c=sim.read(),hit=-1
     try{
       for(let tick=0;tick<6*HZ;tick++){
-        c=sim.step(decode(encode(pilot(t,c,tick,avoid))),trafficAt(t,tick+1))
+        c=sim.step(decode(encode(pilot(t,c,tick,avoid?'tour':false))),trafficAt(t,tick+1))
         if(hit<0&&c.impacts.some(i=>i.id==='traffic0'&&i.direct))hit=tick
       }
       return {hit,actor:sim.traffic!()[0].p}

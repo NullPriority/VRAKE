@@ -12,10 +12,11 @@ const colors={safe:0x319eff,fast:0xff3944,stunt:0xffd22a,shared:ivory}
 export function signs(stage:EndlessStage,root:T.Group,metal:T.Material){
  const b=new Batch(),ink=new Ribbon(),pieces=stage.pieces
  const c=typeof document==='undefined'?undefined:document.createElement('canvas')
- if(c)c.width=c.height=1024
+ const sheetHeight=128*10
+ if(c){c.width=1024;c.height=sheetHeight}
  const ctx=c?.getContext('2d')
  const slots=new Map<string,number>()
- function tile(text:string,tint:string){
+ function tile(text:string,tint:string,crest=false){
   const key=tint+text
   if(slots.has(key))return slots.get(key)!
   const i=slots.size
@@ -23,6 +24,18 @@ export function signs(stage:EndlessStage,root:T.Group,metal:T.Material){
   if(ctx){
    ctx.save()
    ctx.translate(i%2*512,(i>>1)*128)
+   const warning=text==='Steep grade'
+   if(crest){
+    ctx.fillStyle=warning?'#ffc349':'#12604c';ctx.fillRect(0,0,512,128)
+    ctx.fillStyle=ctx.strokeStyle=warning?'#352d21':'#fffde3'
+    ctx.lineWidth=5
+    ctx.strokeRect(10,10,492,108)
+    ctx.font='700 72px Arial'
+    ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.fillText(warning?'STEEP GRADE':text,256,66,446)
+    ctx.restore()
+    return i
+   }
    ctx.fillStyle='#0e2636';ctx.fillRect(0,0,512,128)
    ctx.fillStyle=tint;ctx.fillRect(0,112,512,16)
    for(let k=0;k<3;k++){
@@ -41,8 +54,10 @@ export function signs(stage:EndlessStage,root:T.Group,metal:T.Material){
   if(flank&&!(side<0?flank.leftWall:flank.rightWall))return
   const k=side,entry=flank?streetPoint(flank,.5,k*(flank.width*.5-.31)):streetPoint(m,.5,k*(m.width*.5+.77))
   const {piece:p,at}=b.local(entry,m.h+side*.16)
-  const w=flank?6.1:5.13,h=flank?1.69:1.33,x=-k*(flank?3.24:1.68),y=flank?7.04:5.52
-  const i=tile(text,'#'+accent.toString(16).padStart(6,'0'))
+  const crest=m.kind==='launch'
+  const w=crest?4.18:flank?6.1:5.13,h=crest?1.06:flank?1.69:1.33
+  const x=-k*(crest?3.27:flank?3.24:1.68),y=flank?7.04:5.52
+  const i=tile(text,'#'+accent.toString(16).padStart(6,'0'),crest)
   if(!flank){
    p(0,2.93,0,.186,5.89,.203,iron)
    p(0,1.67,0,.272,1.49,.293,accent)
@@ -52,18 +67,18 @@ export function signs(stage:EndlessStage,root:T.Group,metal:T.Material){
   p(x,y+h*.5+.098,0,w+.21,.084,.257,accent)
   b.beam(at(flank?k*.65:0,y-2.01,.02),at(x*1.66,y-h*.5,.02),.137,iron)
   ink.grid(1,1,(u,v)=>[at(x+(u-.5)*w,y+(v-.5)*h,-.108),
-   (i%2*512+3+506*u)/1024,1-((i>>1)*128+3+122*(1-v))/1024,0xffffff])
+   (i%2*512+3+506*u)/1024,1-((i>>1)*128+3+122*(1-v))/sheetHeight,0xffffff])
  }
  const station=(branch:EndlessPiece['branch'],s:number)=>pieces.find(m=>m.branch===branch&&!m.shortcut&&!m.plaza&&m.kind!=='launch'&&m.station===s)!
  const jumps=pieces.filter(m=>m.kind==='launch')
+ const streets=['Mason St','Pacific Ave','Grant St','Jones St','Filbert St','Larkin St']
  for(const m of jumps){
   const first=!jumps.some(j=>j.branch===m.branch&&j.endStation===m.station)
   const last=!jumps.some(j=>j.branch===m.branch&&j.station===m.endStation)
   for(const k of [-1,1]){
    if(first){
-    const skew=m.branch==='stunt'&&m.station<300
-    const arrow=m.h>0?'Yaw left':'Yaw right'
-    panel(m,k,skew?arrow:'Jump')
+    const at=(stage.index+Math.floor(m.station/72)+(m.branch==='safe'?1:0))%streets.length
+    panel(m,k,k===1?'Steep grade':streets[at],k===1?0xe4a52e:0x458176)
    }
    if(last){
     // Reflectors hang below the lip. Nothing stands in the bypass.
@@ -78,7 +93,7 @@ export function signs(stage:EndlessStage,root:T.Group,metal:T.Material){
  // Cantilever the grass marker from the last shop before the chord.
  // A pole on the inside corner would sit in the drivable grass.
  panel(station('stunt',skirt.station-6),skirt.leftWall?-1:1,'Grass cut',0x8de937)
- panel(station('fast',126),1,'Traffic')
+ panel(station('fast',126),1,'Cross traffic',0xe4a52e)
  for(const route of stage.routes){
   const m=station(route.risk,dropStation)
   // A pair of staggered destination boards and a violet curb box behind

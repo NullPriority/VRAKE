@@ -81,7 +81,9 @@ async function patch(mode:Course,grass:boolean,kick:boolean){
 
 for(const mode of ['descent','fare'] as const){
   test(mode+' rewards a matched bank and scrubs speed on off-angle touchdown',async()=>{
-    const matched=await jump(mode,-21,-14,0,.18)
+    // The stronger city launch requires one more tick of roll to balance
+    // wheel loads on the bank. Both runs use the same throttle and pitch.
+    const matched=await jump(mode,-21,mode==='fare'?-15:-14,0,.18)
     const missed=await jump(mode,-21,0,0,.18)
     assert.equal(matched.grade,'Clean')
     assert.notEqual(missed.grade,'Clean')

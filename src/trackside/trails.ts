@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import {attribute,uniform} from 'three/tsl'
-import type {V,RouteOption} from '../contracts'
+import type {V,RouteOption,Track} from '../contracts'
 import {distance,direction,mix,point} from '../world/streets'
 import {inks,downhillInks} from './farePaint'
 
@@ -69,12 +69,17 @@ export function layout(routes:RouteOption[],order=role){
  })
 }
 
-/** A fixed-size mesh per path. Road coordinates change only on dispatch.
- * The advancing reflected pulse uses presentation time from the HUD. */
-export function trail(ground:Ground,clipLaunch=false){
- const positions=new T.BufferAttribute(new Float32Array(3*capacity*36),3)
- const colors=new T.BufferAttribute(new Float32Array(3*capacity*36),3)
- const stations=new T.BufferAttribute(new Float32Array(capacity*36),1)
+export function streetCues(track:Track){
+ const url=typeof location!=='undefined'?new URLSearchParams(location.search):undefined
+ return !!track.endless&&track.guidance!=='full'&&url?.get('guidance')!=='full'
+}
+
+/** Road coordinates change only on dispatch. Full guidance animates via uniforms. */
+export function trail(ground:Ground,clipLaunch=false,street=false){
+ const limit=street?6:capacity
+ const positions=new T.BufferAttribute(new Float32Array(3*limit*36),3)
+ const colors=new T.BufferAttribute(new Float32Array(3*limit*36),3)
+ const stations=new T.BufferAttribute(new Float32Array(limit*36),1)
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',positions)
  geo.setAttribute('color',colors)
@@ -85,7 +90,9 @@ export function trail(ground:Ground,clipLaunch=false){
  const near=s.sub(ahead).smoothstep(-1.9,.8)
  const far=s.sub(ahead).smoothstep(45,93).oneMinus()
  const mat=new T.MeshBasicNodeMaterial({vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true})
- mat.opacityNode=near.mul(far).mul(shape).mul(brightness)
+ // The local street view shows a few small stationary lane cues at
+ // the fork. Full guidance retains the continuous animated route.
+ mat.opacityNode=street?near.mul(far).mul(brightness).mul(.68):near.mul(far).mul(shape).mul(brightness)
  const mesh=new T.Mesh(geo,mat)
  mesh.frustumCulled=false
  mesh.visible=false
@@ -95,12 +102,16 @@ export function trail(ground:Ground,clipLaunch=false){
   const ink=new T.Color(pickup?inks.pickup:(clipLaunch?downhillInks:inks)[risk]).multiplyScalar(1.08)
   const shadow=new T.Color(0x102735)
   const vertex=(m:Mark,x:number,z:number,color:T.Color)=>{
-   const p=point(m.p,m.h,x,z)
+   const p=point(m.p,m.h,street?x*.68:x,street?z*.75:z)
    positions.setXYZ(count,p.x,ground(p.x,p.z)+.087+role[risk]*.003,p.z)
    colors.setXYZ(count,color.r,color.g,color.b)
    stations.setX(count,m.s);count++
   }
   for(const m of marks){
+   // Fork cues end before the first long street. The minimap and
+   // independent destination ring still cover the full route.
+   if(street&&m.s>95)break
+   if(street&&Math.round(m.s/pitch)%4!==0)continue
    // Do not stretch a chevron over a jump lip and down onto the bypass.
    if(clipLaunch){
     const center=ground(m.p.x,m.p.z)

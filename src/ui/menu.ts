@@ -2,6 +2,8 @@ import type {Screen,Callbacks} from '../presentation'
 import {HZ,type Mode,type Snapshot,type DistrictTheme} from '../contracts'
 import type {Adapter,Nav} from '../input'
 import './menu.css'
+import {DRIVERS} from '../drivers/roster'
+import type {Haptics} from '../input/haptics'
 import {padConsole,calibrator,showPad} from './inputs'
 import {bodyReport} from './hud'
 
@@ -44,7 +46,7 @@ const garage=`<div class="vr-sheet vr-garage"><section aria-labelledby="vr-setup
  <h2 id="vr-setup">Streets &amp; car</h2>
  <h3>Fare map</h3>
  <div class="vr-locations">${maps.map(id=>`<button data-map="${id}" aria-pressed="false"><b>${names[id]}</b><small>${terrain[id]}</small></button>`).join('')}</div>
- <div class="vr-shift"><button data-shift="timed" aria-pressed="false"><b>Timed shift</b>Two mistakes per leg</button><button data-shift="free" aria-pressed="false"><b>Sandbox</b>No clock or strike limit</button></div>
+ <div class="vr-shift"><button data-shift="timed" aria-pressed="false"><b>Timed shift</b>2 min · +40s a fare</button><button data-shift="free" aria-pressed="false"><b>Sandbox</b>Unlimited time</button></div>
  <h3>Drive class</h3>
  <div class="vr-drives">${driveCard('awd','All wheels · Grip')}${driveCard('rwd','Rear wheels · Slide')}</div>
  <h3><label for="vr-seed">Traffic seed</label></h3>
@@ -63,14 +65,15 @@ const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-con
 `</tbody></table><p>¹ Center the stick or release the keys at takeoff. Steer to roll, press W or S again to pitch, and yaw with Q / E or the bumpers. Match the road angle for a clean landing.</p>
 <p>In Descent and endless Fare, clean landings, controlled drift exits and clean driving at speed charge Boost. Hold T or D-pad down after a tumble to right the car or push away from a wall at low speed.</p>
 <p>A rider boards at the start. Red has the shortest road and heavy traffic. Blue has sweeping jumps. Yellow combines drifts and jumps. Take a marked cross street to change destinations. Your fare reflects the risk of the streets you actually drive.</p>
-<p>Take the side road to skip a jump. Ease off the throttle in a stop zone below 14 mph and the brakes help you settle. Stop straight near the center for a tip. Sandbox keeps the roads and the damage, without a time or strike limit.</p>
-<p>Drifts, aerial tricks and close passes earn tips. The first clean landing adds up to 1.25 seconds. Stop at your drop-off, then follow the orange pickup marker. Every third delivery repairs up to two sections. Pause to inspect all 19.</p>
-<p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost.</p>
+<p>Take the side road to skip a jump. Ease off the throttle in a stop zone below 14 mph and the brakes help you settle. Stop straight near the center for a tip. Your shift starts at 2 minutes. Each delivery adds 40 seconds. Door animations pause the clock. The speed tip shrinks separately. Even a late fare can still pay. Sandbox removes the shift limit.</p>
+<p>Drifts, aerial tricks and close passes earn tips. The first clean landing adds up to 1.25 seconds to the speed tip. Break market stalls and street furniture for extra tips. Cash out from Pause after a delivery. Stop at your drop-off, then follow the orange pickup marker. Every third delivery repairs up to two sections. Pause to inspect all 19.</p>
+<p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost. Use Leaderboard to race a recorded drive or follow the group in Air Cam. Sharing your best is optional on seed 42 for runs up to 10 minutes.</p>
 <p>Press P in a menu to save a replay or L to open one.</p>
 <div data-options></div><button data-go="back" class="vr-choice">Back</button></div>`
 const time=(ticks:number)=>Math.floor(ticks/HZ/60)+':'+(ticks/HZ%60).toFixed(2).padStart(5,'0')
 
 export class GameMenu{
+ haptics?:Haptics
  phoneSetup?:()=>void
  readonly root=document.createElement('section')
  state:Screen='home'
@@ -114,6 +117,17 @@ export class GameMenu{
    switch(b.dataset.go){
     case 'watch': this.calls.watch();break
     case 'watch-fare': this.calls.watch('fare');break
+    case 'drivers': this.calls.drivers?.();break
+    case 'board': this.calls.board?.();break
+    case 'bank': this.calls.bank?.();break
+    case 'guidance': this.calls.guidance?.();this.options();break
+    case 'haptics':
+     if(this.haptics){
+      this.haptics.enabled=!this.haptics.enabled
+      try{localStorage.setItem('vrake.haptics',this.haptics.enabled?'1':'0')}catch{}
+      this.options()
+     }
+     break
     case 'crash': this.calls.crash();break
     case 'ramp': this.calls.crash(true);break
     case 'practice': this.calls.practice();break
@@ -176,6 +190,8 @@ export class GameMenu{
   parent.innerHTML=`<button data-go="voices">Riders · ${this.chatter?'Voice + text':'Text only'}</button>
    <button data-go="inverse">Invert pitch · ${this.input.inverse?'Yes':'No'}</button>
    <button data-go="dedicated">Pitch · ${this.input.dedicated?'I / K':'W / S'}</button>
+   <button data-go="haptics">Vibration · ${this.haptics?.enabled?'On':'Off'}</button>
+   <button data-go="guidance">Next drive · ${this.calls.setup?.guidance==='full'?'Full arrows':'Street signs'}</button>
    <button data-go="glyphs">Glyphs · ${this.input.glyphs}</button>`
   if(old)this.select(parent.querySelector('[data-go="'+old+'"]'))
  }
@@ -248,13 +264,14 @@ export class GameMenu{
    }
   }else{
    const nav=`<nav>${this.phoneSetup?'<button data-go="phone">'+icon('tune')+' Steering</button>':''}<button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Graphics <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
-   const front=state==='home'
+   const front=state==='home',driver=DRIVERS[this.calls.setup?.driver??0]
    this.root.innerHTML=`<div class="vr-stack">
    <div class="vr-eyebrow"><i></i>Null Priority <b>/</b> Tidebreak City</div>
    ${front?logo:'<h2 data-title></h2><p data-detail></p><p data-skills></p>'}
-   <div class="vr-selector">${front?tile('descent','Time trial · Local ghost')+tile('fare',names[this.theme]+' · '+(this.free?'Sandbox':'Timed shift'))+tile('yard','Free drive · Stunt ramp'):
-    (state==='pause'?simple('resume','Resume'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
+   <div class="vr-selector">${front?tile('descent','Time trial · Race a ghost')+tile('fare',names[this.theme]+' · '+(this.free?'Sandbox':'Timed shift'))+tile('yard','Free drive · Stunt ramp'):
+    (state==='pause'?simple('resume','Resume')+(this.calls.canBank?.()?simple('bank','Cash out'):''):this.mode!=='yard'?simple('board','Leaderboard'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
    ${front?`<button class="vr-setup" data-go="setup">${icon('tune')} Streets &amp; car <b>${this.drive.toUpperCase()}</b><span>${terrain[this.theme]}</span>${icon('arrow')}</button>`:''}
+   ${front?`<div class="vr-team"><button data-go="drivers"><img src="${import.meta.env.BASE_URL}drivers/${driver.id}.webp" alt="">${driver.name}</button><button data-go="board">Leaderboard ${icon('arrow')}</button></div>`:''}
    ${front?`<div class="vr-shortcuts"><button data-go="ramp">Drive ramp ${icon('arrow')}</button><button data-go="practice">Lowerworks · 90s taxi practice ${icon('arrow')}</button></div>`:''}${nav}</div>
    <div class="vr-footer"><span data-controller></span>${front?'<div class="vr-shows"><button data-go="watch"><i></i> Watch descent</button><button data-go="watch-fare"><i></i> Watch fares</button><button data-go="crash"><i></i> Watch crash</button><button data-go="kit">Street kit ↗</button></div>':''}<span>Unranked practice</span></div>
    ${front?'<div class="vr-badge"><b>04</b><div>Strake S4<small>Sport sedan</small></div></div>':'<aside class="vr-report"></aside>'}`

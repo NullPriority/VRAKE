@@ -178,14 +178,14 @@ const template = `
    <div class="vr-kicker vr-discipline"><i></i><b data-v="mode"></b><span data-v="tier">Practice</span></div>
    <div class="vr-time"><b data-v="time"></b><span data-v="frac"></span><small data-v="unit"></small></div>
    <div class="vr-progress" data-v="progress"><i data-v="distance"></i></div>
-   <div class="vr-small" data-v="best"></div>
+   <div class="vr-small vr-best" data-v="best"></div>
    <div class="vr-skill-total" data-v="totalSkills" hidden>Skill points <b data-v="skillPoints"></b></div>
    <div class="vr-balance" data-v="balance">
     <div>Banked <b data-v="score"></b></div>
     <div>Pending <b data-v="pending"></b></div>
     <div>Jobs <b data-v="jobs"></b></div>
    </div>
-   <div class="vr-chances" data-v="lives" hidden><span data-v="mistakes"></span><i data-v="chance1"></i><i data-v="chance2"></i></div>
+   <div class="vr-speed-tip" data-v="lives" hidden><span data-v="meterName"></span><b data-v="meterPoints"></b><i data-v="meterBar"></i></div>
    <div class="vr-small vr-tipline" data-v="tipline"></div>
   </section>
   <div class="vr-note" role="status" data-v="note"></div>
@@ -430,6 +430,10 @@ class StageChart {
    ctx.beginPath();ctx.arc(q.x,q.y,2.7,0,Math.PI*2)
    ctx.fillStyle=cream;ctx.fill();ctx.lineWidth=1.2;ctx.strokeStyle=ink;ctx.stroke()
   }
+  if(s.leader){
+   const q=project(s.leader)
+   leaderPin(ctx,bound(q.x,6,viewWidth-6),bound(q.y,6,chartHeight-6))
+  }
   const cue=roadCue(s,live,(v,angle)=>{
    const q=project(v)
    if(q.x<9||q.x>viewWidth-9||q.y<9||q.y>chartHeight-9||Math.hypot(x-q.x,y-q.y)<22)return
@@ -492,6 +496,7 @@ class StageChart {
    ctx.strokeStyle=r.risk==='fast'?cream:ink
    ctx.stroke(new Path2D(style.icon));ctx.restore()
   }
+  if(s.leader)leaderPin(ctx,X(s.leader),Y(s.leader))
   for(const v of [pick,p]){
    ctx.fillStyle=v===p?cream:orange
    ctx.beginPath();ctx.arc(X(v),Y(v),v===p?4.2:3.3,0,Math.PI*2)
@@ -499,6 +504,11 @@ class StageChart {
   }
   return h.passenger&&!h.locked?'Fork · '+yards(commitStation-(course.pickup.z-p.z)):cue
  }
+}
+function leaderPin(ctx:CanvasRenderingContext2D,x:number,y:number){
+ ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4)
+ ctx.fillStyle='#4bffff';ctx.strokeStyle='#002031';ctx.lineWidth=1.45
+ ctx.fillRect(-3.65,-3.65,7.3,7.3);ctx.strokeRect(-3.65,-3.65,7.3,7.3);ctx.restore()
 }
 function bound(value:number,a:number,b:number){return Math.max(a,Math.min(b,value))}
 
@@ -789,6 +799,11 @@ class Atlas {
       }
     }
     ctx.beginPath()
+    if(s.leader){
+      const [gx,gy]=project(s.leader)
+      leaderPin(ctx,bound(gx,5,155),bound(gy,5,155))
+      ctx.beginPath()
+    }
     ctx.moveTo(80,home-10);ctx.lineTo(87,home+8);ctx.lineTo(80,home+5);ctx.lineTo(73,home+8);ctx.closePath()
     ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
     ctx.strokeStyle=cream;ctx.lineWidth=1.6;ctx.stroke()
@@ -1021,7 +1036,7 @@ export class DrivingHud {
     const age=h.tick-(c.landing?.tick??Infinity)
     const result=c.landing&&age>=0&&age<1.8*HZ&&!c.airborne&&!c.roof?c.landing:null
     const feedback=prompt?'Hold '+keys[7]+(pinned?' to push off':' to right car'):
-      result?result.grade+' landing   ·   '+Math.round(result.angle)+'°'+(h.landingCredit?.tick===result.tick?' · +'+h.landingCredit.seconds.toFixed(2)+'s':''):''
+      result?result.grade+' landing   ·   '+Math.round(result.angle)+'°'+(h.landingCredit?.tick===result.tick?' · +'+h.landingCredit.seconds.toFixed(2)+'s tip':''):''
     e.feedback.hidden=!feedback
     e.rescue.hidden=!prompt
     if(prompt)e.recovery.style.transform='scaleX('+hold+')'
@@ -1083,32 +1098,32 @@ export class DrivingHud {
     this.award(s)
     this.yaw=bearing(s,this.yaw)
     text('mode',fare?'Fare Frenzy':yard?'Driving Yard':'Daily Descent')
-    const leg=h.endless?Math.max(0,h.legTicks??0):h.limit-h.tick
-    const riding=h.passenger||h.service?.phase==='alighting'
+    const leg=h.endless?Math.max(0,h.shiftTicks??0):h.limit-h.tick
     this.root.classList.toggle('vr-service',!!h.service)
     text('tier',h.endless?(h.theme==='snow'?'Snow':h.theme==='dirt'?'Dirt':'City')+' · '+two((h.stage??0)+1):'Practice')
     text('time',h.sandbox?time(h.tick):fare?time(leg,true):time(h.tick))
     text('frac',fare?'':'.'+two(Math.floor(h.tick%HZ*100/HZ)))
-    text('unit',h.sandbox?'Sandbox':h.endless?(riding?'Delivery':'Pickup'):fare?'Shift':race?Math.floor(100*h.progress)+'%':'')
-    e.time.classList.toggle('vr-urgent',!h.sandbox&&fare&&!h.service&&leg<(h.endless?4:10)*HZ)
+    text('unit',h.sandbox?'Sandbox':fare?'Shift':race?Math.floor(100*h.progress)+'%':'')
+    e.time.classList.toggle('vr-urgent',!h.sandbox&&fare&&!h.service&&leg<=10*HZ)
     e.progress.hidden=yard||!!h.sandbox
-    const progress=h.endless?clamp01(leg/Math.max(1,h.legTotal??1)):fare?1-h.progress:h.progress
+    const progress=h.endless?clamp01(leg/(120*HZ)):fare?1-h.progress:h.progress
     e.distance.style.transform='scaleX('+progress+')'
-    e.lives.hidden=!h.endless||!!h.sandbox
+    e.lives.hidden=!h.endless
     if(h.endless){
-      const remaining=Math.max(0,2-(h.mistakes??0))
-      text('mistakes',remaining===1?'1 mistake left':remaining+' mistakes left')
-      e.chance1.classList.toggle('vr-spent',remaining<1)
-      e.chance2.classList.toggle('vr-spent',remaining<2)
+      const sold=h.service?.phase==='alighting'
+      text('meterName',h.passenger?h.passenger+' · Speed tip':sold?'Delivered':h.service?'Boarding':'Next rider')
+      text('meterPoints',h.passenger?'+'+money.format(h.bonus??0):sold&&!h.sandbox?'+40 sec':h.service?.name??h.targets[0]?.label??'')
+      e.meterBar.style.transform='scaleX('+(h.passenger?clamp01(h.fareTicks/(h.fareTotal||1)):1)+')'
+      e.lives.classList.toggle('late',!!h.passenger&&h.fareTicks<10*HZ)
     }
-    text('best',race&&bestTicks!==null?'Local best   '+time(bestTicks)+'.'+two(Math.floor(bestTicks%HZ*100/HZ))+(keys===buttons.keyboard?'   ·   G  Ghost':''):'')
+    text('best',s.leader&&h.endless?'◆  '+(s.leaderName??'Ghost')+'   /   '+money.format(s.leaderScore??0)+' pts':race&&bestTicks!==null?'Local best   '+time(bestTicks)+'.'+two(Math.floor(bestTicks%HZ*100/HZ))+(keys===buttons.keyboard?'   ·   G  Ghost':''):'')
     e.balance.hidden=!fare
     e.totalSkills.hidden=!race
     if(race)text('skillPoints',money.format(h.score))
     text('score',money.format(h.score))
     text('pending',h.passenger?'+'+money.format(h.pending):'—')
     const mult=h.endless?1:1+Math.max(0,(h.variety??0)-1)*.25
-    text('tipline',h.passenger?`Fare ${h.base??0}  ·  Speed +${h.bonus??0}  ·  Tips +${h.tips??0}`+(mult>1?`  · Style ×${mult}`:''):'')
+    text('tipline',h.passenger?`Fare ${h.base??0}  ·  ${h.endless?'':'Speed +'+(h.bonus??0)+'  ·  '}Tips +${h.tips??0}`+(mult>1?`  · Style ×${mult}`:''):'')
     this.dialog(s)
     const target=h.targets[0]
     const aim=h.guide??target?.p

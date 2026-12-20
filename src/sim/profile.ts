@@ -1,6 +1,6 @@
 import { HZ } from '../contracts'
 export const profile={
-  id:'strake-rail-v8', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  id:'strake-rail-v9', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
   masonry:{minimum:1.65,rest: .46,cap:9.5,quietTicks:27},
   hz:HZ, substeps:2, iterations:6, pgs:1,
   massKg:{cell:850,corner:100,total:1250},

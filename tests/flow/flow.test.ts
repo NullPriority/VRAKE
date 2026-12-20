@@ -8,7 +8,7 @@ import {Run,trackFor} from '../../src/run'
 import {trafficCatalog,type TrafficFamily} from '../../src/traffic/catalog'
 import {createPhysics} from '../../src/sim'
 import {createEndlessTrack,createTrack} from '../../src/world'
-import {spacing,stage} from '../../src/world/endless'
+import {spacing,stage,streetPoint} from '../../src/world/endless'
 import {distance,trafficAt} from '../../src/world/streets'
 
 const actors=(t:Track)=>t.solids.filter(s=>s.kind==='traffic')
@@ -34,7 +34,7 @@ test('Schedules are seed-bound, repeatable out of order, and leave Lowerworks in
  assert.deepEqual(flowTargets(practice,924),trafficAt(practice,924))
 })
 
-test('Nearby closing speed and passing side determine a bounded avoidance response',async()=>{
+test('A late dodge moves only toward the shoulder and never cuts across traffic',async()=>{
  const run=await Run.start('descent')
  try{
   const car=run.frame.car
@@ -43,14 +43,14 @@ test('Nearby closing speed and passing side determine a bounded avoidance respon
    const approach:Car={...car,p:{...p,x:p.x+offset,z:p.z+14},v:{x:0,y:0,z:-speed}}
    return flowTargets(run.track,0,approach)[0].p.x-p.x
   }
-  assert.ok(dodge(-1.6,35)>.4)
-  assert.ok(dodge(1.6,35)<-.4)
-  assert.ok(Math.abs(dodge(1.6,5))<Math.abs(dodge(1.6,35)))
+  assert.ok(dodge(-1.6,35)>.16&&dodge(-1.6,35)<=.4)
+  assert.equal(dodge(1.6,35),0)
+  assert.ok(Math.abs(dodge(-1.6,5))<Math.abs(dodge(-1.6,35)))
   assert.equal(dodge(8,35),0)
  }finally{run.dispose()}
 })
 
-test('A steering input clears the merging pickup. A direct hit displaces it and replays byte for byte',async()=>{
+test('The lane-holding pickup leaves the centre clear. A direct hit displaces it and replays byte for byte',async()=>{
  async function trial(avoid:boolean){
   const run=await Run.start('descent')
   const hits:number[]=[]
@@ -58,7 +58,7 @@ test('A steering input clears the merging pickup. A direct hit displaces it and 
   try{
    for(let i=0;i<5*HZ;i++){
     const c=run.frame.car
-    const steer=avoid?Math.max(-.3,Math.min(.3,((i>285?3.65:0)-c.p.x)*.09-.08*c.v.x)):0
+    const steer=avoid?0:Math.max(-.3,Math.min(.3,(3.15-c.p.x)*.09-.08*c.v.x))
     const {car,hud,traffic}=run.step({...neutral(),throttle:1,steer})
     if(car.impacts.some(hit=>hit.id==='traffic0'))hits.push(hud.tick)
     const target=flowTargets(run.track,hud.tick,c)[0]
@@ -78,7 +78,7 @@ test('A steering input clears the merging pickup. A direct hit displaces it and 
  assert.ok(clear.lead>10&&clear.deflection<.6)
 })
 
-test('Streamed loops enter at the current tick, retire by ID and keep service pads clear',()=>{
+test('Streamed district convoys enter at the current tick, retire by ID and keep service pads clear',()=>{
  const t=trackFor('fare',true)
  const seed=t.seed!
  assert.equal(actors(t).length,7)
@@ -95,12 +95,47 @@ test('Streamed loops enter at the current tick, retire by ID and keep service pa
   for(let k=0;k<40*HZ;k+=HZ/4){
    for(const s of flowStage(i,seed,k)){
     const station=-s.p.z-spacing*i
-    assert.ok(station>110&&station<660)
+    assert.ok(station>=96&&station<=662)
    }
   }
  }
  assert.deepEqual(flowTargets(t,tick,undefined,2,198),snapshot)
  assert(Math.abs(snapshot[0].p.x-flowTargets(t,tick,undefined,2)[0].p.x-198)<1e-6)
+})
+
+test('Both Fare streams hold their side, keep moving through mid-ride and park at separate curbs',()=>{
+ for(const theme of ['city','snow','dirt'] as const)for(const index of [0,1,7,23]){
+  const x=index*12.5-200,seed=index+42
+  const course=stage(index,x,theme)
+  const pieces=new Map(course.pieces.filter(m=>m.branch==='fast'&&!m.plaza&&!m.crossing).map(m=>[m.station,m]))
+  const at=(tick:number)=>flowStage(index,seed,tick,x,theme)
+  const initial=at(0),parked=at(HZ*72)
+  assert.deepEqual(at(300*HZ),parked)
+  assert.equal(initial.filter(s=>s.velocity!.z>0).length,4)
+  assert(at(25*HZ).some(s=>s.velocity!.z>6&&course.pickup.z-s.p.z>340))
+  let previous=initial
+  for(let tick=HZ/4;tick<=72*HZ;tick+=HZ/4){
+   const now=at(tick)
+   for(const [i,car] of now.entries()){
+    const sign=-Math.sign(initial[i].velocity!.z)
+    const s=course.pickup.z-car.p.z
+    const m=pieces.get(6*Math.floor(s/6))!
+    const offset=(car.p.x-streetPoint(m,(s-m.station)/6).x)*sign
+    assert(offset>2&&offset<6.1,car.id+' crossed into another lane at '+s)
+    assert(sign*(previous[i].p.z-car.p.z)>=-1e-6)
+    assert(distance(previous[i].p,car.p)<3.5)
+    for(let j=0;j<i;j++){
+     if(Math.sign(initial[j].velocity!.z)===-sign)assert(distance(now[j].p,car.p)>8)
+    }
+   }
+   previous=now
+  }
+  for(const car of parked){
+   const s=course.pickup.z-car.p.z
+   assert(s<=126||s>=642)
+   assert.equal(Math.hypot(car.velocity!.x,car.velocity!.z),0)
+  }
+ }
 })
 
 test('A streamed district survives a physics origin shift with continuous traffic positions',async()=>{

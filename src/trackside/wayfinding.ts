@@ -4,7 +4,7 @@ import {distance,streetHeight} from '../world/streets'
 import {refuges} from './refuges'
 import {delivery,faceSign} from './drop'
 import {badge} from './farePaint'
-import {layout,trail,type Ground} from './trails'
+import {layout,trail,streetCues,type Ground} from './trails'
 
 type RouteRows=ReturnType<typeof layout>
 /** Anchor a badge on the far side of the first fork. A common approach
@@ -31,8 +31,9 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
  root.name='Lowerworks · physical islands and taxi guidance'
  refuges(root,track)
  const destination=delivery(root,ground)
+ const street=streetCues(track)
  const routes=Array.from({length:3},()=>{
-  const arrows=trail(ground,track.endless),flag=badge(track.endless)
+  const arrows=trail(ground,track.endless,street),flag=badge(track.endless)
   root.add(arrows.mesh,flag.mesh)
   return {arrows,flag}
  })
@@ -62,6 +63,12 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
   for(let i=0;i<lines.length;i++){
    const {marks,route}=lines[i],{arrows,flag}=routes[i]
    const anchor=forks[i]
+   // The downhill station advances along -Z. Beyond the entrance,
+   // neither the compact paint nor the fork tag can still be seen.
+   if(street&&marks.length&&marks[0].p.z-car.p.z>114){
+    arrows.mesh.visible=flag.mesh.visible=false
+    continue
+   }
    let closest=0,gap=Infinity
    for(const mark of marks){
     const d=distance(car.p,mark.p)
@@ -70,7 +77,7 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
    const active=hud.choice===route.id
    const relevant=1-T.MathUtils.smoothstep(gap,10,28)
    const primary=!hud.choice||active||closest<20
-   const opacity=(primary?1:.64)*relevant
+   const opacity=(primary?1:.64)*relevant*(street?1-T.MathUtils.smoothstep(closest,38,72):1)
    arrows.mesh.visible=opacity>.025
    if(arrows.mesh.visible)arrows.pulse(hud.tick,closest-2.7,opacity)
    if(!anchor)continue

@@ -10,7 +10,8 @@ type Risk=RouteOption['risk']
 
 /** Horizontal arc length is independent of road tessellation and landing height.
  * A local speed envelope works backward from bends and the next service bay. */
-function guide(points:V[],risk:Risk|'pickup'){
+export type Pace={max:number;corner:number;brake:number;alley:number;stop:number;look:number;center:number}
+function guide(points:V[],risk:Risk|'pickup',pace?:Pace){
  const path=points.filter((p,i)=>!i||distance(p,points[i-1])>.001)
  const stations=[0]
  for(let i=1;i<path.length;i++)stations.push(stations[i-1]+distance(path[i-1],path[i]))
@@ -33,26 +34,27 @@ function guide(points:V[],risk:Risk|'pickup'){
   }
   return s
  }
- const max=risk==='pickup'?26:risk==='safe'?29:risk==='stunt'?24:27
- const lateral=risk==='safe'?8:7.6
+ const brake=pace?2*(risk==='pickup'?pace.stop:pace.brake):12
+ const max=pace?(risk==='pickup'?pace.alley:pace.max):risk==='pickup'?26:risk==='safe'?29:risk==='stunt'?24:27
+ const lateral=pace?pace.corner:risk==='safe'?8:7.6
  const speed:number[]=[]
  for(let s=0;s<=Math.ceil(length);s++){
   const mid=at(s)
   const k=s>7&&s<length-7?turn(direction(mid,at(s+9))-direction(at(s-9),mid))/9:0
-  speed.push(Math.min(max,Math.sqrt(lateral/Math.max(.0001,Math.abs(k))),Math.sqrt(12*Math.max(0,length-s-1))))
+  speed.push(Math.min(max,Math.sqrt(lateral/Math.max(.0001,Math.abs(k))),Math.sqrt(brake*Math.max(0,length-s-1))))
  }
- for(let j=speed.length-2;j>=0;j--)speed[j]=Math.min(speed[j],Math.sqrt(speed[j+1]**2+12))
+ for(let j=speed.length-2;j>=0;j--)speed[j]=Math.min(speed[j],Math.sqrt(speed[j+1]**2+brake))
  return {length,at,closest,speed}
 }
 
 export const showcaseOrder:Risk[]=['safe','stunt','fast']
-export const endlessPilot=(order:Risk[]=showcaseOrder,showcase=true)=>makePilot(order,showcase,false)
+export const endlessPilot=(order:Risk[]=showcaseOrder,showcase=true,pace?:Pace)=>makePilot(order,showcase,false,pace)
 export const sidewaysPilot=()=>makePilot(['safe'],true,true)
 
 /** The navigator displays its nearest option before the fork. Select the
  * requested road from its own waypoints, keeping its connector for later
  * even after alighting removes the route list. Only driver inputs leave here. */
-function makePilot(order:Risk[],showcase:boolean,sideways:boolean):(frame:Snapshot)=>Actions{
+function makePilot(order:Risk[],showcase:boolean,sideways:boolean,pace?:Pace):(frame:Snapshot)=>Actions{
  let route:ReturnType<typeof guide>|undefined,previous='',steer=0,gas=0
  let flight=0,connector:V[]=[],offset=0
  return ({car:c,hud:h,traffic})=>{
@@ -68,21 +70,21 @@ function makePilot(order:Risk[],showcase:boolean,sideways:boolean):(frame:Snapsh
    const choice=h.routes?.find(r=>r.risk===risk)
    const to=riding?choice?.destination??choice?.via.at(-1):h.targets[0]?.p
    if(!to||distance(c.p,to)<1.8)return halt()
-   const path=riding&&choice?[...choice.via,to]:[c.p,...(h.connector??connector),to]
+   const path=riding&&choice?[...choice.via,to]:[c.p,...((pace&&h.shortcut)||h.connector||connector),to]
    if(riding)connector=choice?.connector??[]
    // Leave room for the lateral velocity of a sideways takeoff. Plan a
    // wider line across the receiver, then ease back onto the avenue.
    const line=sideways&&stage===0&&riding?path.map(p=>({
     ...p,x:p.x+5.1*clamp((-p.z-229)/26,0)*clamp((320+p.z)/50,0)
    })):path
-   route=guide(line,riding?risk:'pickup')
+   route=guide(line,riding?risk:'pickup',pace)
    previous=id
    flight=offset=0
   }
   const s=route.closest(c.p),remaining=route.length-s
   if(remaining<1.8||distance(c.p,route.at(route.length))<1.8)return halt()
   const station=route.at(0).z-c.p.z
-  const target=route.at(s+Math.max(8,c.speed*.68))
+  const target=route.at(s+Math.max(8,c.speed*(pace?.look??.68)))
   if(riding&&risk==='fast'){
    // Use relative closing speed to leave room for oncoming cars, then
    // return to the middle before catching slower downhill traffic.
@@ -95,10 +97,10 @@ function makePilot(order:Risk[],showcase:boolean,sideways:boolean):(frame:Snapsh
     if(vz>0)approaching=Math.max(approaching,urgency)
     else passing=Math.max(passing,urgency)
    }
-   // Don't run straight through a U-turn. Ease onto the wide right
-   // margin to pass the turning drivers, then return between the lanes.
+   // Take the wide right margin before the first turn, then use
+   // relative closing speed to return between the lanes.
    const entry=clamp((station-35)/42,0)*clamp((153-station)/38,0)
-   const bias=(1-entry)*(1.15*approaching-.68*passing)+entry*4.85
+   const bias=(1-entry)*(1.15*approaching-.68*passing)+entry*(pace?.center??4.85)
    offset+=clamp((bias-offset)*.07,-5/HZ,5/HZ)
    target.x+=offset
   }
@@ -115,7 +117,7 @@ function makePilot(order:Risk[],showcase:boolean,sideways:boolean):(frame:Snapsh
   a.steer=steer
   a.throttle=clamp(gas,0)
   a.brake=clamp(-gas,0)
-  if(showcase&&riding&&!c.airborne&&c.tools.kick&&limit-c.speed>8&&c.speed>9&&Math.abs(error)<.085&&remaining>85)a.kick=true
+  if(showcase&&(riding||pace)&&!c.airborne&&c.tools.kick&&limit-c.speed>8&&c.speed>9&&Math.abs(error)<.085&&remaining>85)a.kick=true
   if(c.airborne){
    const aim=c.airAim
    a.steer=0

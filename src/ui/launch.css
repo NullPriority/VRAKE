@@ -1,0 +1,15 @@
+.vr-count{position:fixed;inset:0;color:#fff6d7;pointer-events:none;z-index:6;font:italic 900 clamp(15px,2.25vmin,26px)/.92 "Barlow Condensed",sans-serif;text-transform:uppercase;--pop:#ff702b}
+.vr-count>div{position:absolute;left:50%;top:25%;translate:-50% -50%;text-align:center;filter:drop-shadow(0 3px 5px #00111f66)}
+.vr-count strong{font-size:5.8em;letter-spacing:-.05em;display:block;text-shadow:.039em .033em var(--pop),.07em .065em #032333}
+.vr-count i{position:absolute;left:-1em;right:-1em;height:48%;top:29%;z-index:-1;transform:skew(-15deg);background:linear-gradient(90deg,transparent,#062537d9 28% 72%,transparent)}
+.vr-count small,.vr-count aside span{display:inline-block;background:#062839;letter-spacing:.13em;padding:.28em .65em;border-bottom:3px solid var(--pop)}
+.vr-hud.vr-downhill [data-v=best]:not(:empty){color:#65f6ff;letter-spacing:.04em}
+.vr-count.go{--pop:#1aeca6}.vr-count.closing>div{font-size:.67em;top:16%;left:30%}.vr-count.closing{--pop:#ff472b}
+.vr-count aside{position:absolute;left:12%;bottom:25%}.vr-count aside b{display:block;font-size:2.2em;text-shadow:.03em .04em #032334;letter-spacing:-.02em}
+.vr-count [hidden],.vr-count[hidden]{display:none}
+.vr-speed-tip{display:flex;justify-content:space-between;align-items:center;position:relative;padding:.45em .55em .58em;gap:.7em;margin-top:.58em;font-size:.85em;text-transform:uppercase;background:#092b3bd9;font-weight:800;color:#fff3d4;letter-spacing:.025em;font-variant-numeric:tabular-nums}
+.vr-speed-tip b{font-size:1.2em;color:#70f6cf}.vr-speed-tip i{position:absolute;left:0;bottom:0;width:100%;height:3px;background:#70f6cf;transform-origin:left}.vr-speed-tip.late b{color:#ffab58}.vr-speed-tip.late i{background:#ff8033}
+.phone-driving .vr-speed-tip{font-size:max(9px,.78em);line-height:1;margin-top:.2em;gap:.3em;padding:.25em .3em .45em}.phone-driving .vr-count>div{font-size:12px}
+@media(max-aspect-ratio:1){.vr-count>div{top:35%}.vr-count.closing>div{top:31%;left:50%}.vr-count aside{bottom:36%}}
+.vr-menu .vr-team{display:flex;gap:.5em;margin-top:.65em;width:94%}.vr-menu .vr-team button{font-size:1em;flex:1;background:#09293ceb;font-weight:750;padding:.62em .75em;gap:.56em;justify-content:center;border-bottom:2px solid #91dfd7}.vr-team img{height:2em;margin:-.38em 0;object-fit:contain}.vr-menu .vr-team button.vr-hot{background:#ff762b;color:#061927}
+@media(max-height:610px){.vr-menu .vr-team{margin-top:4px;font-size:11px}.vr-menu .vr-team button{padding:.5em .3em}}
