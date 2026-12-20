@@ -291,8 +291,11 @@ export class Chase{
    // Springs affect only offsets. Workbench settings remain live while practice is paused.
    const zoom=this.fov.step(-2.4+surge*10.2+push*7.8+accel*.043-2.3*air+fall*5.2-compression*5,dt,15,snap,52)
    camera.fov=clamp(s.fov+motion*zoom*(1-this.orbit.weight*.64),50,91)
-   const length=s.distance+this.distance.step(surge*.12+slide*.32+push*.25+air*.95,dt,12,snap)+narrow*1.9
-   const height=s.height+this.height.step(-surge*.32+slide*.24+air*.68+Math.max(0,-accel)*.006,dt,13,snap)
+   // In a portrait viewport keep the taxi, both shoulders and upcoming
+   // choice in view without moving the controls over the wheels.
+   const portrait=1-smoothstep(aspect,.48,.91)
+   const length=s.distance+this.distance.step(surge*.12+slide*.32+push*.25+air*.95,dt,12,snap)+narrow*1.9+portrait*2.9
+   const height=s.height+this.height.step(-surge*.32+slide*.24+air*.68+Math.max(0,-accel)*.006,dt,13,snap)+portrait*1.45
    const sin=Math.sin(bearing),cos=Math.cos(bearing)
    // On the tall yard jump the car would hide the landing block all the way
    // down. Ease up and across the opposite shoulder as the climb slows.
@@ -347,6 +350,7 @@ export class Chase{
    }
    camera.lookAt(look)
    camera.rotateZ(bank*(1.32-s.horizon)*(1-this.orbit.weight))
+   if(portrait>.001)camera.setViewOffset(w,h,0,h*.072*portrait*(1-framing),w,h)
    camera.updateProjectionMatrix()
    camera.updateMatrixWorld()
    const projected=this.local.copy(car.v).normalize().multiplyScalar(150).add(actor).project(camera)

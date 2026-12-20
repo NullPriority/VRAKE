@@ -30,9 +30,9 @@ function renderTimings(){
   }
  }
 }
-export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:HTMLCanvasElement,report:(s:string)=>void){
+export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:HTMLCanvasElement,report:(s:string)=>void,phone=false){
  const cost=renderTimings()
- const renderer=new T.WebGPURenderer({canvas,antialias:true,powerPreference:'high-performance'})
+ const renderer=new T.WebGPURenderer({canvas,antialias:!phone,powerPreference:'high-performance'})
  renderer.onDeviceLost=()=>report('Graphics device lost. Reload the game to reconnect.')
  renderer.onError=err=>{console.error(err);report('Graphics error. Press F2 and restore Tidebreak Daylight, or reload.')}
  await renderer.init()
@@ -130,14 +130,14 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
  const sunDir=new T.Vector3(),sunX=new T.Vector3(),sunY=new T.Vector3(),axisY=new T.Vector3(0,1,0),trackAhead=new T.Vector3()
  let active={...daylight},resize=0,frame=0,warm='Loading',pending=false
  const res=()=>{
-  const budget=active.shadows===3?3840*2160:webgpu?2560*1440:1600*900
+  const budget=phone?960*600:active.shadows===3?3840*2160:webgpu?2560*1440:1600*900
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,active.dpr,Math.sqrt(budget/(innerWidth*innerHeight)))*active.scale)
   renderer.setSize(innerWidth,innerHeight)
   const radius=Math.min(innerWidth,innerHeight)*.005
   raster.value.set(radius/innerWidth,radius/innerHeight)
-  glow.setResolutionScale(active.effects)
-  const pixels=webgpu?[0,1536,2560,4096][active.shadows]:[0,1024,2048,3072][active.shadows]
-  if(contact)contact.resolutionScale=active.shadows===1?.325:active.shadows===3?.75:.45
+  glow.setResolutionScale(phone?Math.min(.35,active.effects):active.effects)
+  const pixels=phone?[0,512,1024,1536][active.shadows]:webgpu?[0,1536,2560,4096][active.shadows]:[0,1024,2048,3072][active.shadows]
+  if(contact)contact.resolutionScale=phone?.25:active.shadows===1?.325:active.shadows===3?.75:.45
   sun.shadow.mapSize.set(pixels,pixels)
   pending=false
  }

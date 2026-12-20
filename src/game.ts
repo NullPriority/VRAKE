@@ -57,7 +57,7 @@ export async function game(setup:Setup){
   edge=neutral();accumulator=0;screen=next
   if(frame)motion.reset(frame)
   if(next!=='driving')audio.stop()
-  ui.screen(next,mode,personal('descent',false,currentSetup)?.ticks??null)
+  ui.screen(next,mode,personal('descent',false,currentSetup)?.ticks??null,!!playback)
  }
  function fail(message:string){
   ready=false;audio.stop();boot.hidden=false;boot.textContent='VRAKE · '+message+' · Reload to retry'
@@ -167,7 +167,7 @@ export async function game(setup:Setup){
  function present(dt:number){
   if(!frame)return
   replayLabel.hidden=!playback||panel||screen!=='driving'
-  const visible=screen==='driving'&&!panel&&dt>0?motion.sample(dt,frame):frame
+  const visible=screen==='driving'&&!panel&&!ui.blocked&&dt>0?motion.sample(dt,frame):frame
   const {car}=visible
   sedan.apply(car)
   passengers?.apply(visible)
@@ -200,7 +200,8 @@ export async function game(setup:Setup){
    const rate=slow?1/3:1,dt=Math.min(.1,elapsed)
    const a=ui.poll(dt,frame)
    if(!ready){requestAnimationFrame(animate);return}
-   if(screen==='driving'&&!panel){
+   if(ui.blocked){edge=neutral();accumulator=0}
+   if(screen==='driving'&&!panel&&!ui.blocked){
     if(times.length<24000)times.push(elapsed*1000)
     accumulator+=elapsed*HZ*rate
     edge.kick||=a.kick;edge.clamp||=a.clamp;edge.trim||=a.trim
@@ -254,7 +255,7 @@ export async function game(setup:Setup){
   }
  })
  document.addEventListener('visibilitychange',()=>{if(document.hidden)callbacks.pause()})
- window.addEventListener('blur',()=>{edge=neutral();if(!panel&&screen==='driving')callbacks.pause()})
+ window.addEventListener('blur',()=>{edge=neutral();if(!panel&&!ui?.blocked&&screen==='driving')callbacks.pause()})
  ui=await setup({scene,camera,canvas,app,callbacks})
  const metrics=(values:number[])=>{
   const sorted=values.slice().sort((a,b)=>a-b)

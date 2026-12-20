@@ -11,7 +11,8 @@ export interface Callbacks {
  start(mode:Mode):void; pause():void; resume():void; home():void; graphics(open:boolean):void; mute(value:boolean):void; horn():void
 }
 export interface Presentation {
- screen(state:Screen,mode:Mode,bestTicks:number|null):void
+ screen(state:Screen,mode:Mode,bestTicks:number|null,replay?:boolean):void
+ readonly blocked?:boolean
  track(track:Track):void
  /** Poll UI even while paused. */
  poll(dt:number,frame:Snapshot|null):Actions

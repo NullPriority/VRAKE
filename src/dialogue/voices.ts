@@ -16,6 +16,7 @@ export class Voices {
  private deliveryCount=0
  constructor(){
   const tag=this.subtitle
+  tag.className='vr-quote'
   tag.hidden=true;tag.setAttribute('aria-live','polite')
   tag.style.cssText='position:fixed;z-index:4;left:50%;top:9%;transform:translateX(-50%);max-width:42vw;box-sizing:border-box;padding:.55em 1.05em;font:700 clamp(13px,1.27vw,22px)/1.2 Barlow,system-ui,sans-serif;text-align:center;color:#fff8e9;border-radius:5px;background:#061b29db;box-shadow:0 3px 12px #0003;pointer-events:none'
   document.body.append(tag)

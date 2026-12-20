@@ -64,6 +64,7 @@ const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-con
 const time=(ticks:number)=>Math.floor(ticks/HZ/60)+':'+(ticks/HZ%60).toFixed(2).padStart(5,'0')
 
 export class GameMenu{
+ phoneSetup?:()=>void
  readonly root=document.createElement('section')
  state:Screen='home'
  private panel:'controls'|'setup'|null=null
@@ -111,6 +112,7 @@ export class GameMenu{
     case 'again': this.calls.start(this.mode);break
     case 'home': this.calls.home();break
     case 'graphics': this.graphics();break
+    case 'phone': this.phoneSetup?.();break
     case 'sound': this.mute=!this.mute;this.calls.mute(this.mute);b.innerHTML=this.sound();break
     case 'controls': case 'setup': this.input.clear();this.panel=b.dataset.go;this.paint();break
     case 'more': case 'less': this.changeSeed(b.dataset.go==='more'?1:-1);break
@@ -208,13 +210,17 @@ export class GameMenu{
    return
   }else if(this.panel==='controls'){
    this.root.innerHTML='<div class="vr-sheet"><div class="vr-options-wrap">'+instructions+padConsole+'</div></div>';this.options()
+   if(this.phoneSetup){
+    const title=this.root.querySelector('.vr-instructions h2')!
+    title.insertAdjacentHTML('afterend','<div class="ph-guide"><p>Hold Gas to accelerate. Slide down on Gas to brake, then hold for reverse. Hold Handbrake to drift or to right a tipped car. Tap Boost on the ground.</p><p>Tilt or drag on the left to steer. Center on takeoff, then tilt or drag left or right to roll. Tip the top of the phone toward you or drag down to lift the nose. Slide Gas sideways in the air to yaw.</p><p>Tap the map to zoom. Use Pause → Steering to center your grip or change sensitivity.</p><button class="vr-choice" data-go="phone">Steering</button></div>')
+   }
    if(this.state!=='home'&&(this.mode==='yard'||this.mode==='fare'&&!this.latest?.hud.endless)){
     const body=this.root.querySelector('tbody')!
     body.rows[6].cells[0].textContent='Kick'
     body.rows[6].insertAdjacentHTML('afterend','<tr><td>Clamp<td>2<td>B<td>Circle</tr><tr><td>Trim<td>3<td>Y<td>Triangle</tr>')
    }
   }else{
-   const nav=`<nav><button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Graphics <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
+   const nav=`<nav>${this.phoneSetup?'<button data-go="phone">'+icon('tune')+' Steering</button>':''}<button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Graphics <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
    const front=state==='home'
    this.root.innerHTML=`<div class="vr-stack">
    <div class="vr-eyebrow"><i></i>Null Priority <b>/</b> Tidebreak City</div>

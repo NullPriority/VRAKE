@@ -1,6 +1,20 @@
 # VRAKE
 
-An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) on desktop in a recent WebGPU browser. All results are unranked and local.
+An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. All results are unranked and local.
+
+## Phone controls
+
+[Open the mobile playtest](https://nullpriority.com/VRAKE/?mobile=1). Turn the phone sideways for the widest view. Start a drive, tap **Enable tilt**, allow motion access if asked, then hold the phone in your normal grip and tap **Center & Drive**. The clock waits while you set up. Pause → Steering lets you change sensitivity, recenter or switch to touch. Motion samples stay in the tab. The recording contains the same normalized driving actions as a keyboard or controller.
+
+| Button | Gesture |
+| --- | --- |
+| Gas | Hold to accelerate. Slide your thumb down to brake. Keep holding down at rest to reverse in Fare or Yard. |
+| Handbrake | Hold to start a slide, then release to drive out. Hold when tipped and slow to rock the car upright. |
+| Boost | Tap when the ring is full and your wheels are on the road. |
+
+Tilt left or right on the ground. Center the phone at takeoff, then tilt to roll and tip the top toward or away from you for pitch. Slide sideways on Gas for air yaw. Tap the minimap to cycle zoom. If motion is unavailable, choose **Touch** and drag anywhere on the left to steer or control the car in the air. You can also drag directly from Handbrake while drifting. Touch mode and sensitivity are saved locally.
+
+Controls appear automatically on touch-first devices. The URL flag `?mobile=1` forces the phone layout, and `?mobile=0` forces desktop. Motion access needs a secure browser context and some browsers require a deliberate tap to request permission. See [MDN's DeviceOrientationEvent guide](https://developer.mozilla.org/en-US/docs/Web/API/DeviceOrientationEvent/requestPermission_static). The phone renderer caps resolution and shadow buffers. Browser emulation verifies the input path and layout. Physical-device performance and sensor feel still need field checks.
 
 **Choose a destination** · [Drive Fare Frenzy](https://nullpriority.com/VRAKE/?mode=fare) · [Watch a complete three-fare shift](https://nullpriority.com/VRAKE/?watch=fare)
 
