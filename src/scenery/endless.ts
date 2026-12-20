@@ -20,6 +20,12 @@ const frac=(m:EndlessPiece,s:number)=>Math.min(1,Math.max(0,(s-m.station)/(m.end
  * clipped ends. This catches the merges and the banked return to the curb. */
 export function lotsAt(stage:EndlessStage,s:number,length=15.5){
  const occupied:Span[]=[]
+ for(const wall of stage.solids)if(wall.family==='facade'){
+  const c=Math.abs(1-2*wall.q.y**2),sin=Math.abs(2*wall.q.y*wall.q.w)
+  const x=(wall.size.x*c+wall.size.z*sin)/2,z=(wall.size.z*c+wall.size.x*sin)/2
+  if(Math.abs(stage.pickup.z-wall.p.z-s)<z+length*.5+1)
+   occupied.push({a:wall.p.x-x-1.2,b:wall.p.x+x+1.2})
+ }
  for(const m of stage.pieces){
   if(m.endStation<s-length*.5||m.station>s+length*.5)continue
   const edge=(u:number,side:number)=>mix(m.a.x,m.b.x,u)+side*mix(m.widthA,m.widthB,u)*.5

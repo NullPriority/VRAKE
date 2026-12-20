@@ -1,14 +1,43 @@
 import * as T from 'three/webgpu'
 import type { Snapshot, Solid } from '../../contracts'
-import type { Streets } from '../../world/streets'
+import {distance,ribbonPoint,type Streets,type Link} from '../../world/streets'
+import {District} from '../../scenery/mesh'
+import {shopFront} from './endless/blocks'
+import {frontageMaterial} from './endless/frontage'
 import {ground,stone} from '../../surfaces'
 import {createTrackside} from '../../trackside'
 import {generator} from './kit'
-import {cell,flush,Ribbon,type Finishes} from './ribbon'
+import {cell,flush,Ribbon,type Cell,type Finishes,lerp} from './ribbon'
 import {course,shoulder,jump} from './descent'
 import {landscape} from './terrain'
 import {foliage} from '../../scenery/flora'
 
+/** Room for lateral drift after the left kicker and a lower road on
+ * either side. Preserve the centre strip and timing light hardware. */
+function arcade(d:District,b:Cell,l:Link,t:Streets){
+ const [a,z]=l.gallery!
+ for(const side of [-1,1]){
+  const solid=t.solids.find(s=>s.id==='gallery/'+l.id+'/'+side)!
+  const p=ribbonPoint(l,0,side*a),q=ribbonPoint(l,1,side*z)
+  shopFront(d,solid,side,(p.y+q.y)*.5,distance(p,q),Math.floor(l.start/7.75),3)
+  b.asphalt.grid(2,3,(u,f)=>{
+   const x=side*lerp(7,lerp(a,z,f),u)
+   return [ribbonPoint(l,f,x,.002),x,l.start+l.length*f,0xcdd3d5]
+  },side<0)
+  for(let j=0;j<6;j++){
+   b.paint.grid(1,1,(u,w)=>{
+    const f=(j+.012+.976*w)/6
+    const edge=lerp(a,z,f)
+    const x=side*(edge-Math.min(2.45,(edge-7)*.8)*u)
+    return [ribbonPoint(l,f,x,.019),u,w,j%2?0xb69d84:0xc1b09a]
+   },side>0)
+   if(Math.min(a,z)>10)b.paint.grid(1,1,(u,w)=>{
+    const f=(j+.985*w)/6,x=side*(lerp(a,z,f)-2.43+.21*u)
+    return [ribbonPoint(l,f,x,.028),u,w,(j&1)?0xf2e4c8:0xbf4433]
+   },side<0)
+  }
+ }
+}
 export function rally(t:Streets,root:T.Group){
  const r=generator(109357)
  const base=new T.MeshStandardNodeMaterial({vertexColors:true,side:T.DoubleSide,roughness:.94})
@@ -24,6 +53,7 @@ export function rally(t:Streets,root:T.Group){
  }
  const lights=[new Ribbon(),new Ribbon(),new Ribbon()]
  const tiles:T.Group[]=[],launch=cell()
+ const houses=new District()
  let b=cell(),from=0
  for(const link of t.links){
   if(link.id.startsWith('leap')){
@@ -37,7 +67,8 @@ export function rally(t:Streets,root:T.Group){
   }
   course(b,link,t,r,lights)
   for(const s of shoulders.get(link.id)??[])shoulder(b,link,s)
-  landscape(b,link,r)
+  if(link.gallery)arcade(houses,b,link,t)
+  else landscape(b,link,r)
  }
  tiles.push(flush(b,root,materials,from))
  const phases=lights.map((r,i)=>{
@@ -48,6 +79,7 @@ export function rally(t:Streets,root:T.Group){
  })
  flush(launch,root,materials,734)
  const hardware=createTrackside(t)
+ houses.add(hardware,frontageMaterial(),'Launch arcade',true)
  root.add(hardware)
  const viewer=new T.Vector3()
  // Keep the deck and terrain silhouette present at every distance. Small

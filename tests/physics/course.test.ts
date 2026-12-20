@@ -27,10 +27,12 @@ async function jump(mode:Course,pitch:number,roll=0,yaw=0,bank=0){
   }
   const sim=await createPhysics(track)
   let air=0,touch=0,pulses=0,angles=vec(),up=1,speed=0,judgements=0
+  // Match the original takeoff speed under the stronger upper pedal curve.
+  const launch=mode==='descent'?.924:1
   const hold=(ticks:number)=>air>0&&air<=Math.abs(ticks)?Math.sign(ticks):0
   try{
     for(let i=1;i<=1160;i++){
-      const car=sim.step({...neutral(),throttle:touch?0:1,pitch:hold(pitch),roll:hold(roll),steer:hold(yaw)},[])
+      const car=sim.step({...neutral(),throttle:touch?0:launch,pitch:hold(pitch),roll:hold(roll),steer:hold(yaw)},[])
       assert(!car.wreck&&!car.tools.trim&&!car.tools.clamp)
       if(car.airborne&&!touch){
         air++

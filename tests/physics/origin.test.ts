@@ -23,8 +23,9 @@ test('O1 move the Rapier origin only at stage eight, retain absolute witnesses a
   const hash=createHash('sha256')
   const checkpoints=[]
   let stage=0,peakDy=0,minSupport=4
-  for(let tick=0;tick<1400;tick++){
-   const c=s.step({...neutral(),throttle:1},[])
+  // Stay below the endless performance map so both runs use the same thrust.
+  for(let tick=0;tick<2400&&stage<12;tick++){
+   const c=s.step({...neutral(),throttle:.48},[])
    const next=Math.floor((15+offset-c.p.z)/30)
    const contacts=c.wheels.filter(w=>w.contact)
    if(tick>100)minSupport=Math.min(minSupport,contacts.length)
@@ -46,7 +47,7 @@ test('O1 move the Rapier origin only at stage eight, retain absolute witnesses a
    hash.update(s.snapshot())
    checkpoints.push({tick,stage,z:c.p.z,anchor,localZ:s.cell.translation().z})
   }
-  assert(stage>9&&minSupport>=3&&peakDy<.003)
+  assert(stage===12&&minSupport>=3&&peakDy<.003)
   s.dispose()
   return {checkpoints,peakDy,minSupport,digest:hash.digest('hex')}
  }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {HZ,neutral,type Car,type V} from '../../src/contracts'
 import {Endless} from '../../src/modes/endless'
 import {serviceTicks} from '../../src/modes/service'
-import {dwellTicks} from '../../src/modes/fare'
+import {stopTicks as dwellTicks} from '../../src/modes/curb'
 import {createEndlessTrack} from '../../src/world'
 import {stage} from '../../src/world/endless'
 import {orient,v} from '../../src/world/streets'
@@ -25,13 +25,13 @@ function advance(f:Endless,p:V,n:number,hit=false){
   for(let i=0;i<n;i++)h=f.advance(at(p,hit),neutral()).hud
   return h
 }
-const board=(f:Endless)=>advance(f,first.pickup,dwellTicks+serviceTicks)
+const board=(f:Endless)=>advance(f,first.pickup,serviceTicks)
 
 test('Endless uses the actual curb, holds still and starts the fare only after seating',async()=>{
   const sim=await createPhysics(data)
   const f=new Endless(data),run=new Run(data,sim,f)
   try{
-    for(let i=0;i<dwellTicks;i++)run.step(neutral())
+    assert.equal(run.frame.hud.tick,0)
     const h=run.frame.hud
     assert.equal(h.service?.phase,'boarding')
     assert.equal(h.service.side,1)

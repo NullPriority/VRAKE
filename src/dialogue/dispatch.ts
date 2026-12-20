@@ -60,7 +60,7 @@ export class PassengerDirector {
   if(!this.said.has('drift')&&this.slip>=24)return play('drift')
   if(!this.said.has('boost')&&old.car.tools.kick&&!c.tools.kick)return play('boost')
   if(gap<6.8)return
-  if(!this.said.has('hurry')&&h.fareTicks>0&&h.fareTicks<=7*HZ&&!near)return play('hurry')
+  if(!h.sandbox&&!this.said.has('hurry')&&h.fareTicks>0&&h.fareTicks<=7*HZ&&!near)return play('hurry')
   if(!this.said.has('slow')&&this.slow>HZ*1.6&&!near)return play('slow')
   if(!this.said.has('near')&&near&&c.speed>6&&gap>8)return play('near')
  }

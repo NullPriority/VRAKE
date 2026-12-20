@@ -22,11 +22,11 @@ export function snapshot(s:Simulation):Uint8Array{
   const wasm=s.world.takeSnapshot()
   const state={
     schema:'vrake-physics-state-v1',profile,tick:s.tick,origin:s.origin,
-    track:{mode:s.track.mode,seed:s.track.seed??42,drivetrain:s.track.drivetrain??'awd',showcase:!!s.track.showcase,spawn:s.track.spawn,solids:[...s.solids.values()]},
+    track:{mode:s.track.mode,seed:s.track.seed??42,drivetrain:s.track.drivetrain??'awd',theme:s.track.theme,sandbox:s.track.sandbox,showcase:!!s.track.showcase,spawn:s.track.spawn,solids:[...s.solids.values()]},
     controller:{
       steer:s.steer,qualification:s.qualification,reverse:s.reverse,tools:s.tools,timer:s.timer,
       air:s.air,grounded:s.grounded,loss:s.loss,hull:s.hull,roof:s.roof,blocked:s.blocked??null,
-      wreck:s.wreck,rally:s.rally,response:s.response,flight:s.flight,righting:s.righting,skin:s.skin,
+      wreck:s.wreck,rally:s.rally,response:s.response,flight:s.flight,righting:s.righting,boxed:s.boxed,skin:s.skin,rebound:s.rebound,
     },
     cell:s.cell.handle,
     topology:{epoch:s.epoch,parts:s.parts.map(p=>({id:p.id,shape:p.shape.handle,body:p.body.handle})),

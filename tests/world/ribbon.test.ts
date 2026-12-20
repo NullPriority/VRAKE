@@ -38,7 +38,11 @@ test('Every bank shares its complete edge and each support triangle faces upward
       triangles++
     }
   }
-  assert.equal(triangles,deck.length*4)
+  const apron=deck.filter(l=>l.gallery)
+  assert(apron.length>12)
+  assert.equal(triangles,(deck.length+apron.length)*4)
+  assert.equal(t.solids.filter(s=>s.family==='facade').length,2*apron.length)
+  assert(Math.max(...apron.map(l=>l.gallery![0]))>24)
 })
 
 test('Four-wheel probes resolve asphalt, split-grip curbs, outside berm, gravel and dirt',async()=>{

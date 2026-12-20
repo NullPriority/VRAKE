@@ -1,9 +1,9 @@
 import type * as T from 'three/webgpu'
-import type {Mode,Snapshot,Actions,Track} from './contracts'
+import type {Mode,Snapshot,Actions,Track,SetupOptions,DistrictTheme} from './contracts'
 export type Screen='home'|'driving'|'pause'|'result'
 export interface Callbacks {
- setup?:{drivetrain:'awd'|'rwd';seed:number}
- configure(drivetrain:'awd'|'rwd',seed:number):void
+ setup?:SetupOptions
+ configure(drivetrain:'awd'|'rwd',seed:number,theme?:DistrictTheme,sandbox?:boolean):void
  crash(play?:boolean):void
  practice():void
  voices():boolean

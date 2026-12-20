@@ -9,7 +9,8 @@ import assert from 'node:assert/strict'
 
 const dir=process.argv[2]||'scratch/step'
 const sound=process.argv[3]||'scratch/bluefilm11'
-const url=(process.env.VRAKE_URL||'http://127.0.0.1:8793/VRAKE/')+'?watch=blue'
+const demo=process.env.DEMO??'blue'
+const url=(process.env.VRAKE_URL||'http://127.0.0.1:8793/VRAKE/')+'?watch='+demo
 const order=process.env.FRAMES?JSON.parse(process.env.FRAMES):[[1600,2440],[3410,4340]]
 await mkdir(dir,{recursive:true})
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu','--disable-background-timer-throttling']})
@@ -92,7 +93,7 @@ try{
  }
  const list=order.map((_,i)=>"file 'clip"+i+".mp4'").join('\n')
  await writeFile(dir+'/order.txt',list)
- execFileSync('ffmpeg',['-hide_banner','-v','error','-y','-f','concat','-safe','0','-i',dir+'/order.txt','-c','copy','-movflags','+faststart',dir+'/Blue-Drops.mp4'],{windowsHide:true})
+ execFileSync('ffmpeg',['-hide_banner','-v','error','-y','-f','concat','-safe','0','-i',dir+'/order.txt','-c','copy','-movflags','+faststart',dir+'/'+(demo==='blue'?'Blue-Drops':demo)+'.mp4'],{windowsHide:true})
 }finally{
  if(ff&&!ff.stdin.writableEnded)ff.stdin.end()
  await browser.close()

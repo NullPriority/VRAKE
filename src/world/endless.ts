@@ -1,5 +1,9 @@
-import type {RouteOption,Solid,V} from '../contracts'
+import type {DistrictTheme,RouteOption,Solid,V} from '../contracts'
 import {moduleAt,type Risk,type StreetModule,type Zone,type Connection} from './kit'
+import {cityRows,cornice,landingPlan,rampFaces,rowWidth,type Flank,type Row} from './landing'
+
+import {crossStreets,type Crossing} from './crossings'
+export type {Crossing} from './crossings'
 
 export type Branch=Risk|'shared'
 /** Cuts face downhill (-Z). Width includes the projection needed to give
@@ -7,13 +11,13 @@ export type Branch=Risk|'shared'
 export type EndlessPiece=StreetModule & {
   widthA:number; widthB:number; station:number; endStation:number
   bankA:number; bankB:number; branch:Branch; leftWall:boolean; rightWall:boolean; h:number
-  surface:'asphalt'|'grass'; shortcut:boolean
+  surface:'asphalt'|'grass'|'dirt'|'snow'; shortcut:boolean; plaza?:Flank; alley?:Flank; crossing?:Crossing['branch']
 }
 type FareRoute=RouteOption & Required<Pick<RouteOption,'destination'|'nextPickup'|'connector'|'title'|'multiplier'>>
 export type EndlessStage={
   index:number; pickup:V; curb:V; heading:number; drop:V; routes:FareRoute[]
   rideSeconds:number; nextSeconds:number; base:number; title:string; solids:Solid[]; pieces:EndlessPiece[]
-  connections:Connection[]
+  connections:Connection[]; crossings:Crossing[]; theme:DistrictTheme
 }
 export const spacing=936,dropStation=720,commitStation=90,stageFall=120
 const split=30,step=6,tail=spacing-24,opening=8
@@ -23,10 +27,10 @@ const v=(x:number,y:number,z:number):V=>({x,y,z})
 function ease(u:number){u=Math.min(1,Math.max(0,u));return u*u*(3-2*u)}
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 export function streetPoint(m:EndlessPiece,fraction:number,offset=0,up=0):V{
-  // The two triangles on each side meet at a diagonal. Width only
-  // changes on unbanked pieces. This is the same cut as the tire mesh.
-  const slope=Math.tan(m.bankA),w=m.width*.5
-  const exit=offset>=0?Math.min(offset,fraction*w):Math.min(0,offset+(1-fraction)*w)
+  // Each half-deck meets at a diagonal. The two diagonals originate
+  // on opposite cuts, including when a banked plaza flares outward.
+  const slope=Math.tan(m.bankA)
+  const exit=offset>=0?Math.min(offset,fraction*m.widthB*.5):Math.min(0,offset+(1-fraction)*m.widthA*.5)
   const height=offset*slope+exit*(Math.tan(m.bankB)-slope)
   return v(mix(m.a.x,m.b.x,fraction)+offset,mix(m.a.y,m.b.y,fraction)+height+up,mix(m.a.z,m.b.z,fraction))
 }
@@ -69,23 +73,26 @@ function profile(...points:Control[]){
   }
 }
 
-function build(index:number,originX:number):EndlessStage{
+function build(index:number,originX:number,theme:DistrictTheme):EndlessStage{
   if(!Number.isSafeInteger(index)||index<0||!Number.isFinite(originX))throw Error('Invalid downhill stage')
   const root='endless/'+index+'/'
   const pickup=v(originX,90-stageFall*index,-spacing*index)
-  const curb=v(pickup.x+4.65,pickup.y+.14,pickup.z+.7)
+  const curb=v(pickup.x+6.45,pickup.y+.14,pickup.z+.7)
   const pieces:EndlessPiece[]=[],solids:Solid[]=[],connections:Connection[]=[]
-  const asphalt:V[]=[],grass:V[]=[]
+  const asphalt:V[]=[],grass:V[]=[],faces:V[]=[]
   const zone:Zone=(['market','canal','harbor'] as const)[index%3]
-  const roll=(salt:number,a:number,b:number)=>mix(a,b,hash(index,salt))
-  const side=index===0||hash(index,97)<.5?-1:1
+  const surface=theme==='city'?'asphalt':theme
+  const variant=theme==='city'?0:theme==='dirt'?19283:45289
+  const random=(salt:number)=>hash(index,salt^variant)
+  const roll=(salt:number,a:number,b:number)=>mix(a,b,random(salt))
+  const side=index===0||random(97)<.5?-1:1
   const out={safe:side,fast:0,stunt:-side,shared:0}
   const arrival={safe:side*Math.round(roll(12,154,204)),fast:Math.round(roll(18,-26,26)),stunt:-side*Math.round(roll(19,154,202))}
   const a=roll(23,.22,.38),b=roll(31,.23,.43)
   const c=roll(38,.26,.42),d=roll(42,.24,.38)
-  const left=hash(index,52)<.5?1:-1
+  const left=random(52)<.5?1:-1
   const meadow=roll(55,14,20)
-  const redOffset=left*roll(56,9,17)
+  const redOffset=left*roll(56,theme==='dirt'?14:9,theme==='snow'?12:17)
   const rides={
     safe:profile([90,20],[174,69,a],[282,69+108*a,a],[360,roll(10,128,158)],
       [432,111,b],[552,111+120*b,b],[630,roll(11,172,215)],[702,Math.abs(arrival.safe)]),
@@ -110,7 +117,7 @@ function build(index:number,originX:number):EndlessStage{
   const startGrade=profile([12,0],[90,7,.12])
   const endGrade=profile([738,102],[816,111,.18],[906,stageFall])
   const connectors=routes.map((risk,i)=>{
-    const x=arrival[risk],sign=hash(index,70+i)<.5?-1:1
+    const x=arrival[risk],sign=random(70+i)<.5?-1:1
     const end=x-sign*Math.round(roll(80+i,8,24))
     return profile([738,x],[810,x+sign*roll(90+i,18,29)],[906,end])
   })
@@ -167,6 +174,30 @@ function build(index:number,originX:number):EndlessStage{
     block(m.id+'/edge/'+side,'rail','wall',v((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2),
       v(.34,1.32,Math.hypot(dx,dy,dz)+.13),Math.atan2(dx,dz),Math.atan2(dy,Math.hypot(dx,dz)))
   }
+  function facade(m:EndlessPiece,k:Flank,height?:number){
+    const a=streetPoint(m,0,k*m.widthA/2),b=streetPoint(m,1,k*m.widthB/2)
+    const dx=b.x-a.x,dz=a.z-b.z,h=Math.atan2(dx,dz)
+    const depth=5,push=k*(depth/2-.18)
+    // Upright store fronts overlap at their ends and extend below the
+    // lower corner. The visible building and its collider share this OBB.
+    const bottom=Math.min(a.y,b.y)-2
+    const top=Math.max(a.y,b.y)+(height??(24+(Math.floor(m.station/42)+index)%3*3))
+    const p=v((a.x+b.x)/2+push*Math.cos(h),(top+bottom)/2,(a.z+b.z)/2+push*Math.sin(h))
+    block(m.id+'/facade','facade','wall',p,v(depth,top-bottom,Math.hypot(dx,dz)+.85),h)
+  }
+  const inside=(risk:Risk):Flank=>center(risk,810)>arrival[risk]?-1:1
+  const lots=new Map<string,Row[]>()
+  if(theme==='city')for(const risk of routes)for(const k of [-1,1] as const){
+    lots.set(risk+'/'+k,cityRows(risk,k,side,inside(risk)))
+  }
+  function row(branch:Branch,s:number,k:number){
+    return lots.get(branch+'/'+k)?.find(([start,end])=>s>=start&&s<end)
+  }
+  function openSide(branch:Branch,s:number,side:number){
+    if(row(branch,s,side))return true
+    if(branch==='shared'||branch==='fast'||s<126||s>=666)return false
+    return branch==='safe'||side===out.stunt||s<330||s>=402
+  }
   function piece(s:number,branch:Branch,layer:'road'|'jump'|'grass'='road',lift=0,finish=0){
     const end=s+step,common=branch==='shared',split=s>=commitStation
     const jump=layer==='jump',shortcut=layer==='grass'
@@ -190,9 +221,9 @@ function build(index:number,originX:number):EndlessStage{
     base.b=b
     base.ports[0]={id:id+'/entry',p:a,heading:pi,width:widthA}
     base.ports[1]={id:id+'/exit',p:b,heading:0,width:widthB}
-    const wall=(k:number)=>!jump&&(shortcut?k===-outside:inMeadow?k===outside:common||split||k===outside)
+    const wall=(k:number)=>!jump&&(shortcut?k===-outside:!inMeadow&&!openSide(branch,s,k)&&(common||split||k===outside))
     const m:EndlessPiece={...base,widthA,widthB,station:s,endStation:end,h,branch,bankA:bank(branch,s),bankB:bank(branch,end),
-      leftWall:wall(-1),rightWall:wall(1),shortcut,surface:shortcut?'grass':'asphalt'}
+      leftWall:wall(-1),rightWall:wall(1),shortcut,surface:shortcut?'grass':surface}
     pieces.push(m)
     const l=streetPoint(m,0,-widthA/2),r=streetPoint(m,0,widthA/2)
     const left=streetPoint(m,1,-widthB/2),right=streetPoint(m,1,widthB/2)
@@ -206,6 +237,29 @@ function build(index:number,originX:number):EndlessStage{
     const port=extra?{...to.ports[0],heading:0,id:from.id+'/'+extra}:from.ports[1]
     if(extra)from.ports.push(port)
     connections.push({from:port.id,to:to.ports[0].id})
+  }
+  function plaza(road:EndlessPiece,k:Flank,widthA:number,widthB:number,height?:number){
+    const {branch,station,endStation,zone}=road
+    const cut=(f:number,width:number,bank:number)=>{
+      const p=streetPoint(road,f,k*(f?road.widthB:road.widthA)/2)
+      // Match the actual edge of the original deck. Carry its camber
+      // onto the apron, capping added rise on very wide runouts.
+      const rise=5*Math.tanh(width/5)*Math.tan(bank)
+      return {p:v(p.x+k*width/2,p.y+k*rise/2,p.z),roll:Math.atan(rise/width)}
+    }
+    const {p:a,roll:bankA}=cut(0,widthA,road.bankA),{p:b,roll:bankB}=cut(1,widthB,road.bankB)
+    const h=Math.atan2(b.x-a.x,step),id=road.id+'/plaza/'+k
+    const base=moduleAt(id,a,h,{width:(widthA+widthB)/2,kind:'grade',risk:road.risk,zone,
+      length:Math.hypot(b.x-a.x,step),rise:b.y-a.y})
+    const m:EndlessPiece={...base,b,branch,station,endStation,h,widthA,widthB,bankA,bankB,
+      leftWall:k<0,rightWall:k>0,shortcut:false,surface,plaza:k}
+    m.ports=[{id:id+'/entry',p:a,heading:pi,width:widthA},{id:id+'/exit',p:b,heading:0,width:widthB}]
+    pieces.push(m)
+    const l=streetPoint(m,0,-widthA/2),r=streetPoint(m,0,widthA/2)
+    const left=streetPoint(m,1,-widthB/2),right=streetPoint(m,1,widthB/2)
+    asphalt.push(l,a,b,l,b,left,a,r,right,a,right,b)
+    facade(m,k,height)
+    return m
   }
   let apron=piece(-24,'shared')
   for(let s=-18;s<split;s+=step){
@@ -230,7 +284,7 @@ function build(index:number,originX:number):EndlessStage{
       }
       if(s>=dropStation)connector.push(m.a)
       if(risk==='fast'){
-        const crate=[192,306,420,534,606].indexOf(s)
+        const crate=[192,306,384,534,606].indexOf(s)
         if(crate>=0){
           const x=(crate%2?-1:1)*(m.width/2-roll(112+crate,1.6,2.8))
           block(m.id+'/crate','crate','prop',streetPoint(m,.5,x,.49),v(1,.98,1),m.h)
@@ -250,14 +304,68 @@ function build(index:number,originX:number):EndlessStage{
         const lift=rise
         rise+=lane.a.y-lane.b.y+step*g
         const ramp=piece(s,risk,'jump',lift,rise)
+        rampFaces(faces,lane,ramp,j===3)
         link(prev,ramp,j?'':'ramp')
         prev=ramp
       }
     }
+    // Extend the inside shoulder on the last S to cover the straight
+    // chord. Keep both routes on one deck, including at the two merges.
+    const alley=inside(risk)
+    const chord=(s:number)=>mix(arrival[risk],nextPickup.x-originX,Math.max(0,Math.min(1,(s-738)/168)))
+    const cut=new Map<number,EndlessPiece>()
+    if(risk!=='fast'||theme==='city'){
+      const plan=risk==='fast'?undefined:landingPlan(risk,out[risk],lips[risk],s=>center(risk,s),s=>center('fast',s))
+      for(const side of [-1,1] as const){
+        let last:EndlessPiece|undefined
+        for(const m of path.values())if(openSide(risk,m.station,side)){
+          const lot=row(risk,m.station,side)
+          const inner=theme==='city'&&side===alley&&m.station>=738&&m.station<894
+          const size=(s:number)=>Math.max(
+            inner?side*(chord(s)-center(risk,s))-12+5.25:0,
+            lot?rowWidth(lot,s):0,
+            plan&&s>=126&&s<=666?plan(side,s):0)
+          let height=lot&&(risk==='fast'||m.station<126||m.station>=666)?cornice(lot,m.station):undefined
+          // The existing inner wings also become short corner shops at
+          // the fork, grass cut and each end of the cross streets.
+          if(theme==='city'&&risk!=='fast'&&side!==out[risk]&&m.station>=126&&m.station<666){
+            const s=m.station
+            if(risk==='safe')height=cornice(s<138?[126,138]:[186,894],s)
+            else if(s<306||s>=318)height=cornice(s<330?[126,330]:[456,894],s)
+          }
+          const wing=plaza(m,side,size(m.station),size(m.endStation),height)
+          if(inner){
+            wing.alley=side
+            cut.set(m.station,wing)
+          }
+          if(last&&last.endStation===m.station)link(last,wing)
+          last=wing
+        }
+      }
+    }
+    let shortcut:V[]|undefined
+    if(theme==='city'){
+      const onWing=(s:number,inset:number)=>{
+        const m=cut.get(s)!
+        return streetPoint(m,0,alley*(inset-m.widthA/2))
+      }
+      shortcut=connector.map(p=>{
+        const s=pickup.z-p.z
+        if(s<=738||s>=906)return p
+        const offset=originX+chord(s)-p.x
+        return Math.abs(offset)<=12?streetPoint(path.get(s)!,0,offset):onWing(s,alley*offset-12)
+      })
+      // Low island beyond the main traffic line. Align the curb to the
+      // local grade and retain a full car width on either side of it.
+      const a=onWing(804,3.4),b=onWing(816,3.4),middle=onWing(810,3.4)
+      const dx=b.x-a.x,span=Math.hypot(dx,12)
+      block(root+risk+'/island','island','wall',middle,v(1.1,.24,10),
+        Math.atan2(dx,12),Math.atan2(b.y-a.y,span))
+    }
     const distance=via.slice(1).reduce((d,p,j)=>d+Math.hypot(p.x-via[j].x,p.z-via[j].z,p.y-via[j].y),0)
-    const name=names[risk][(index+i)%4],title=destinations[risk][Math.floor(hash(index,44+i)*4)]
+    const name=names[risk][(index+i)%4],title=destinations[risk][Math.floor(random(44+i)*4)]
     return {id:risk,name,title,risk,distance:Math.round(distance),seconds:[40,33,45][i],via,
-      destination:via.at(-1)!,connector,nextPickup,multiplier:[1,1.5,1.75][i]}
+      destination:via.at(-1)!,connector,shortcut,nextPickup,multiplier:[1,1.5,1.75][i]}
   })
   let turf:EndlessPiece|undefined
   for(let s=330;s<402;s+=step){
@@ -266,19 +374,21 @@ function build(index:number,originX:number):EndlessStage{
     turf=next
   }
   block('waiting/'+index,'waiting','wall',v(curb.x,curb.y+.25,curb.z),v(1.3,.86,1.75))
-  const road=(points:V[],surface:'asphalt'|'grass'):Solid=>({id:root+surface,family:'ribbon',kind:'road',
+  const crossings=crossStreets(root,pieces,solids,asphalt,link,streetPoint,block)
+  const road=(points:V[],surface:EndlessPiece['surface']):Solid=>({id:root+surface,family:'ribbon',kind:'road',
     surface,p:v(0,0,0),size:v(1,1,1),q:orientation(0,0),points})
-  solids.unshift(road(asphalt,'asphalt'),road(grass,'grass'))
+  solids.unshift(road(asphalt,surface),road(grass,'grass'))
+  solids.push({id:root+'ramp-face',kind:'road',family:'ramp-face',p:v(0,0,0),size:v(1,1,1),q:orientation(0,0),points:faces})
   return {index,pickup,curb,heading:0,drop:options[0].destination,routes:options,rideSeconds:48,nextSeconds:15,
-    base:index%4===3?1200:900,title:quarters[index%quarters.length],solids,pieces,connections}
+    base:index%4===3?1200:900,title:quarters[index%quarters.length],solids,pieces,connections,crossings,theme}
 }
 
 const recent=new Map<string,EndlessStage>()
-export function stage(index:number,originX=0):EndlessStage{
-  const key=index+'/'+originX
+export function stage(index:number,originX=0,theme:DistrictTheme='city'):EndlessStage{
+  const key=theme+'/'+index+'/'+originX
   const found=recent.get(key)
   if(found)return found
-  const value=build(index,originX)
+  const value=build(index,originX,theme)
   if(recent.size===6)recent.delete(recent.keys().next().value!)
   recent.set(key,value)
   return value

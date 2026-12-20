@@ -51,7 +51,7 @@ async function turn(mode:Mode,drivetrain:Drive,direction:number,apply=true){
   // Match surfaces in the control runs, clear of the adjacent crash lane.
   track.solids=track.solids.filter(s=>s.id==='testbed')
   const sim=await createPhysics(track)
-  const launch=mode==='descent'?(drivetrain==='awd'?194:232):mode==='fare'?256:undefined
+  const launch=mode==='descent'?(drivetrain==='awd'?183:216):mode==='fare'?256:undefined
   const tape=handbrakeTurn(drivetrain,direction,launch)
   let c=sim.read(),angle=0,prev=0,maxStep=0,maxYawChange=0,locked=0,entry=0,peakRearSlip=0
   try{

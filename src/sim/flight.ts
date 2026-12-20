@@ -36,6 +36,7 @@ export class Flight {
  flip=false
  yawControl=false
  aligned=false
+ interrupted=false
  flowBoost?:Car['flowBoost']
 
  // The first third of a second of full pitch is still fine adjustment.
@@ -113,13 +114,13 @@ export class Flight {
    }
   }
   this.free=0
-  if(this.first<0)return
+  if(this.first<0){this.interrupted=false;return}
   this.worst=Math.max(this.worst,speed)
   const load=rails.filter(r=>r.wheel.contact).length
   const stable=load>=3&&!shell
   this.planted=stable?this.planted+1:0
   if(this.planted>=6||tick-this.first>=16||shell){
-   const grade=this.planted>=6&&this.angle<=8&&this.worst<=14&&(!course||this.aligned)?'Clean':stable&&this.angle<=23?'Rough':'Hard'
+   const grade=!this.interrupted&&this.planted>=6&&this.angle<=8&&this.worst<=14&&(!course||this.aligned)?'Clean':stable&&this.angle<=23?'Rough':'Hard'
    this.landing={tick,angle:this.angle,grade}
    if(grade==='Clean')this.lastClean=tick
    this.first=-1

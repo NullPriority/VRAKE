@@ -9,6 +9,10 @@ import {coastWidth} from '../../../scenery/endless'
 import {launchSupports} from '../../../trackside/launch'
 import * as T from 'three/webgpu'
 import {joins,type Profile} from './joins'
+import {District} from '../../../scenery/mesh'
+import {crossPaint,crossWall} from './crossings'
+import {alleyIsland,alleyPaving} from './alley'
+import {shopHouse,sidewalk} from './blocks'
 
 const tint={safe:0x319eff,fast:0xff3944,stunt:0xffd22a,shared:0xcbb782}
 const white=0xede3d1
@@ -27,7 +31,7 @@ export function project(m:EndlessPiece){
  }
 }
 
-function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:number[],lip?:EndlessPiece){
+function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:number[],lip?:EndlessPiece,detour=false,shops?:Set<string>){
  const sample=project(m)
  const isJump=m.kind==='launch'
  const receiving=m.branch==='stunt'&&Math.abs(m.bankA)>.07&&
@@ -49,6 +53,22 @@ function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:numb
    const p=profile.trim(x,f,width*(u-.5)+skew*(w-.5),dy)
    return [p,p.x,-p.z,color]
   })
+ }
+ if(m.crossing)return
+ if(m.plaza){
+  if(m.alley)alleyPaving(b,m,m.alley)
+  if(!m.leftWall&&!m.rightWall)return
+  const side=m.plaza,edge=side<0?0:1
+  const narrow=Math.min(m.widthA,m.widthB)
+  if(narrow>2){
+   stripe(edge-side*Math.min(.34,2.05/m.width),.094,.04,.96,white,.029)
+   if(detour&&narrow>4){
+    const center=.5-side*.073
+    for(const k of [-1,1])stripe(center+k*.49/m.width,.31,.28,.59,0xfff6de,.034,-k*.98)
+    stripe(center,.33,.03,.34,0xfff6de,.033)
+   }
+  }
+  return
  }
  for(const side of [-1,1]){
   const edge=side<0?.0:1
@@ -81,6 +101,13 @@ function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:numb
     return [p,p.x,-p.z,tint[m.branch]]
    })
   }else{
+   if(!receiving&&shops?.has(m.branch+'/'+side+'/'+m.station)){
+    // Treat a paved wing as a curb lane. Alternating broken strips
+    // leave a legible merge instead of outlining a continuous barrier.
+    stripe(edge+.045*sign,.13,.09,.53,white,.023)
+    stripe(edge+.045*sign,.166,.58,.79,tint[m.branch],.023)
+    continue
+   }
    stripe(edge+.045*sign,.157,0,1,wall?white:tint[m.branch],.023)
    if(m.branch!=='shared')stripe(edge+.071*sign,.135,0,1,tint[m.branch],.024)
    if(m.branch==='fast'&&wall)stripe(.5+side/6,.117,.095,.598,0xe8ddc8)
@@ -210,9 +237,9 @@ function rail(b:Layers,m:EndlessPiece,side:number,profile:Profile){
 function hardware(b:Layers,stage:EndlessStage){
  const fixtures=b.fixtures
  if(stage.pieces[0]?.station<0)shelter(fixtures,stage)
- launchSupports(fixtures,stage)
+ launchSupports(fixtures,{...stage,pieces:stage.pieces.filter(m=>!m.plaza&&!m.crossing)})
  for(const m of stage.pieces){
-  if(m.kind==='launch'||m.shortcut||!m.leftWall||!m.rightWall)continue
+  if(m.kind==='launch'||m.shortcut||m.plaza||!m.leftWall||!m.rightWall)continue
   if(Math.abs(m.bankA)>.065&&m.station%12===0){
    const k=Math.sign(m.bankA)
    const {piece:x,at}=fixtures.local(streetPoint(m,.5,k*(m.width*.5+1.2)),m.h+k*.48)
@@ -234,14 +261,17 @@ function hardware(b:Layers,stage:EndlessStage){
  }
 }
 
-export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,grass:T.MeshStandardNodeMaterial){
+export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,grass:T.MeshStandardNodeMaterial,buildings:T.Material){
  const profiles=joins(stage)
+ const blocks=new Map(stage.solids.filter(s=>s.family==='facade').map(s=>[s.id,s]))
+ const key=(m:EndlessPiece,s:number)=>m.branch+'/'+m.plaza+'/'+s
+ const shops=new Set(stage.pieces.filter(m=>m.plaza&&blocks.has(m.id+'/facade')).map(m=>key(m,m.station)))
  const jumps=stage.pieces.filter(m=>m.kind==='launch')
  const replaced=new Set(jumps.map(m=>m.branch+'/'+m.station))
  const lip=new Map<EndlessPiece,EndlessPiece>()
  for(const m of jumps){
   if(!replaced.has(m.branch+'/'+m.endStation)){
-   const under=stage.pieces.find(p=>p.branch===m.branch&&p.station===m.station&&p.kind!=='launch')!
+   const under=stage.pieces.find(p=>p.branch===m.branch&&!p.plaza&&p.station===m.station&&p.kind!=='launch')!
    lip.set(m,under)
   }
  }
@@ -251,26 +281,42 @@ export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,g
   const pieces=stage.pieces.filter(m=>inside(m.station))
   const solids=stage.solids.filter(s=>inside(stage.pickup.z-s.p.z))
   const section={...stage,pieces,solids}
-  const b=batches(),soil=new Ribbon()
+  const b=batches(),soil=new Ribbon(),fronts=new District()
   const asphalt:number[]=[],plate:number[]=[]
   for(let i=0;i<pieces.length;i+=30)jobs.push(()=>{
    for(const m of pieces.slice(i,i+30)){
-    if(m.kind!=='launch'&&replaced.has(m.branch+'/'+m.station))continue
-    paving(m,b,soil,profiles.get(m)!,m.kind==='launch'?plate:asphalt,lip.get(m))
+    const raised=replaced.has(m.branch+'/'+m.station)
+    if(m.kind!=='launch'&&!m.plaza&&raised)continue
+    const detour=!!m.plaza&&jumps.some(j=>m.branch===j.branch&&j.station-m.station>=-18&&j.station-m.station<=30)
+    paving(m,b,soil,profiles.get(m)!,m.kind==='launch'?plate:asphalt,lip.get(m),detour,stage.theme==='city'?shops:undefined)
    }
   })
   for(let i=0;i<pieces.length;i+=20)jobs.push(()=>{
    for(const m of pieces.slice(i,i+20)){
+    if(m.plaza){
+     const wall=blocks.get(m.id+'/facade')
+     if(wall){
+      const first=!shops.has(key(m,m.station-(m.endStation-m.station)))
+      const last=!shops.has(key(m,m.endStation))
+      shopHouse(fronts,wall,m,stage.index,stage.theme,first?1:last?-1:0)
+      sidewalk(fronts,m,stage.theme)
+     }
+     continue
+    }
+    if(m.crossing)crossPaint(b,m,stage.crossings.find(c=>c.branch===m.crossing)!)
     if(m.leftWall)rail(b,m,-1,profiles.get(m)!)
     if(m.rightWall)rail(b,m,1,profiles.get(m)!)
    }
   })
   jobs.push(()=>hardware(b,section),()=>landforms(section,soil),()=>{
-   for(const s of solids)if(s.kind==='wall'&&s.family!=='rail'&&s.family!=='waiting'){
+   for(const s of solids)if(s.kind==='wall'&&s.family!=='rail'&&s.family!=='waiting'&&s.family!=='facade'){
+    if(s.family==='island'){alleyIsland(b,s);continue}
+    if(s.family==='cross-wall'){crossWall(b,s);continue}
     const at=local(s)
     b.fixtures.beam(at(0,-s.size.y/2,0),at(0,s.size.y/2,0),s.size.x,0xe87a26,s.size.z)
    }
    const group=grouped(b,palette,'Terrace '+stage.index+' / '+start)
+   fronts.add(group,buildings,'street frontage / '+start,true)
    for(const o of group.children)if(o instanceof T.Mesh){
     if(o.material===palette.asphalt)o.geometry.attributes.normal.array.set(asphalt)
     if(o.material===palette.plate)o.geometry.attributes.normal.array.set(plate)

@@ -232,7 +232,7 @@ export class Skills {
   const touchdown=this.jump&&!c.airborne&&c.impacts.length>0&&c.impacts.every(hit=>
    hit.part?.startsWith('wheel')&&hit.speed<=14&&!traffic.some(actor=>actor.id===hit.id))
   if(heavy&&touchdown&&this.jump)this.jump.verify=true
-  if((heavy&&!touchdown)||c.wreck||c.roof||c.recovery){
+  if((heavy&&!touchdown)||c.wreck||c.roof||c.recovery||c.rebound?.tick===tick+1){
    this.slide=this.jump=this.cut=this.grounded=undefined
    this.passes.clear()
    this.recent.clear()

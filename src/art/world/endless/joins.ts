@@ -16,7 +16,7 @@ function between(a:EndlessPiece,b:EndlessPiece):Slope{
 export function joins(stage:EndlessStage){
  const runs=new Map<string,EndlessPiece[]>()
  for(const m of stage.pieces){
-  const role=m.branch+(m.shortcut?'/grass':m.kind==='launch'?'/ramp':'')
+  const role=m.branch+(m.crossing?'/cross/'+m.crossing:m.plaza?'/plaza/'+m.plaza:m.shortcut?'/grass':m.kind==='launch'?'/ramp':'')
   if(!runs.has(role))runs.set(role,[])
   runs.get(role)!.push(m)
  }

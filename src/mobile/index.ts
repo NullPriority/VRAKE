@@ -309,7 +309,8 @@ export class PhoneControls{
  }
  poll(dt:number,f:Snapshot|null,a:Actions,pad:boolean){
   if(!f||!this.driving)return this.blocked?neutral():a
-  const c=f.car,tip=c.roof||!c.airborne&&1-2*(c.q.x*c.q.x+c.q.z*c.q.z)<.44
+  const c=f.car,tip=c.roof||!c.airborne&&(1-2*(c.q.x*c.q.x+c.q.z*c.q.z)<.44||
+   !!c.recovery||!!c.blocked&&c.speed<2.8&&(f.hud.endless||f.mode==='descent')===true)
   const cmd=this.drive.sample(dt,performance.now(),c.airborne,tip)
   const take=this.drive.count||cmd.kick||!pad&&!Object.values(a).some(Boolean)
   if(!take)return a
@@ -326,7 +327,7 @@ export class PhoneControls{
   const braking=this.drive.pedal<0
   this.pedal.classList.toggle('braking',braking)
   this.label(this.pedal,braking?c.reverse?'Reverse':'Brake':'Gas')
-  this.label(this.lock,c.roof||c.recovery?'Right car':'Handbrake')
+  this.label(this.lock,c.roof?'Right car':c.speed<2.8&&c.blocked&&(f.hud.endless||f.mode==='descent')?'Push off':c.recovery?'Right car':'Handbrake')
   this.surface.style.setProperty('--turn',String(this.drive.x))
   this.surface.style.setProperty('--pitch',String(this.drive.y))
   this.surface.dataset.air=String(c.airborne)

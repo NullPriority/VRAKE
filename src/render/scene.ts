@@ -8,6 +8,7 @@ import type {Chase} from '../camera'
 import {type Settings,daylight} from '../dev/graphics/settings'
 import {sparks} from './sparks'
 import {traces} from './traces'
+import {weather} from './weather'
 import type {Snapshot,Track} from '../contracts'
 
 function fields(source?:object){
@@ -85,8 +86,8 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    const direction=uv().sub(vanishing)
    // Keep tires, landing marks and apexes legible. Carry shoulder detail
    // outward from projected travel, with an asymmetric pull during yaw.
-   const spread=direction.mul(vec2(1,.56)).length().smoothstep(.16,.55)
-   const skew=vec2(sweep.mul(.012),sweep.mul(direction.x).mul(-.004))
+   const spread=direction.mul(vec2(1,.72)).length().smoothstep(.18,.525)
+   const skew=vec2(sweep.mul(.016),sweep.mul(direction.x).mul(-.006))
    const step=direction.mul(strength).add(skew).mul(spread)
    const samples=beauty.rgb.toVar()
    for(let i=1;i<=6;i++)samples.addAssign(beauty.sample(uv().sub(step.mul(i/6))).rgb)
@@ -127,6 +128,7 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
  const mats=new Set<T.MeshStandardNodeMaterial>()
  const fx=webgpu?sparks(renderer,scene):null
  const tireFX=traces(scene,camera)
+ const air=weather(scene,camera,phone)
  const sunDir=new T.Vector3(),sunX=new T.Vector3(),sunY=new T.Vector3(),axisY=new T.Vector3(0,1,0),trackAhead=new T.Vector3()
  let active={...daylight},resize=0,frame=0,warm='Loading',pending=false
  const res=()=>{
@@ -142,7 +144,21 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
   pending=false
  }
  window.addEventListener('resize',res)
- function apply(s:Settings){
+ let mounted:Track|undefined
+ function apply(sliders:Settings){
+  // Retain F2 response around the local time of day. Never feed these
+  // map adjustments back into the saved preset or the simulation.
+  const season=mounted?.endless?mounted.theme:'city'
+  const snow=season==='snow',dirt=season==='dirt'
+  const s=snow?{...sliders,elevation:sliders.elevation+11,azimuth:sliders.azimuth-38,
+   sky:sliders.sky*.18,warmth:sliders.warmth-.74,clouds:Math.min(.98,.35+sliders.clouds*.91),
+   haze:sliders.haze*1.85,key:.75*sliders.key,fill:1.26*sliders.fill,saturation:sliders.saturation*.86,
+   exposure:sliders.exposure-.16}:dirt?{...sliders,elevation:sliders.elevation+3,
+   azimuth:sliders.azimuth+67,sky:Math.min(.95,sliders.sky+.3),warmth:Math.min(1,sliders.warmth+.24),
+   clouds:sliders.clouds*.54,haze:sliders.haze*1.34,contrast:sliders.contrast*1.035}:sliders
+  ambient.color.set(snow?0xb4cbee:dirt?0xc1dbff:0x9dcfff)
+  ambient.groundColor.set(snow?0xedf3ff:dirt?0xe88855:0xe6a778)
+  rim.color.set(snow?0xbde4ff:dirt?0xffdcc7:0xb3d8ff)
   renderer.toneMappingExposure=2**s.exposure
   sunDir.setFromSphericalCoords(150,(90-s.elevation)*Math.PI/180,s.azimuth*Math.PI/180)
   sunX.crossVectors(axisY,sunDir).normalize()
@@ -168,10 +184,9 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
   if(active.scale!==s.scale||active.dpr!==s.dpr||active.effects!==s.effects||active.shadows!==s.shadows){
    pending=true;clearTimeout(resize);resize=window.setTimeout(res,145)
   }
-  active={...s}
+  active={...sliders}
  }
  res();apply(daylight)
- let mounted:Track|undefined
  return {
   apply,hardware,
   track(t:Track){
@@ -181,6 +196,7 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
     return
    }
    mounted=t
+   air.set(t.endless?t.theme:'city')
    mats.clear()
    scene.traverse(o=>{
     if(!(o instanceof T.Mesh))return
@@ -230,7 +246,7 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    closeup.value=lens.service
    defocus.value=title?1:T.MathUtils.smoothstep(lens.service,.18,.9)*.87
    portrait.value=title||defocus.value>.002
-   strength.value=active.rush*(.047*lens.rush+.059*lens.boost)
+   strength.value=active.rush*(.068*lens.rush+.082*lens.boost)
    sweep.value=lens.yaw*active.rush
    gate.value=!title&&strength.value>.00025
    streak.value=active.rush*(lens.boost*.14+lens.rush*.053)
@@ -259,12 +275,13 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
     sun.position.copy(sun.target.position).add(sunDir)
     fx?.apply(f,active.particles)
     tireFX.apply(f,active)
+    air.apply(f,active,title)
    }
    pipe.render();frame++
    cost.add(performance.now()-begin)
    if(canvas.style.visibility==='hidden')canvas.style.visibility=''
   },
   status:()=>pending?'Preparing buffers':warm,
-  info:()=>({...hardware,frame,settings:active,sparks:fx?.info(),traces:tireFX.info(),speedEffect:strength.value,memory:{...renderer.info.memory},drawCalls:renderer.info.render.drawCalls,triangles:renderer.info.render.triangles,buffer:[canvas.width,canvas.height],costMs:cost.report(),warm,pending})
+  info:()=>({...hardware,frame,settings:active,weather:air.info(),sparks:fx?.info(),traces:tireFX.info(),speedEffect:strength.value,memory:{...renderer.info.memory},drawCalls:renderer.info.render.drawCalls,triangles:renderer.info.render.triangles,buffer:[canvas.width,canvas.height],costMs:cost.report(),warm,pending})
  }
 }

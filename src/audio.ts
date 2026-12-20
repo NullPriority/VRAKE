@@ -136,7 +136,7 @@ export class Motor{
   const car=f.car,tick=f.hud.tick,speed=car.speed,load=f.hud.service?0:a.throttle
   const moving=car.wheels.filter(w=>w.contact&&!w.failed)
   const scrub=Math.max(0,...moving.map(w=>w.slipSpeed??0))
-  const loose=moving.filter(w=>w.surface==='dirt'||w.surface==='gravel').length/Math.max(1,moving.length)
+  const loose=moving.filter(w=>w.surface==='dirt'||w.surface==='gravel'||w.surface==='snow').length/Math.max(1,moving.length)
   const edge=moving.filter(w=>w.surface==='rumble').length
   const ratios=[14.3,21.3,29.7,39.5,50.2,66]
   const before=this.gear
@@ -157,7 +157,8 @@ export class Motor{
   this.mix('idle',.47*sat(1.25-pitch*3.3),.87+1.5*pitch)
   this.mix('pull',sat(pitch*4.5)*(.52-.32*onCam)*coast*shift,.56+pitch*1.05,.037)
   this.mix('redline',onCam*.72*coast*shift,.49+pitch*.79,.042)
-  this.mix('wind',.41*sat(speed/43)**1.3,.76+.63*sat(speed/38))
+  const rush=car.flowBoost?.strength??0
+  this.mix('wind',.49*sat(speed/41)**1.26+rush*.092,.71+.73*sat(speed/49)+rush*.114,.07)
   this.mix('scrub',(.6-.38*loose)*sat((scrub-1.15)/5.5),.88+sat(scrub/14)*.34,.032)
   this.mix('grit',sat(speed/21)*(.47*loose+.095*edge+(car.hull?.34:0)),.73+sat(speed/34)*.72,.035)
   if(!old)return

@@ -57,6 +57,7 @@ export class Chase{
  private endless=false
  private district=-1
  private stageX=0
+ private theme:Track['theme']
  private shoulder=new Damper()
  private bank=new Damper()
  private bias=new Damper()
@@ -71,6 +72,7 @@ export class Chase{
  private fxY=new Damper()
  private fxYaw=new Damper()
  private response=0
+ private tension=new Damper()
  private acceleration=new Damper()
  private speed=new Damper()
  private groundDirection=0
@@ -100,7 +102,7 @@ export class Chase{
   const film=view==='cinematic'||(t.cinematic===true&&view!=='chase'&&!this.side)
   this.showcase=t.mode==='yard'&&t.showcase===true&&film?new Showcase(t):undefined
   this.runwaySide=t.mode==='yard'&&t.showcase?(Math.sign(t.solids.find(s=>s.id==='catch')?.p.x??1)||1):0
-  this.endless=!!t.endless;this.district=-1
+  this.endless=!!t.endless;this.district=-1;this.theme=t.theme
   this.replayArc=!!t.endless&&film
   if(this.endless)this.stream((t as Track&{startStage?:number}).startStage??0,t.spawn.p.x)
   else this.walls(t.solids)
@@ -118,8 +120,8 @@ export class Chase{
  /** Keep camera clearance in step with district retirement without resetting the chase springs. */
  stream(index:number,x=0){
   if(!this.endless||index===this.district&&x===this.stageX)return
-  const solids=[...stage(index,x).solids]
-  if(index===this.district+1&&this.district>=0)solids.push(...stage(this.district,this.stageX).solids)
+  const solids=[...stage(index,x,this.theme).solids]
+  if(index===this.district+1&&this.district>=0)solids.push(...stage(this.district,this.stageX,this.theme).solids)
   this.walls(solids)
   this.district=index;this.stageX=x
  }
@@ -154,7 +156,7 @@ export class Chase{
     // Crossing the rail-height threshold on a bounce must not exchange a
     // full lift for a full retraction in one frame.
     const wall=smoothstep(crest-actor.y,2.05,3.12)
-    if(!k&&this.orbit.weight&&wall===1)limit=Math.min(limit,fraction)
+    if(!k&&wall===1)limit=Math.min(limit,fraction)
     raise=Math.max(raise,weight*(1-wall)*clamp((amount+.12)/Math.max(.18,fraction),0,1.85))
     reach=Math.min(reach,1-weight*wall*(1-fraction))
    }
@@ -201,7 +203,7 @@ export class Chase{
    const motion=Math.min(1,s.shake*1.9)
    const flatSpeed=Math.hypot(car.v.x,car.v.z)
    const speed=this.speed.step(flatSpeed,dt,24,snap)
-   const surge=smoothstep(speed,5,38)
+   const surge=smoothstep(speed,4,34)
    const face=fwd.set(0,0,-1).applyQuaternion(this.q)
    const upright=1-2*(this.q.x*this.q.x+this.q.z*this.q.z)
    this.kick*=Math.exp(-11*dt)
@@ -282,6 +284,9 @@ export class Chase{
    const gradeGoal=tumbling||car.airborne?0:clamp(-face.y*.62+pathSlope*.38,-.20,.20)
    const grade=this.grade.step(gradeGoal,dt,13-air*6,snap,.59)
    const accel=this.acceleration.step(clamp(this.speed.velocity,-15,15),dt,11,snap)
+   // Squat on throttle and see further up the road at speed. There is
+   // deliberately no periodic shake. Motion comes from the actual pull.
+   const pull=this.tension.step(smoothstep(accel,1.2,10)*smoothstep(speed,2,17),dt,10,snap)*visibleMotion
    if(!snap&&this.lastKick&&!car.tools.kick)this.response=1
    this.lastKick=car.tools.kick
    const pulse=car.flowBoost
@@ -289,13 +294,13 @@ export class Chase{
    this.response=Math.max(this.response*Math.exp(-dt*4.3),pulse?pulse.strength*release:car.drift?.boost??0)
    const push=this.response,narrow=Math.max(0,1.2-aspect)
    // Springs affect only offsets. Workbench settings remain live while practice is paused.
-   const zoom=this.fov.step(-2.4+surge*10.2+push*7.8+accel*.043-2.3*air+fall*5.2-compression*5,dt,15,snap,52)
+   const zoom=this.fov.step(-2.4+surge*14.35+push*9.2+pull*2.6+accel*.055-2.3*air+fall*5.2-compression*5,dt,14,snap,57)
    camera.fov=clamp(s.fov+motion*zoom*(1-this.orbit.weight*.64),50,91)
    // In a portrait viewport keep the taxi, both shoulders and upcoming
    // choice in view without moving the controls over the wheels.
    const portrait=1-smoothstep(aspect,.48,.91)
-   const length=s.distance+this.distance.step(surge*.12+slide*.32+push*.25+air*.95,dt,12,snap)+narrow*1.9+portrait*2.9
-   const height=s.height+this.height.step(-surge*.32+slide*.24+air*.68+Math.max(0,-accel)*.006,dt,13,snap)+portrait*1.45
+   const length=s.distance+this.distance.step(-.36*surge*load+slide*.32+push*.43+pull*.32+air*.95,dt,12,snap)+narrow*1.9+portrait*2.9
+   const height=s.height+this.height.step(-surge*.38-.19*pull*load+slide*.24+air*.68+Math.max(0,-accel)*.013,dt,13,snap)+portrait*1.45
    const sin=Math.sin(bearing),cos=Math.cos(bearing)
    // On the tall yard jump the car would hide the landing block all the way
    // down. Ease up and across the opposite shoulder as the climb slows.
@@ -304,8 +309,8 @@ export class Chase{
    const shift=shoulder-2.18*runway*this.runwaySide
    const elevation=height+length*grade*.89+2.35*runway+fall*(this.replayArc?3.36:2.47)
    ideal.set(-Math.sin(bearing-orbit)*length+cos*shift,elevation,Math.cos(bearing-orbit)*length+sin*shift).add(actor)
-   const lead=2.2+surge*3.6
-   look.set(sin*lead+cos*bias,.42-grade*lead+surge*.68-air*.34-runway*.78,sin*bias-cos*lead).add(actor)
+   const lead=2.2+surge*4.3
+   look.set(sin*lead+cos*bias,.42-grade*lead+surge*.46-air*.34-runway*.78,sin*bias-cos*lead).add(actor)
    // Frame the body against a moving background while crossing the lip.
    look.lerp(actor,Math.abs(orbit)*.72)
    look.y-=fall*1.52
@@ -338,6 +343,20 @@ export class Chase{
     look.lerp(target,framing)
     camera.fov+=(48-3*tuck-camera.fov)*framing
    }
+   // The passenger is already walking at the beginning of a shift.
+   // Frame the curb and sedan together before moving up to the door.
+   if(this.endless&&service&&pickup&&t<.47){
+    const opening=(1-smoothstep(t,.03,.47))*(1-this.orbit.weight)
+    const extent=Math.hypot(service.curb.x-car.p.x,service.curb.z-car.p.z)
+    const focus=Math.min(.52,.31+Math.max(0,extent-3)*.044)
+    const target=this.local.copy(car.p).lerp(service.curb,focus)
+    target.y=car.p.y+.98
+    const off=service.side*1.14
+    const range=Math.max(5.95,extent*.95)/Math.min(1,Math.max(.37,aspect*.89))
+    const eye=this.start.set(off,2.62,range).applyQuaternion(this.q).add(target)
+    ideal.lerp(eye,opening);look.lerp(target,opening)
+    camera.fov+=(54-camera.fov)*opening
+   }
    this.orbit.apply(actor,ideal,look)
    this.obstruction(car,dt,snap)
    camera.position.y+=impact*.19*s.shake
@@ -357,7 +376,7 @@ export class Chase{
    const inside=Number.isFinite(projected.x+projected.y)&&speed>4&&angle<1.25&&!car.reverse
    lens.projection.set(this.fxX.step(inside?clamp(.5+.5*projected.x,.23,.77):.5,dt,12,snap),this.fxY.step(inside?clamp(.5+.5*projected.y,.35,.68):.5,dt,12,snap))
    const effects=motion*(1-framing)*(1-this.orbit.weight)
-   lens.rush=surge*effects;lens.boost=push*effects;lens.drift=slide
+   lens.rush=(surge+.14*pull+.26*smoothstep(speed,33,53))*effects;lens.boost=push*effects;lens.drift=slide
    lens.yaw=this.fxYaw.step(clamp(yawRate+.44*signedSlide,-1.85,1.85),dt,12,snap)*effects
    this.dirty=false
    return

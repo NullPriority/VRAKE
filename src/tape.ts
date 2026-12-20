@@ -2,9 +2,10 @@ import {encode,decode,FRAME_BYTES} from './codec'
 import type {Actions,Mode,Snapshot,SetupOptions} from './contracts'
 import {HZ} from './contracts'
 import {profile} from './sim/profile'
-export const ruleId='tidebreak-07.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
+export const ruleId='tidebreak-08.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
 export const defaultSetup:SetupOptions={seed:42,drivetrain:'awd'}
-const key=(m:Mode,endless=false,opts=defaultSetup)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId+'/'+opts.seed+'/'+opts.drivetrain
+const key=(m:Mode,endless=false,opts=defaultSetup)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId+'/'+opts.seed+'/'+opts.drivetrain+
+ (endless?'/'+(opts.theme??'city')+(opts.sandbox?'/free':'/timed'):'')
 type PoseSample=[number,number,number,number,number,number,number,number]
 export type Recording={rules:string; mode:Mode; options?:SetupOptions;endless?:boolean;lane:number; scope:'personal/local';ticks:number;score:number;status:string;inputs:string;poses:PoseSample[]}
 function to64(data:Uint8Array){
@@ -16,6 +17,7 @@ const maxTicks=(mode:Mode,endless=false)=>(mode==='fare'?(endless?600:90):180)*H
 export function unpack(r:Recording){
  if(r.options!==undefined){
   const o=r.options
+  if(o?.theme!==undefined&&!['city','dirt','snow'].includes(o.theme)||o?.sandbox!==undefined&&typeof o.sandbox!=='boolean')throw Error('Invalid district setup')
   if(!o||!Number.isInteger(o.seed)||o.seed<0||o.seed>999999||!['awd','rwd'].includes(o.drivetrain)||
     (o.showcase!==undefined&&(typeof o.showcase!=='boolean'||o.showcase&&r.mode!=='yard')))throw Error('Invalid drive profile')
  }

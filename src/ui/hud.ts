@@ -1,6 +1,7 @@
 import { HZ, type Snapshot, type Track, type Tool, type V, type RouteOption, type Dent } from '../contracts'
 import type {Streets} from '../world/streets'
 import {stage,streetPoint,commitStation,type Branch,type EndlessPiece,type EndlessStage} from '../world/endless'
+import {dispatchBay,coastSpeed} from '../modes/curb'
 import './hud.css'
 
 const cream = '#fff5e4', ink = '#071c27', orange = '#ff883f', mint = '#7cf3ce'
@@ -294,12 +295,12 @@ function traceRoad(course:EndlessStage){
     surface.moveTo(a.x,a.z);surface.lineTo(b.x,b.z);surface.lineTo(c.x,c.z);surface.lineTo(d.x,d.z);surface.closePath()
     if(m.leftWall){edge.moveTo(a.x,a.z);edge.lineTo(d.x,d.z)}
     if(m.rightWall){edge.moveTo(b.x,b.z);edge.lineTo(c.x,c.z)}
-    if(m.shortcut)continue
+    if(m.shortcut||m.plaza||m.crossing)continue
     if(!prev||lengthXZ(prev.b,m.a)>.01)line.moveTo(m.a.x,m.a.z)
     line.lineTo(m.b.x,m.b.z)
     prev=m
   }
-  return {key,parts:parts.filter(m=>!m.shortcut),deck,edge,line,grass}
+  return {key,parts:parts.filter(m=>!m.shortcut&&!m.plaza&&!m.crossing),deck,edge,line,grass}
  })
  const ramp=new Path2D()
  for(const m of course.pieces.filter(m=>m.kind==='launch')){
@@ -347,8 +348,8 @@ function roadCue(s:Snapshot,lane:ReturnType<typeof traceRoad>['lanes'][number],b
  * district can be generated before the driver commits to a destination. */
 class StageChart {
  private current:ReturnType<typeof traceRoad>
- constructor(readonly index:number,readonly origin:number){
-  this.current=traceRoad(stage(index,origin))
+ constructor(readonly index:number,readonly origin:number,readonly theme:Track['theme']){
+  this.current=traceRoad(stage(index,origin,theme))
  }
  paint(ctx:CanvasRenderingContext2D,s:Snapshot,yaw:number,zoom:number,face:number){
   const {car:{p},hud:h}=s
@@ -377,7 +378,13 @@ class StageChart {
    ctx.beginPath()
    for(const v of h.connector)ctx.lineTo(v.x,v.z)
    ctx.strokeStyle='#50697a';ctx.lineWidth=14;ctx.stroke()
-   ctx.strokeStyle=orange;ctx.lineWidth=3/scale;ctx.stroke()
+   ctx.strokeStyle=orange;ctx.lineWidth=(h.cut?1.5:3)/scale;ctx.stroke()
+   if(h.shortcut?.length){
+    ctx.beginPath()
+    for(const v of h.shortcut)ctx.lineTo(v.x,v.z)
+    ctx.strokeStyle='#ffdb57';ctx.lineWidth=(h.cut?3.4:1.8)/scale
+    ctx.setLineDash(h.cut?[]:[4/scale,3/scale]);ctx.stroke();ctx.setLineDash([])
+   }
   }
    for(const lane of current.lanes){
     ctx.fillStyle='#4b8b63';ctx.fill(lane.grass)
@@ -390,6 +397,13 @@ class StageChart {
     ctx.strokeStyle=color;ctx.lineWidth=selected?Math.min(4.2/scale,5):2.2/scale
     ctx.setLineDash(selected||lane.key==='shared'?[]:[4/scale,3/scale]);ctx.stroke(lane.line)
    }
+   ctx.setLineDash([3.5/scale,2.2/scale])
+   ctx.lineWidth=2.2/scale;ctx.strokeStyle='#e0fff3'
+   for(const link of course.crossings){
+    ctx.beginPath()
+    for(const p of link.via)ctx.lineTo(p.x,p.z)
+    ctx.stroke()
+   }
    ctx.setLineDash([])
    ctx.lineWidth=1.6/scale;ctx.strokeStyle='#ffdf41';ctx.stroke(current.ramp)
    for(const solid of course.solids){
@@ -400,7 +414,8 @@ class StageChart {
    const pick=target?.type==='pickup'?target.p:course.pickup
    ctx.globalAlpha=1;ctx.lineWidth=1.8/scale
    ctx.fillStyle='#ff8e29bb';ctx.strokeStyle='#ffd291'
-   ctx.fillRect(pick.x-2.2,pick.z-3.6,4.4,7.2);ctx.strokeRect(pick.x-2.2,pick.z-3.6,4.4,7.2)
+   const {halfWidth:w,halfLength:l}=dispatchBay
+   ctx.fillRect(pick.x-w,pick.z-l,2*w,2*l);ctx.strokeRect(pick.x-w,pick.z-l,2*w,2*l)
    for(const r of routes){
     const drop=r===route&&target?.type==='drop'?target.p:destination(r)
     const color=downhill[r.risk].color
@@ -456,9 +471,16 @@ class StageChart {
    ctx.globalAlpha=selected?1:h.locked?.4:.88;ctx.stroke();ctx.globalAlpha=1
   }
   // Draw the selected route last so its shared approach stays visible.
+  for(const link of course.crossings){
+   const midpoint=(link.start+link.end)*.5
+   const points=routes.filter(r=>r.risk==='fast'||r.risk===link.branch).map(r=>
+     r.via.reduce((a,b)=>Math.abs(course.pickup.z-a.z-midpoint)<Math.abs(course.pickup.z-b.z-midpoint)?a:b))
+   trace(points,'#cbfff3',false)
+  }
   for(const r of routes)if(r!==route)trace(r.via,downhill[r.risk].color,false)
   if(route)trace(route.via,downhill[route.risk].color,true)
-  if(h.connector?.length)trace(h.connector,orange,true)
+  if(h.connector?.length)trace(h.connector,orange,!h.cut)
+  if(h.shortcut?.length)trace(h.shortcut,'#ffdc61',!!h.cut)
   for(const r of routes){
    const v=r===route&&target?.type==='drop'?target.p:destination(r)
    const style=downhill[r.risk]
@@ -475,7 +497,7 @@ class StageChart {
    ctx.beginPath();ctx.arc(X(v),Y(v),v===p?4.2:3.3,0,Math.PI*2)
    ctx.lineWidth=1.4;ctx.strokeStyle=ink;ctx.fill();ctx.stroke()
   }
-  return h.passenger&&!h.locked?'Locks in '+yards(commitStation-(course.pickup.z-p.z)):cue
+  return h.passenger&&!h.locked?'Fork · '+yards(commitStation-(course.pickup.z-p.z)):cue
  }
 }
 function bound(value:number,a:number,b:number){return Math.max(a,Math.min(b,value))}
@@ -708,7 +730,7 @@ class Atlas {
     if(s.hud.endless){
       const index=s.hud.stage??0
       const origin=s.hud.stageX??0
-      if(this.stageMap?.index!==index||this.stageMap.origin!==origin)this.stageMap=new StageChart(index,origin)
+      if(this.stageMap?.index!==index||this.stageMap.origin!==origin||this.stageMap.theme!==s.hud.theme)this.stageMap=new StageChart(index,origin,s.hud.theme)
       return this.stageMap.paint(ctx,s,yaw,zoom,face)
     }
     if(s.mode==='fare')return taxiMap(ctx,s,yaw,this.roads,this.blocks,this.ramps,zoom)
@@ -871,7 +893,7 @@ export class DrivingHud {
     e.routes.classList.toggle('vr-arriving',arriving)
     if(route){
       const start=route.via[0]
-      this.text('decision',h.endless?(h.locked?'Route locked':'Steer to choose'):
+      this.text('decision',h.endless?(h.locked?'Current street':'Steer to choose'):
         Math.hypot(p.x-start.x,p.z-start.z)<18?'Steer to choose':'Trip routes')
     }
     const live=!!route&&!near&&!h.qualified&&!h.recovery
@@ -976,8 +998,9 @@ export class DrivingHud {
     const keyboard=keys===buttons.keyboard
     const up=1-2*(c.q.x*c.q.x+c.q.z*c.q.z)
     const hold=clamp01(c.recovery??0)
+    const pinned=!!c.blocked&&c.speed<2.8&&(h.endless||s.mode==='descent')&&up>.62
     const prompt=!c.wreck&&!h.qualified&&!h.recovery&&
-      (hold>0||c.roof||(!c.airborne&&up<.46))
+      (pinned||hold>0||c.roof||(!c.airborne&&up<.46))
     const aim=c.airborne&&!prompt&&!c.roof?c.airAim:undefined
     const target=3
     e.flight.hidden=!aim
@@ -997,7 +1020,7 @@ export class DrivingHud {
     }
     const age=h.tick-(c.landing?.tick??Infinity)
     const result=c.landing&&age>=0&&age<1.8*HZ&&!c.airborne&&!c.roof?c.landing:null
-    const feedback=prompt?'Hold '+keys[7]+' to right car':
+    const feedback=prompt?'Hold '+keys[7]+(pinned?' to push off':' to right car'):
       result?result.grade+' landing   ·   '+Math.round(result.angle)+'°'+(h.landingCredit?.tick===result.tick?' · +'+h.landingCredit.seconds.toFixed(2)+'s':''):''
     e.feedback.hidden=!feedback
     e.rescue.hidden=!prompt
@@ -1063,15 +1086,15 @@ export class DrivingHud {
     const leg=h.endless?Math.max(0,h.legTicks??0):h.limit-h.tick
     const riding=h.passenger||h.service?.phase==='alighting'
     this.root.classList.toggle('vr-service',!!h.service)
-    text('tier',h.endless?'Endless '+two((h.stage??0)+1):'Practice')
-    text('time',fare?time(leg,true):time(h.tick))
+    text('tier',h.endless?(h.theme==='snow'?'Snow':h.theme==='dirt'?'Dirt':'City')+' · '+two((h.stage??0)+1):'Practice')
+    text('time',h.sandbox?time(h.tick):fare?time(leg,true):time(h.tick))
     text('frac',fare?'':'.'+two(Math.floor(h.tick%HZ*100/HZ)))
-    text('unit',h.endless?(riding?'Delivery':'Pickup'):fare?'Shift':race?Math.floor(100*h.progress)+'%':'')
-    e.time.classList.toggle('vr-urgent',fare&&!h.service&&leg<(h.endless?4:10)*HZ)
-    e.progress.hidden=yard
+    text('unit',h.sandbox?'Sandbox':h.endless?(riding?'Delivery':'Pickup'):fare?'Shift':race?Math.floor(100*h.progress)+'%':'')
+    e.time.classList.toggle('vr-urgent',!h.sandbox&&fare&&!h.service&&leg<(h.endless?4:10)*HZ)
+    e.progress.hidden=yard||!!h.sandbox
     const progress=h.endless?clamp01(leg/Math.max(1,h.legTotal??1)):fare?1-h.progress:h.progress
     e.distance.style.transform='scaleX('+progress+')'
-    e.lives.hidden=!h.endless
+    e.lives.hidden=!h.endless||!!h.sandbox
     if(h.endless){
       const remaining=Math.max(0,2-(h.mistakes??0))
       text('mistakes',remaining===1?'1 mistake left':remaining+' mistakes left')
@@ -1094,7 +1117,7 @@ export class DrivingHud {
     const passenger=h.riders?.find(r=>Math.hypot(r.curb.x-target?.p.x,r.curb.z-target?.p.z)<6)
     const angleToBay=h.endless?0:(passenger?.bay??0)*Math.PI/2
     const dx=target?target.p.x-c.p.x:0,dz=target?target.p.z-c.p.z:0
-    const inside=Math.abs(dx*Math.cos(angleToBay)+dz*Math.sin(angleToBay))<=2.2&&Math.abs(dx*Math.sin(angleToBay)-dz*Math.cos(angleToBay))<=3.6
+    const inside=Math.abs(dx*Math.cos(angleToBay)+dz*Math.sin(angleToBay))<=(h.endless?dispatchBay.halfWidth:2.2)&&Math.abs(dx*Math.sin(angleToBay)-dz*Math.cos(angleToBay))<=(h.endless?dispatchBay.halfLength:3.6)
     const near=fare&&target&&(pickup?inside:distance<=9)&&Math.abs(target.p.y-c.p.y)<1.5
     let title='',sub='',cat='',note='',caution='',range=''
     let arrow:keyof typeof arrows='straight', mirror=false, angle=0
@@ -1112,6 +1135,10 @@ export class DrivingHud {
         target?`${base} pts · ${risk} · ${near?'Hold still':'Stop to board'}`:''
       if(h.passenger&&choice&&!near)sub=choice.name
       if(h.endless&&pickup)sub=near?'Hold still to board':base??'Stop in the pickup box'
+      if(h.shortcut&&pickup&&distance>62){
+        sub=h.cut?'Alley · +140 clean':'Wide street'
+        caution=h.cut?'Hold the line':'Yellow alley    /    Orange bend'
+      }
       if(h.endless&&h.passenger){
         cat=h.passenger+' · '+(h.locked?'Drop off':'Preview')
         if(choice&&!near){
@@ -1129,7 +1156,7 @@ export class DrivingHud {
           caution=keys[8]+'   Brake for stop'
       }
       if(h.endless&&choice&&choice.risk!=='fast'&&!c.airborne&&!c.roof&&c.v.z<0){
-        const course=stage(h.stage??0,h.stageX??0)
+        const course=stage(h.stage??0,h.stageX??0,h.theme)
         if(choice.risk==='stunt'){
           const station=course.pickup.z-c.p.z
           if(station>=284&&station<344)caution=c.tools.kick?'Grass cut   ·   Boost on entry':'Low boost   ·   Follow the bend'
@@ -1142,6 +1169,14 @@ export class DrivingHud {
           const bank=slope?(slope.bankA>0?'Bank left':'Bank right'):'Jump'
           caution=(choice.risk==='safe'?'Aim 56–65 mph':'Aim 47–54 mph')+'   ·   '+bank
         }
+      }
+      if(h.endless&&h.crossroad&&!h.service){
+        const cross=h.crossroad
+        const turn=(cross.side<0?'←':'→')+' '+cross.name
+        caution=cross.active?'Crossing to '+cross.name:turn+'   ·   '+(cross.distance<3?'Turn here':yards(cross.distance))
+      }
+      if(h.endless&&!h.service&&target&&distance<26){
+        caution=h.stopHint??(c.speed<=coastSpeed?(near?'Release gas · Auto brake':'Center for extra tips'):keys[8]+'   Slow below 14 mph')
       }
       if(h.qualified||activeRecovery){
         cat='Road service';title=h.qualified?'Hold '+keys[7]+' to recover':h.message
@@ -1200,6 +1235,11 @@ export class DrivingHud {
     text('meters',range)
     const duplicate=h.endless&&(note==='Choose your destination'||note.includes('Choose a route')||note.startsWith(title+' · ×'))
     text('category',cat);text('title',title);text('subtitle',sub);text('note',e.credit.hidden&&!duplicate?note:'')
+    const hit=c.rebound
+    if(hit&&h.tick-hit.tick<1.05*HZ&&!h.service){
+      const cost=Math.max(1,Math.round((hit.before-hit.after)/.44704))
+      caution='Wall strike   −'+cost+' mph'
+    }
     text('caution',caution)
     e.caution.classList.toggle('vr-flick',caution.startsWith('Flick')||caution.startsWith('Set up'))
     const hold=h.service?clamp01(h.service.elapsed/h.service.duration):h.dwell||h.recovery

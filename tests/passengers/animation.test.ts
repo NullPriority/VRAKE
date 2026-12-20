@@ -18,8 +18,10 @@ for(const endless of [false,true])test('Service contact and seated poses · '+(e
  let gap=0,step=0,clear=Infinity,feet=0,walking=0,active=0
  const last=new T.Vector3()
  try{
-  for(let i=0;i<541;i++){
-   const frame=run.step(neutral())
+  for(let i=0;i<=541;i++){
+   // Endless boarding begins in the initial frame. Capture its first
+   // pose as well as all the subsequent 120 Hz input steps.
+   const frame=i?run.step(neutral()):run.frame
    passengers.apply(frame)
    scene.updateMatrixWorld(true)
    const service=frame.hud.service

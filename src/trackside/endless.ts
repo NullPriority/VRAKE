@@ -1,7 +1,8 @@
 import * as T from 'three/webgpu'
 import type {Car,HUD,Track} from '../contracts'
 import {stage,streetPoint,type EndlessPiece,type EndlessStage} from '../world/endless'
-import {distance,pickupZone} from '../world/streets'
+import {distance} from '../world/streets'
+import {dispatchBay as pickupZone} from '../modes/curb'
 import {faceSign} from './drop'
 import {badge, inks} from './farePaint'
 import {createWayfinding} from './wayfinding'
@@ -52,27 +53,28 @@ function pickup(){
    stroke(k*w,e*l,-k*.175,-e*1.29)
    stroke(k*w,e*l,-k*1.41,-e*.175)
   }
-  for(let j=-2;j<=2;j++)stroke(k*w,j*.781-.23,-k*.114,.46)
+  for(let j=-5;j<=5;j++)stroke(k*w,j*.95-.27,-k*.114,.54)
  }
  fill.setAttribute('position',new T.Float32BufferAttribute(pts,3))
  group.add(new T.Mesh(fill,line))
  return {group,sign}
 }
 export function createEndlessWayfinding(track:Track){
- let last=-1,lastX=NaN,current=grade(stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x))
+ let last=-1,lastX=NaN,current=grade(stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x,track.theme))
  let ground=current
  const guide=createWayfinding(track,(x,z)=>ground(x,z))
  const root=guide.root
  const transfer=trail((x,z)=>ground(x,z),true)
- root.add(transfer.mesh)
- let marks:ReturnType<typeof bake>=[],linked=false
+ const cut=trail((x,z)=>ground(x,z),true)
+ root.add(transfer.mesh,cut.mesh)
+ let marks:ReturnType<typeof bake>=[],alley:ReturnType<typeof bake>=[],linked=false
  root.name='Downhill dispatch · corridor guidance'
  const {group,sign}=pickup()
  root.add(group,sign.mesh)
  function apply(car:Car,hud:HUD){
   const index=hud.stage??0,origin=hud.stageX??0
   if(index!==last||lastX!==origin){
-   const leg=stage(index,origin),here=grade(leg)
+   const leg=stage(index,origin,track.theme),here=grade(leg)
    const previous=index===last+1?current:here
    current=here
    ground=(x,z)=>z>leg.pickup.z+24?previous(x,z):here(x,z)
@@ -80,10 +82,16 @@ export function createEndlessWayfinding(track:Track){
   }
   const link=hud.connector
   transfer.mesh.visible=!!link&&link.length>1
+  cut.mesh.visible=!!hud.shortcut&&transfer.mesh.visible
   if(link&&transfer.mesh.visible){
    if(!linked){
     marks=bake(link)
     transfer.write(marks,'safe',true)
+    if(hud.shortcut){
+     alley=bake(hud.shortcut).filter(m=>m.s>25&&m.s<174)
+     cut.write(alley,'stunt')
+     cut.mesh.name='Alley to next pickup'
+    }
     transfer.mesh.name='Connector · next pickup'
     linked=true
    }
@@ -92,7 +100,11 @@ export function createEndlessWayfinding(track:Track){
     const d=distance(car.p,m.p)
     if(d<best){best=d;s=m.s}
    }
-   transfer.pulse(hud.tick,s-2.7,1)
+   transfer.pulse(hud.tick,s-2.7,hud.cut&&s<155?.4:1)
+   if(cut.mesh.visible){
+    const along=link[0].z-car.p.z
+    cut.pulse(hud.tick,Math.max(0,along-2.7),hud.cut?1:.58)
+   }
   }
   guide.apply(car,hud)
   const marker=hud.targets.find(g=>g.type==='pickup')

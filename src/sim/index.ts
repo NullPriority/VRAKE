@@ -43,6 +43,7 @@ export class Simulation implements Physics {
   readonly skin=new BodyDamage()
   readonly flight=new Flight()
   readonly righting={hold:0,direction:0,remaining:0,cooldown:0}
+  readonly boxed={age:999,hold:0,normal:vec()}
   readonly origin?:{stage:number;anchor?:V;pending:boolean}
   readonly world=new R.World(vec(0,-9.81,0))
   readonly cell:R.RigidBody
@@ -70,6 +71,7 @@ export class Simulation implements Physics {
   hull=false
   roof=false
   blocked?:Car['blocked']
+  rebound?:Car['rebound']
   reverse=false
   qualification=0
   steer=0
@@ -124,6 +126,7 @@ export class Simulation implements Physics {
       const w=this.world
       const p=this.local(s.p),q=s.q
       const shape=staticShape(s,this.origin?.anchor).setCollisionGroups(environment)
+      if(s.family==='facade'||s.family==='cross-wall')shape.setFriction(.09).setRestitution(.08)
       let body:R.RigidBody|undefined
       if(s.kind==='traffic'){
         body=dynamic(w,p,q,1450,vec(2200,2470,680))
@@ -206,6 +209,20 @@ export class Simulation implements Physics {
     const rescue=this.righting,localUp=rotate(invert(this.cell.rotation()),UP)
     if(rescue.cooldown>0)rescue.cooldown--
     const tipped=localUp.y<.44&&speed<7.5&&(this.hull||this.roof||this.rails.some(r=>r.wheel.contact))
+    if(this.rally){
+      const k=this.boxed
+      if(this.blocked&&Math.abs(this.blocked.normal.y)<.24){
+        k.age=0;k.normal=unit(vec(this.blocked.normal.x,0,this.blocked.normal.z))
+      }else k.age=Math.min(999,k.age+1)
+      if(k.age<54&&a.recover&&!rescue.cooldown&&!tipped&&speed<2.8&&localUp.y>.62&&this.grounded){
+        // A low-speed shunt, in the contact normal only. Use the existing
+        // recovery hold so it cannot be used as acceleration on clear roads.
+        if(++k.hold>=32){
+          for(const b of [this.cell,...this.rails.map(r=>r.body)])b.applyImpulse(scale(k.normal,4.25*b.mass()),true)
+          k.hold=0;rescue.cooldown=2*HZ
+        }
+      }else k.hold=0
+    }
     if(a.recover&&tipped&&!rescue.cooldown&&!rescue.remaining){
       if(++rescue.hold>=24){
         rescue.direction=Math.abs(localUp.x)>.16?-Math.sign(localUp.x):a.steer>0?-1:1
@@ -307,7 +324,17 @@ export class Simulation implements Physics {
     wheel.spin=(wheel.spin+r.spinRate*dt)%(2*Math.PI)
     const tire=this.track.mode==='descent'
       ?this.rally!.forces(wheel,wheel.surface,rear,this.response,long,lateral,lock,rwd)
-      :roadForces(load,long,lateral,rear,rwd,lock,this.reverse,a,this.track.mode==='fare'?this.response:undefined)
+      :roadForces(load,long,lateral,rear,rwd,lock,this.reverse,a,this.track.mode==='fare'?this.response:undefined,
+        this.track.endless?wheel.surface:undefined)
+    // The last part of the pedal requests the performance map. Reserve
+    // grip for the turn, and do not amplify reverse, braking or a slide.
+    if(this.rally&&!lock&&!a.handbrake&&!this.reverse&&tire.longitudinal>0&&long>=0&&wheel.surface!=='grass'){
+      const pedal=Math.max(0,(this.response.throttle-.55)/.45)
+      const grip=1/(1+lateral*lateral*.21)
+      const loose=wheel.surface==='dirt'||wheel.surface==='snow'
+      const extra=this.track.mode==='descent'?.12:loose?.15:.28
+      tire.longitudinal*=1+extra*pedal*pedal*grip
+    }
     if(wheel.surface==='grass'&&this.rally&&!lock){
       if(this.track.mode==='fare')tire.grip=load*.82
       // Rolling resistance rises with speed on soft ground. A timed
@@ -339,7 +366,10 @@ export class Simulation implements Physics {
         b.applyTorqueImpulse(rotate(q,vec(0,0,turn*dt)),true)
       }
     }
-    b.applyImpulse(scale(v,-dt*(9+5.35*norm(v))),true)
+    const speed=norm(v)
+    const pull=this.rally&&support&&!a.handbrake&&!this.reverse?
+      Math.max(0,(this.response.throttle-.5)*2)*Math.max(0,Math.min(1,(speed-12)/15)):0
+    b.applyImpulse(scale(v,-dt*(9+(5.35-1.84*pull)*speed)),true)
     if(this.timer.kick&&(!this.rally||support))b.applyImpulse(scale(rotate(q,forward),dt*21600),true)
     const boost=this.rally?.boost
     if(boost&&support&&!a.handbrake&&a.brake<.1&&!this.rails.some(r=>r.wheel.surface==='grass')){
@@ -438,11 +468,54 @@ export class Simulation implements Physics {
     }
   }
 
+  /** A glancing masonry strike spends some speed along the wall, reflecting
+   * part of the normal velocity. Only a real contact can trigger it. Work
+   * in the horizontal plane so a falling car keeps falling. The translating
+   * impulse is shared by mass, leaving the solved carrier offsets intact. */
+  private reboundFrom(id:string,n:V,velocity:V){
+    const tune=profile.masonry
+    const prior=this.rebound
+    if(prior&&this.tick+1-prior.tick<tune.quietTicks&&dot(n,prior.normal)>.35)return
+    const start=vec(velocity.x,0,velocity.z),incoming=-dot(n,start)
+    if(incoming<tune.minimum)return
+    const bodies=[this.cell,...this.rails.map(r=>r.body)]
+    let momentum=zero,mass=0
+    for(const b of bodies){
+      mass+=b.mass()
+      momentum=sum(momentum,scale(b.linvel(),b.mass()))
+    }
+    const current=vec(momentum.x/mass,0,momentum.z/mass)
+    const tangent=unit(vec(-n.z,0,n.x))
+    const before=norm(start),along=dot(start,tangent)
+    const scrape=.93-.22*incoming/before
+    // Never amplify a skid or inject tangential speed lost in the solver.
+    const carry=Math.sign(along)*Math.min(Math.abs(along)*scrape,Math.max(0,Math.sign(along)*dot(current,tangent)))
+    const outgoing=Math.min(tune.cap,incoming*tune.rest+.4)
+    const result=sum(scale(n,outgoing),scale(tangent,carry))
+    const delta=sub(result,current)
+    for(const b of bodies)b.applyImpulse(scale(delta,b.mass()),true)
+    const q=this.cell.rotation(),spin=rotate(invert(q),this.cell.angvel())
+    // A rear corner strike can spin the nose *into* the same wall on
+    // touchdown. Bias the one contact impulse toward the leading axle.
+    // This has no feedback loop, road target or continuing steering force.
+    const brake=(rate:number,free:number)=>rate-clamp(rate,free)
+    const nose=rotate(q,forward)
+    const lever=cross(nose,n).y
+    const deflect=dot(nose,n)<.13&&dot(nose,start)>before*.5&&rotate(q,UP).y>.6?
+      clamp(lever*Math.min(.99,incoming*.086)-spin.y,1.42):-brake(spin.y,1.55)
+    this.cell.applyTorqueImpulse(rotate(q,vec(-590*brake(spin.x,1.25),1360*deflect,-270*brake(spin.z,1.35))),true)
+    this.timer.kick=0
+    this.flight.surge=0
+    this.rebound={tick:this.tick+1,id,normal:n,incoming,outgoing,before,after:norm(result)}
+  }
+
   private solve(){
     const before=new Map<R.RigidBody,ReturnType<typeof state>>()
     for(const {body} of this.parts)before.set(body,state(body))
     for(const a of this.actors.values())before.set(a.body,state(a.body))
     for(const d of this.debris)before.set(d.body,state(d.body))
+    const start=before.get(this.cell)!.v
+    let strike:{id:string;n:V;closing:number}|undefined
     this.world.step()
     this.hull=this.roof=false; this.blocked=undefined
     for(const r of this.rails)r.integrate()
@@ -478,10 +551,15 @@ export class Simulation implements Physics {
             const p=scale(center,1/count)
             const v=sub(velocity(origin,p),moving?velocity(moving,p):zero)
             this.contacts.observe(part.id,s.id,peak,this.absolute(p),impulse,true,n,v)
+            if((s.family==='facade'||s.family==='cross-wall')&&Math.abs(n.y)<.3&&peak>0){
+              const normal=unit(vec(n.x,0,n.z)),closing=-dot(start,normal)
+              if(!strike||closing>strike.closing)strike={id:s.id,n:normal,closing}
+            }
           }
         })
       })
     }
+    if(strike)this.reboundFrom(strike.id,strike.n,start)
     this.breakProps(before)
     for(const d of this.debris){
       if(d.clear)continue
@@ -529,10 +607,11 @@ export class Simulation implements Physics {
     this.skin.update(this.impacts,{p:this.absolute(p),q},this.rails,this.tick+1)
     this.syncShell()
     this.wreck=this.skin.fatal
+    if(this.rebound?.tick===this.tick+1)this.flight.interrupted=true
     this.flight.update(this.world,p,q,this.cell.linvel(),this.rails,this.airborne,this.hull,this.tick+1,
       this.impacts.reduce((hi,e)=>Math.max(hi,e.speed),0),!!this.rally)
     this.rally?.finish(a,this.cell.translation(),this.cell.rotation(),this.cell.linvel(),this.cell.angvel(),
-      this.rails,this.wreck||this.impacts.some(e=>e.speed>=profile.heavyThresholdMmps/1000))
+      this.rails,this.wreck||this.rebound?.tick===this.tick+1||this.impacts.some(e=>e.speed>=profile.heavyThresholdMmps/1000))
     if(this.rally){
       const road=this.grounded>0&&!this.hull&&!this.wreck&&!this.rails.some(r=>r.wheel.surface==='grass')
       this.flight.finish(a,this.tick+1,this.timer.kick,this.rally.boost,norm(this.cell.linvel()),road)
@@ -604,14 +683,14 @@ export class Simulation implements Physics {
     const damage=this.rails.map(r=>Math.min(1,r.rest/profile.rail.intrusion))
     if(!Number.isFinite(p.x+p.y+p.z+q.w+norm(v)+damage.reduce((a,b)=>a+b)))throw Error('Non-finite simulation')
     return {p:this.absolute(sub(p,rotate(q,coreOffset))),q,v,omega:this.cell.angvel(),speed:norm(v),
-      seed:this.track.seed??42,drivetrain:this.track.drivetrain??'awd',showcase:!!this.track.showcase,
+      seed:this.track.seed??42,drivetrain:this.track.drivetrain??'awd',theme:this.track.theme,sandbox:this.track.sandbox,showcase:!!this.track.showcase,
       sections:this.skin.sections.slice(),dents:this.skin.dents.slice(),repaired:this.skin.repaired.slice(),repairTick:this.skin.repairTick,
-      recovery:this.righting.remaining>0?1:this.righting.hold/24,airAim:this.flight.airAim,landing:this.flight.landing,
+      recovery:this.righting.remaining>0?1:Math.max(this.righting.hold/24,this.boxed.hold/32),airAim:this.flight.airAim,landing:this.flight.landing,
       drift:this.rally?.read(),flowBoost:this.flight.flowBoost,boostCharge:this.rally?this.flight.charge:undefined,
       detached:this.debris.map(d=>{const wheel=wheelPose(d);wheel.p=this.absolute(wheel.p);return wheel}),
       rails:this.rails.map(r=>({center:sum(coreOffset,r.position()),rest:r.rest,compression:r.compression})),
       wheels:this.rails.map(r=>({...r.wheel})),damage,severity:this.wreck?1:Math.min(.99,Math.max(...damage,...this.skin.sections)),
-      airborne:this.airborne,roof:this.roof,hull:this.hull,blocked:this.blocked,
+      airborne:this.airborne,roof:this.roof,hull:this.hull,blocked:this.blocked,rebound:this.rebound,
       reverse:this.reverse,wreck:this.wreck,tools:{...this.tools},impacts:this.impacts,broken:[...this.broken]}
   }
   refill(){
@@ -634,6 +713,16 @@ export class Simulation implements Physics {
     this.response.throttle=this.response.brake=this.response.yawWait=0
     this.impacts=[];this.grounded=this.loss=0;this.hull=this.roof=false
     this.blocked=undefined
+    if(this.track.endless){
+      this.timer.kick=0
+      this.rebound=undefined
+      const charge=this.flight.charge
+      Object.assign(this.flight,new Flight(),{charge,landing:undefined,airAim:undefined,flowBoost:undefined})
+      Object.assign(this.righting,{hold:0,remaining:0})
+      this.boxed.age=999;this.boxed.hold=0
+      this.air.impulse=this.air.work=0
+      if(this.rally)Object.assign(this.rally,new Rally())
+    }
     for(const r of this.rails){
       r.wheel.load=0;r.wheel.spin=0;r.wheel.contact=false;r.spinRate=0
       r.wheel.surface=undefined;r.wheel.contactPoint=undefined;r.wheel.locked=false;r.wheel.slipSpeed=r.wheel.lateralSlip=0

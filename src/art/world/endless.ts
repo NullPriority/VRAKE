@@ -11,6 +11,9 @@ import {Batch,breakable,label} from './kit'
 import {surfaces} from './modules/surfacing'
 import {avenueJobs} from './endless/avenue'
 import {signs} from './endless/signs'
+import {frontageMaterial} from './endless/frontage'
+import {configureBiome,dressBiome} from './endless/biome'
+import {paceFurniture} from './endless/pacing'
 import {mountTraffic} from '../../flow/render'
 
 /** Materials baked specifically for a district retire with its geometry.
@@ -38,17 +41,20 @@ export function createDownhill(track:Track):Environment{
  root.name='Tidebreak · downhill dispatch'
  const peaks=skyline()
  root.add(guide.root,peaks)
- const palette=surfaces(),coast=ground()
- const shared=new Set<T.Material>([...Object.values(palette),...Object.values(coast)])
+ const palette=surfaces(),coast=ground(),buildings=frontageMaterial()
+ configureBiome(track.theme??'city',palette,coast)
+ const shared=new Set<T.Material>([...Object.values(palette),...Object.values(coast),buildings])
  const parts=new Map<number,ReturnType<typeof prepare>>()
  function prepare(id:number,x:number){
-  const leg=stage(id,x),district=new T.Group()
+  const leg=stage(id,x,track.theme),district=new T.Group()
   district.name='District '+id+' · '+leg.title
   district.userData.stage=id
   district.userData.stageX=x
   const jobs=[
    ()=>signs(leg,district,palette.fixtures),
-   ...avenueJobs(leg,district,palette,coast.grass),
+   ...avenueJobs(leg,district,palette,coast.grass,buildings),
+   ()=>dressBiome(leg,district),
+   ()=>paceFurniture(leg,district),
    ...sceneryJobs(leg,district),
    ...gardenJobs(leg,district),
   ]
@@ -132,7 +138,7 @@ export function createDownhill(track:Track):Environment{
    fleet.dispose()
    discard(root,shared)
    const maps=new Set<T.Texture>()
-   for(const m of [...Object.values(palette),...Object.values(coast)]){
+   for(const m of [...Object.values(palette),...Object.values(coast),buildings]){
     for(const t of [m.map,m.normalMap,m.roughnessMap,m.bumpMap])if(t)maps.add(t)
     m.dispose()
    }

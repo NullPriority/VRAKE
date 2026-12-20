@@ -1,6 +1,7 @@
 import { HZ } from '../contracts'
 export const profile={
-  id:'strake-rail-v7', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  id:'strake-rail-v8', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  masonry:{minimum:1.65,rest: .46,cap:9.5,quietTicks:27},
   hz:HZ, substeps:2, iterations:6, pgs:1,
   massKg:{cell:850,corner:100,total:1250},
   // This allocation is included in the original 100 kg carrier, never added on top.
@@ -26,6 +27,7 @@ export const profile={
       gravel:{grip:1.05,relaxation:1.17,drag:130},
       grass:{grip:.82,relaxation:1.38,drag:205},
       dirt:{grip:.93,relaxation:1.24,drag:170},
+      snow:{grip:.77,relaxation:1.43,drag:117},
       rumble:{grip:1.12,relaxation:1.06,drag:100},
       paint:{grip:.87,relaxation:1.09,drag:10},
     }

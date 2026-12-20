@@ -1,14 +1,14 @@
-import type {Car,Solid,Track} from '../contracts'
+import type {Car,Solid,Track,DistrictTheme} from '../contracts'
 import {trafficAt,type Streets} from '../world/streets'
 import {descent,district} from './routes'
 
 const hills=new WeakMap<Track,ReturnType<typeof descent>>()
 const circuits=new Map<string,ReturnType<typeof district>>()
-function loop(index:number,seed:number,x=0){
- const key=seed+'/'+index+'/'+x
+function loop(index:number,seed:number,x=0,theme:DistrictTheme='city'){
+ const key=theme+'/'+seed+'/'+index+'/'+x
  const known=circuits.get(key)
  if(known)return known
- const lanes=district(index,seed,x)
+ const lanes=district(index,seed,x,theme)
  if(circuits.size===6)circuits.delete(circuits.keys().next().value!)
  circuits.set(key,lanes)
  return lanes
@@ -19,7 +19,7 @@ export function setupFlow(track:Track):void{
  if(track.endless){
   track.seed=seed
   const at=first(track)
-  track.solids=track.solids.filter(s=>s.kind!=='traffic').concat(flowStage(at,seed,0,track.spawn.p.x))
+  track.solids=track.solids.filter(s=>s.kind!=='traffic').concat(flowStage(at,seed,0,track.spawn.p.x,track.theme))
  }else if(track.mode==='descent'){
   const cars=descent(track as Streets,seed)
   hills.set(track,cars)
@@ -27,14 +27,14 @@ export function setupFlow(track:Track):void{
  }
 }
 
-export function flowStage(index:number,seed:number,tick=0,x=0):Solid[]{
- return loop(index,seed,x).map(move=>move(tick,undefined,true))
+export function flowStage(index:number,seed:number,tick=0,x=0,theme:DistrictTheme='city'):Solid[]{
+ return loop(index,seed,x,theme).map(move=>move(tick,undefined,true))
 }
 
 export function flowTargets(track:Track,tick:number,car?:Car,stage=first(track),x=0):Solid[]{
  if(track.endless){
   if(track.seed===undefined)return []
-  return loop(stage,track.seed,x).map(move=>move(tick,car))
+  return loop(stage,track.seed,x,track.theme).map(move=>move(tick,car))
  }
  const cars=hills.get(track)
  if(cars)return cars.map(move=>move(tick,car))

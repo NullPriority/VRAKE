@@ -51,6 +51,9 @@ export async function game(setup:Setup){
   const seed=Number(params.get('seed')??saved.seed)
   if(Number.isInteger(seed)&&seed>=0&&seed<=999999)setupOptions.seed=seed
   if((params.get('class')??saved.drivetrain)==='rwd')setupOptions.drivetrain='rwd'
+  const theme=params.get('theme')??saved.theme
+  if(theme==='snow'||theme==='dirt')setupOptions.theme=theme
+  setupOptions.sandbox=params.has('sandbox')?params.get('sandbox')!=='0':saved.sandbox===true
  }catch{/* Browser storage may be unavailable. */}
  let currentSetup={...setupOptions}
  const show=(next:Screen)=>{
@@ -99,12 +102,14 @@ export async function game(setup:Setup){
   }
  }
  function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0,endless=false,options:SetupOptions=setupOptions){
+  if(!endless)options={seed:options.seed,drivetrain:options.drivetrain,showcase:options.showcase}
   // An idle Worker can rebuild its world without recompiling WASM. Never reuse
   // one with a message outstanding because that reply belongs to the old run.
   if(busy||!ready){worker?.terminate();worker=undefined}
   const cinematic=(!!options.showcase||endless)&&!!sequence
   const switching=track?.mode!==next||!!track.endless!==endless||!!track.cinematic!==cinematic||currentSetup.seed!==options.seed||
-   currentSetup.drivetrain!==options.drivetrain||!!currentSetup.showcase!==!!options.showcase
+   currentSetup.drivetrain!==options.drivetrain||!!currentSetup.showcase!==!!options.showcase||
+   currentSetup.theme!==options.theme||!!currentSetup.sandbox!==!!options.sandbox
   currentSetup={...options}
   app.classList.toggle('vr-showcase',!!options.showcase&&!!sequence)
   ready=false;busy=false;warmFrames=0;audio.reset()
@@ -121,7 +126,7 @@ export async function game(setup:Setup){
   post({type:'start',mode,lane,endless,options:currentSetup})
   if(switching||!track){
    env?.dispose()
-   track=mode==='yard'?createYard(!!currentSetup.showcase):endless?createEndlessTrack():createTrack(mode)
+   track=mode==='yard'?createYard(!!currentSetup.showcase):endless?createEndlessTrack(0,currentSetup):createTrack(mode)
    Object.assign(track,currentSetup)
    track.cinematic=cinematic
    if(mode!=='yard')setupFlow(track)
@@ -148,13 +153,14 @@ export async function game(setup:Setup){
  }
  const callbacks:Callbacks={
   setup:setupOptions,
-  configure(drivetrain,seed){
+  configure(drivetrain,seed,theme='city',sandbox=false){
+   setupOptions.theme=theme;setupOptions.sandbox=sandbox
    setupOptions.drivetrain=drivetrain;setupOptions.seed=Math.max(0,Math.min(999999,Math.floor(seed)))
    try{localStorage.setItem('vrake.setup',JSON.stringify(setupOptions))}catch{}
   },
   crash(play){audio.unlock();if(play||!specials['./recordings/special-crash.json'])open('yard',false,null,0,false,{...setupOptions,showcase:true});else void demo('crash')},
   voices(){return audio.riders.toggle()},
-  watch(mode='descent'){audio.unlock();void demo(mode)},
+  watch(mode='descent'){audio.unlock();void demo(mode==='fare'&&setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:mode)},
   practice(){demoRequest++;audio.unlock();open('fare')},
   start(next){demoRequest++;audio.unlock();const ramp=next==='yard'&&screen!=='home'&&!!track?.showcase;open(next,false,null,next==='yard'&&!ramp?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless),{...setupOptions,showcase:ramp})},
   home(){open('descent',true)},

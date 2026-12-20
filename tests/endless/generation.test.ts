@@ -40,15 +40,43 @@ test('128 districts each have three distinct destinations and three valid succes
     assert.equal(new Set(a.routes.map(r=>r.title)).size,3)
     const ports=new Map(a.pieces.flatMap(m=>m.ports.map(p=>[p.id,p] as const)))
     for(const edge of a.connections)assert.ok(matches(ports.get(edge.from)!,ports.get(edge.to)!),edge.from)
-    // Two independent chains start on this stage, the shared street
-    // and the optional grass strip alongside the same paved curve.
-    assert.equal(a.connections.length,a.pieces.length-2)
+    // The departure, grass chord and transverse junctions are separate
+    // runs. Count each additional contiguous frontage strip exactly once.
+    const ends=new Map<string,number>()
+    let runs=0
+    for(const p of a.pieces)if(p.plaza){
+      const key=p.branch+'/'+p.plaza
+      if(ends.get(key)!==p.station)runs++
+      ends.set(key,p.endStation)
+    }
+    assert.equal(a.connections.length,a.pieces.length-2-runs-a.crossings.length)
     for(const r of a.routes){
       const {destination:drop,connector,nextPickup}=r
       assert.deepEqual(r.via[0],a.pickup)
       assert.deepEqual(r.via.at(-1),drop)
       assert.deepEqual(connector[0],drop)
       assert.deepEqual(connector.at(-1),nextPickup)
+      const cut=r.shortcut!
+      assert.deepEqual(cut[0],drop)
+      assert.deepEqual(cut.at(-1),nextPickup)
+      const island=a.solids.find(o=>o.id.endsWith('/'+r.risk+'/island'))!
+      const length=(path:typeof cut)=>path.slice(1).reduce((d,p,i)=>d+Math.hypot(p.x-path[i].x,p.z-path[i].z),0)
+      assert(length(cut)<length(connector)-3)
+      const shoulder=a.pieces.filter(p=>p.branch===r.risk&&p.alley)
+      assert.equal(shoulder.length,26)
+      for(const m of shoulder){
+        const j=(m.station-dropStation)/6
+        const p=cut[j],road=connector[j]
+        assert.equal(p.z,road.z)
+        assert(Math.abs(p.y-cut[j+1].y)<2.4)
+        const side=m.alley!
+        const edge=m.a.x+side*m.widthA/2
+        assert(side*(edge-p.x)>5)
+        if(m.station===810){
+          assert(side*(island.p.x-road.x)>15)
+          assert(side*(p.x-island.p.x)>5.5)
+        }
+      }
       assert.equal(a.pickup.z-drop.z,dropStation)
       assert.equal(a.pickup.y-drop.y,102)
       assert.equal(drop.z-nextPickup.z,spacing-dropStation)
@@ -83,8 +111,8 @@ test('128 districts each have three distinct destinations and three valid succes
       rows.get(m.station)!.push(m)
       assert.ok(Math.abs(m.bankA)<=.20)
       assert.ok(Math.abs(m.a.x-a.pickup.x)+m.widthA/2<250)
-      assert.ok(Math.abs((m.a.y-m.b.y)/(m.a.z-m.b.z))<.45)
-      if(!m.shortcut){
+      assert.ok(Math.abs((m.a.y-m.b.y)/(m.a.z-m.b.z))<(m.plaza?.56:.45))
+      if(!m.shortcut&&!m.plaza&&!m.crossing){
         const last=prior.get(m.branch)
         // The width and bank must change gently enough for the outside
         // rail. A smooth centreline alone does not bound its gradient.
@@ -108,11 +136,11 @@ test('128 districts each have three distinct destinations and three valid succes
     }
     for(const [s,row] of rows){
       row.sort((l,r)=>l.a.x-r.a.x)
-      assert.equal(row.filter(m=>!m.shortcut).length,3)
+      assert.equal(row.filter(m=>!m.shortcut&&!m.plaza&&!m.crossing).length,3)
       for(let j=1;j<row.length;j++){
         const prev=row[j-1],m=row[j]
         const gap=m.a.x-m.widthA/2-prev.a.x-prev.widthA/2
-        if(s<=commitStation||m.branch===prev.branch)assert.ok(Math.abs(gap)<1e-7)
+        if(s<=commitStation||m.branch===prev.branch||m.crossing||prev.crossing)assert.ok(Math.abs(gap)<1e-7)
         else assert.ok(gap>.35)
       }
     }

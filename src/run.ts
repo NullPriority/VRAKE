@@ -7,7 +7,7 @@ import {createPhysics} from './sim'
 import {repairInterval} from './sim/damage'
 
 export function trackFor(mode:Mode,endless=false,options?:SetupOptions):Track{
- const track:Track=mode==='yard'?createYard(options?.showcase):mode==='fare'&&endless?createEndlessTrack():createTrack(mode)
+ const track:Track=mode==='yard'?createYard(options?.showcase):mode==='fare'&&endless?createEndlessTrack(0,options):createTrack(mode)
  track.seed=options?.seed??42
  track.drivetrain=options?.drivetrain??'awd'
  if(mode!=='yard')setupFlow(track)
@@ -32,7 +32,7 @@ export class Run {
   const pre=this.rules.before?.(car,a,this.frame.traffic)
   if(pre?.recover) this.sim.recover(pre.recover)
   const plan=mode==='descent'||this.track.endless?flowTargets(this.track,hud.tick+1,car,hud.stage??0,hud.stageX):this.rules.traffic(hud.tick+1)
-  const next=this.sim.step(pre?.hold?{...neutral(),handbrake:true}:pre?.neutral?neutral():a,plan)
+  const next=this.sim.step(pre?.hold?{...neutral(),handbrake:true}:pre?.braking?{...neutral(),brake:1,steer:a.steer}:pre?.neutral?neutral():a,plan)
   let traffic=this.sim.traffic?.()??plan
   const action=this.rules.advance(next,a,traffic)
   if(this.track.endless&&action.hud.stage!==hud.stage){
@@ -43,9 +43,9 @@ export class Run {
    const seed=this.track.seed??42
    const seeded=this.track.seed!==undefined
    const x=action.hud.stageX??0
-   const retire=this.previous?stage(this.previous.index,this.previous.x).solids.map(s=>s.id):[]
+   const retire=this.previous?stage(this.previous.index,this.previous.x,this.track.theme).solids.map(s=>s.id):[]
    if(seeded)retire.push(...traffic.map(s=>s.id))
-   const insert=stage(id,x).solids.concat(seeded?flowStage(id,seed,action.hud.tick,x):[])
+   const insert=stage(id,x,this.track.theme).solids.concat(seeded?flowStage(id,seed,action.hud.tick,x,this.track.theme):[])
    this.previous={index:id-1,x:hud.stageX??0}
    this.sim.stream(retire,insert)
    const keys=new Set(retire)

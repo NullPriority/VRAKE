@@ -155,7 +155,8 @@ export function traces(scene:T.Scene,camera:T.Camera){
    const t=history[i],p=wheel.contactPoint,v=wheel.slipSpeed??0,side=i%2?1:-1
    if(!p||!wheel.contact||wheel.failed||wheel.load<170){t.tick=-100;continue}
    const load=clamp(wheel.load/3200,.17,1.46)
-   const soil=wheel.surface==='gravel'||wheel.surface==='dirt'
+   const snow=wheel.surface==='snow'
+   const soil=wheel.surface==='gravel'||wheel.surface==='dirt'||snow
    const agitation=smoothstep(v,.68,8.7)
    const speed=smoothstep(car.speed,3,26)
    const pressure=soil?Math.max(speed*.94,agitation):agitation
@@ -180,9 +181,10 @@ export function traces(scene:T.Scene,camera:T.Camera){
    const weight=(i>=2?1:.55)*Math.sqrt(load)
    if(s.dust>0&&pressure>.08&&tick-t.fumed>=Math.round(7-pressure*4)){
     t.fumed=tick
-    emit(p,tick,car.v,(.62+1.02*pressure)*weight,side,soil,Math.min(.55,(.11+pressure*.34)*weight*s.dust))
+    const spray=emit(p,tick,car.v,(.62+1.02*pressure)*weight,side,soil,Math.min(.55,(.11+pressure*.34)*weight*s.dust))
+    if(snow)spray.color.set(0xd6edff)
    }
-   if(soil&&s.dust>0&&speed>.1&&tick-t.ejected>3){
+   if(soil&&!snow&&s.dust>0&&speed>.1&&tick-t.ejected>3){
     t.ejected=tick;scatter(p,tick,car.v,side,.8+.9*pressure)
    }
   }

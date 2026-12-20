@@ -37,20 +37,24 @@ export function signs(stage:EndlessStage,root:T.Group,metal:T.Material){
   return i
  }
  function panel(m:EndlessPiece,side:number,text:string,accent=colors[m.branch]){
-  const k=side,entry=streetPoint(m,.5,k*(m.width*.5+.77))
+  const flank=pieces.find(p=>p.branch===m.branch&&p.station===m.station&&p.plaza===side)
+  if(flank&&!(side<0?flank.leftWall:flank.rightWall))return
+  const k=side,entry=flank?streetPoint(flank,.5,k*(flank.width*.5-.31)):streetPoint(m,.5,k*(m.width*.5+.77))
   const {piece:p,at}=b.local(entry,m.h+side*.16)
-  const w=5.13,h=1.33,x=-k*1.68,y=5.52
+  const w=flank?6.1:5.13,h=flank?1.69:1.33,x=-k*(flank?3.24:1.68),y=flank?7.04:5.52
   const i=tile(text,'#'+accent.toString(16).padStart(6,'0'))
-  p(0,2.93,0,.186,5.89,.203,iron)
-  p(0,1.67,0,.272,1.49,.293,accent)
-  p(0,2.24,0,.283,.079,.307,ivory)
+  if(!flank){
+   p(0,2.93,0,.186,5.89,.203,iron)
+   p(0,1.67,0,.272,1.49,.293,accent)
+   p(0,2.24,0,.283,.079,.307,ivory)
+  }
   p(x,y,0,w+.18,h+.145,.196,navy)
-  p(x,y+.76,0,w+.21,.084,.257,accent)
-  b.beam(at(0,3.51,.02),at(x*1.66,4.87,.02),.137,iron)
+  p(x,y+h*.5+.098,0,w+.21,.084,.257,accent)
+  b.beam(at(flank?k*.65:0,y-2.01,.02),at(x*1.66,y-h*.5,.02),.137,iron)
   ink.grid(1,1,(u,v)=>[at(x+(u-.5)*w,y+(v-.5)*h,-.108),
    (i%2*512+3+506*u)/1024,1-((i>>1)*128+3+122*(1-v))/1024,0xffffff])
  }
- const station=(branch:EndlessPiece['branch'],s:number)=>pieces.find(m=>m.branch===branch&&!m.shortcut&&m.kind!=='launch'&&m.station===s)!
+ const station=(branch:EndlessPiece['branch'],s:number)=>pieces.find(m=>m.branch===branch&&!m.shortcut&&!m.plaza&&m.kind!=='launch'&&m.station===s)!
  const jumps=pieces.filter(m=>m.kind==='launch')
  for(const m of jumps){
   const first=!jumps.some(j=>j.branch===m.branch&&j.endStation===m.station)
@@ -62,24 +66,47 @@ export function signs(stage:EndlessStage,root:T.Group,metal:T.Material){
     panel(m,k,skew?arrow:'Jump')
    }
    if(last){
-    const p=streetPoint(m,.98,k*(m.width*.5+.44))
-    const x=p.x,y=p.y,z=p.z,clr=colors[m.branch]
-    b.piece({x,y:y-.7,z},.159,7.96,.186,iron)
-    b.piece({x,y:y+1.63,z},.396,3.11,.46,clr)
-    for(const dy of [.84,1.32,1.8,2.28])b.piece({x,y:y+dy,z},.419,.133,.48,ivory)
+    // Reflectors hang below the lip. Nothing stands in the bypass.
+    for(let j=0;j<4;j++){
+     const p=streetPoint(m,.95-j*.22,k*m.width*.5,-.14)
+     b.piece(p,.041,.185,.72,j%2?ivory:colors[m.branch],m.h,Math.atan2(m.b.y-m.a.y,Math.hypot(m.b.x-m.a.x,m.b.z-m.a.z)))
+    }
    }
   }
  }
  const skirt=pieces.find(m=>m.shortcut)!
- panel(station('stunt',skirt.station),skirt.leftWall?-1:1,'Grass cut',0x8de937)
- panel(station('fast',138),1,'Traffic')
+ // Cantilever the grass marker from the last shop before the chord.
+ // A pole on the inside corner would sit in the drivable grass.
+ panel(station('stunt',skirt.station-6),skirt.leftWall?-1:1,'Grass cut',0x8de937)
+ panel(station('fast',126),1,'Traffic')
  for(const route of stage.routes){
   const m=station(route.risk,dropStation)
   // A pair of staggered destination boards and a violet curb box behind
   // the stop leave the middle open for the driver's line and stop beacon.
   panel(station(route.risk,dropStation-54),-1,route.title)
   panel(m,1,route.title,purple)
+  const turn=pieces.find(p=>p.branch===route.risk&&p.alley)
+  if(turn?.alley){
+   const side=turn.alley
+   const approach=station(route.risk,turn.station+12)
+   panel(approach,side,side<0?'← Sharp alley':'Sharp alley →',0xffad32)
+   panel(approach,-side,side<0?'Wide bend →':'← Wide bend',0x42d7c0)
+  }
   for(const k of [-1,1]){
+   // When the wing continues through the stop, carry the violet cue
+   // on the curb. Upright fence posts would occupy playable pavement.
+   const wings=pieces.filter(p=>p.branch===m.branch&&p.plaza===k&&p.station>=dropStation-12&&p.station<dropStation+12)
+   if(wings.length){
+    for(const wing of wings){
+     if(!(k<0?wing.leftWall:wing.rightWall))continue
+     const edge=(f:number)=>{
+      const w=wing.widthA+f*(wing.widthB-wing.widthA)
+      return streetPoint(wing,f,k*(w*.5-Math.min(.31*w,1.85)),.12)
+     }
+     b.beam(edge(.03),edge(.97),.098,purple,.19)
+    }
+    continue
+   }
    const {piece:p}=b.local(streetPoint(m,0,k*(m.width*.5+.44)))
    for(const f of [-9,9]){
     p(0,1.9,f,.181,3.87,.2,navy)

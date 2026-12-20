@@ -37,10 +37,12 @@ export function gardenJobs(stage:EndlessStage,root:T.Group){
  const plants=new Ribbon()
  const r=generator(0x6f41+stage.index*12489)
  const centres=new Map(stage.pieces.filter(m=>m.branch==='fast').map(m=>[m.station,m.a.x]))
+ const courts=new Set<string>()
+ for(const m of stage.pieces)if(m.plaza)for(const ds of [-6,0,6])courts.add(m.branch+'/'+(m.station+ds))
  const jobs:(()=>void)[]=[]
  for(let i=0;i<stage.pieces.length;i+=48)jobs.push(()=>{
   for(const m of stage.pieces.slice(i,i+48)){
-   if(m.kind==='launch'||m.shortcut||m.branch==='fast')continue
+   if(m.kind==='launch'||m.shortcut||m.plaza||m.branch==='fast'||courts.has(m.branch+'/'+m.station))continue
    if(m.station<12||m.endStation>spacing-38)continue
    // The valley centre is no longer the road centre. A whole fork can
    // start on the same side, with only its two outside verges plantable.

@@ -79,7 +79,7 @@ body{overflow:hidden;background:#092333}
  .vr-report{width:43vw;right:2vw}
 }
 .vr-sheet{position:absolute;inset:0;display:grid;place-items:center;background:#02142191;overflow:auto}
-.vr-garage section{width:min(30em,88vw);padding:clamp(18px,3.3vmin,40px);box-sizing:border-box;margin:auto;background:#082734;border-top:.32em solid var(--orange);box-shadow:0 1em 4em #02142173}
+.vr-garage section{width:min(39em,94vw);padding:clamp(16px,2.8vmin,35px);box-sizing:border-box;margin:auto;background:#082734;border-top:.32em solid var(--orange);box-shadow:0 1em 4em #02142173}
 .vr-garage h2{font-size:2.4em}
 .vr-garage h3{font-size:.84em;letter-spacing:.13em;text-transform:uppercase;margin:2em 0 .72em;color:#c4dfe2}
 .vr-drives,.vr-seeds,.vr-confirm{display:flex;gap:.65em}
@@ -89,11 +89,42 @@ body{overflow:hidden;background:#092333}
 .vr-drives button svg{height:3em;width:2em}
 .vr-drives span{font-size:.85em}
 .vr-drives button[aria-pressed=true]{background:#16494b;color:#98ffdf;border-color:currentColor;box-shadow:inset 0 -.19em}
+.vr-locations,.vr-shift{display:flex;align-items:stretch;gap:.54em}
+.vr-shift{margin-top:.6em}
+.vr-locations button,.vr-shift button{flex:1;flex-direction:column;gap:.3em;justify-content:end;align-items:flex-start;line-height:1.1;font-size:.85em;min-width:0}
+.vr-locations button{padding:1em .86em;height:clamp(75px,13vh,132px);background:linear-gradient(0deg,#022231 0%,#0622396b 68%,#08212b00),var(--view) 50% 45%/cover,var(--range);text-shadow:0 2px 4px #08111e}
+.vr-locations [data-map=city]{--range:#386a81;--view:url('/VRAKE/maps/city.jpg')}
+.vr-locations [data-map=dirt]{--range:#925125;--view:url('/VRAKE/maps/dirt.jpg')}
+.vr-locations [data-map=snow]{--range:#a2bcc9;--view:url('/VRAKE/maps/snow.jpg')}
+.vr-locations b,.vr-shift b{font:italic 800 1.55em/1 "Barlow Condensed",sans-serif;text-transform:uppercase}
+.vr-locations small{color:white;text-transform:uppercase;letter-spacing:.08em}
+.vr-locations [aria-pressed=true],.vr-shift [aria-pressed=true]{border-color:#78f0cc;box-shadow:inset 0 -3px #78f0cc;color:#96ffdd}
+.vr-locations [aria-pressed=true]::after{content:'✓';position:absolute;top:5px;right:5px;padding:.15em .38em;background:#0b282e;color:#8bffce}
+.vr-garage section h3{margin:1.05em 0 .6em}
+@media(orientation:landscape) and (max-height:560px){
+ .vr-garage section{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:6px 1.4em;width:min(94vw,905px);margin:auto;font-size:12px}
+ .vr-garage section>*{min-width:0}
+ .vr-garage .vr-drives button,.vr-garage .vr-seeds button{min-width:0;padding:.55em .65em}
+ .vr-garage .vr-drives button,.vr-garage .vr-confirm button{gap:.48em}
+ .vr-garage .vr-drives button span{min-width:0}
+ .vr-garage .vr-locations button{padding:.84em .58em}
+ .vr-garage .vr-seeds input{padding-inline:.1em}
+ .vr-garage section .vr-eyebrow,.vr-garage section p{display:none}
+ .vr-garage section h2,.vr-garage section h3{margin:.36em 0}
+ .vr-garage section h2{grid-area:1/1/2/3;font-size:1.8em}
+ .vr-garage section h3:nth-of-type(1){grid-area:2/1}
+ .vr-locations{grid-area:3/1/5/2}.vr-locations button{height:100%;font-size:.73em}
+ .vr-shift{grid-area:5/1/7/2;margin:0}.vr-shift button{padding:.66em}
+ .vr-garage section h3:nth-of-type(2){grid-area:2/2}
+ .vr-drives{grid-area:3/2}.vr-garage section h3:nth-of-type(3){grid-area:4/2}
+ .vr-seeds{grid-area:5/2}.vr-confirm{grid-area:6/2}.vr-confirm button{padding:.42em .8em}
+}
 .vr-seeds input{min-width:0;flex:1;color:var(--cream);background:#031c27;text-align:center;font:700 1.15em/1 monospace}
 .vr-seeds button:not(:last-child){font-size:1.35em;padding:.21em .65em}
 .vr-garage :is(button,input):is(.vr-hot,:focus-visible){outline:2px solid var(--orange);outline-offset:2px}
 .vr-garage button[aria-pressed=true].vr-hot{color:#98ffdf}
 .vr-garage p{font-size:.91em;color:#c4dfe2;margin:.8em 0 2em}
+.vr-garage .vr-locations button{background-size:cover;background-position:center}
 .vr-garage input:user-invalid,.vr-garage input:user-invalid~p{color:#ff9772}
 .vr-confirm button:first-child{flex:1;font-size:1.25em;transform:none!important}
 .vr-confirm button:last-child{background:transparent;border:none}

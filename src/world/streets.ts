@@ -17,7 +17,7 @@ export const mix = (a:V,b:V,d:number) => v(a.x+(b.x-a.x)*d,a.y+(b.y-a.y)*d,a.z+(
 export type Link = {
  id:string; a:V; b:V; h:number; grade:number; width:number; length:number; start:number;
  bend:number; deck:Solid; hA:number; hB:number; bankA:number; bankB:number; bank:number; surface:Surface
- module?:StreetModule
+ module?:StreetModule; gallery?:[number,number]
 }
 export type Sector = {name:string; at:number}
 export type Streets = Track & {
@@ -131,6 +131,15 @@ function ribbonDeck(t:Streets){
   }
 }
 function shoulder(t:Streets,l:Link,side:number){
+  if(l.gallery){
+    // The landing straight opens onto a paved arcade. The upper race
+    // line stays exactly as wide as before. Only the two wings change.
+    const a=ribbonPoint(l,0,l.gallery[0]*side),b=ribbonPoint(l,1,l.gallery[1]*side)
+    const h=direction(a,b)
+    const p=point(mix(a,b,.5),h,side*2.34,0,9.5)
+    t.solids.push({...box('gallery/'+l.id+'/'+side,'wall',p,v(5,24,distance(a,b)+.78),h),family:'facade'})
+    return
+  }
   const outside=Math.sign(l.bend)===-side
   const kind=outside?'berm':l.bend?'rumble':'shoulder'
   const strip=(family:string,surface:Surface,x:number,width:number,top:number,depth:number,
@@ -177,6 +186,18 @@ function descent(t:Streets){
     Object.assign(l.deck,ribbonPose(l.a,l.b,l.bank,l.deck.size.y),{surface:l.surface})
   }
   ribbonDeck(t)
+  const sidewalk:V[]=[]
+  const width=(s:number)=>7.06+18*change(s,706,764)*(1-change(s,796,845))
+  for(const l of t.links)if(l.start>=698&&l.start<845){
+    l.gallery=[width(l.start),width(l.start+l.length)]
+    for(const k of [-1,1]){
+      const a=ribbonPoint(l,0,7*k),b=ribbonPoint(l,0,l.gallery[0]*k)
+      const c=ribbonPoint(l,1,l.gallery[1]*k),d=ribbonPoint(l,1,7*k)
+      if(k===1)sidewalk.push(a,b,c,a,c,d)
+      else sidewalk.push(a,c,b,a,d,c)
+    }
+  }
+  t.solids.push({...box('arcade/apron','road',v(0,0,0),v(1,1,1)),family:'apron',surface:'asphalt',points:sidewalk})
   for(const l of t.links){shoulder(t,l,-1);shoulder(t,l,1)}
   t.finish=1495
   t.sectors=[18,146,304,411,482,569,677,713,841,935,1054,1203,1298,1411,t.finish].map((at,i)=>({name:names[i],at}))

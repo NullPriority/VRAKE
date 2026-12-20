@@ -1,4 +1,5 @@
 import {trafficFamilies} from '../traffic/catalog'
+import type {DistrictTheme} from '../contracts'
 import {stage,streetPoint,type EndlessPiece} from '../world/endless'
 import {at,location,v,type Streets} from '../world/streets'
 import {actor,ease,schedule,type Mark} from './path'
@@ -17,9 +18,9 @@ function random(seed:number,street:number){
 
 /** A closed two-way express lane. Vehicles reverse on the two widened
  * aprons, never crossing the other branches or a stop box. */
-export function district(index:number,seed:number,originX=0){
- const road=stage(index,originX),rng=random(seed,index)
- const branch=road.pieces.filter(m=>m.branch==='fast'&&m.kind!=='launch'&&!m.shortcut)
+export function district(index:number,seed:number,originX=0,theme:DistrictTheme='city'){
+ const road=stage(index,originX,theme),rng=random(seed,index)
+ const branch=road.pieces.filter(m=>m.branch==='fast'&&!m.crossing&&!m.plaza&&m.kind!=='launch'&&!m.shortcut)
  const lanes:Mark[]=[]
  const phase=rng()*Math.PI*2
  const low=116, high=652, radius=3.2

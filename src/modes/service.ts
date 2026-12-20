@@ -1,11 +1,11 @@
-import {HZ,type Car,type Service,type Solid,type V} from '../contracts'
+import {HZ,type Car,type Service,type Solid,type V,type POSE} from '../contracts'
 import {bays,direction,distance,mix,pickupZone,point,streetHeight,v,waiting} from '../world/streets'
 import {forward} from './style'
 
 export const serviceTicks=4*HZ
 type Side=-1|1
 const zero=v(0,0,0)
-const heading=(car:Car)=>direction(zero,forward(car.q))
+const heading=(car:POSE)=>direction(zero,forward(car.q))
 export function atPickup(p:V,i:number){
   const b=bays[i],x=Math.abs(b.x-p.x),z=Math.abs(b.z-p.z)
   return Math.abs(b.y-p.y)<.8&&(i%2?z:x)<=pickupZone.halfWidth&&(i%2?x:z)<=pickupZone.halfLength
@@ -13,7 +13,7 @@ export function atPickup(p:V,i:number){
 
 // The same local hinge-side and seat datums as the render rig. Only the
 // passenger presentation uses this path; it is never a car transform.
-function anchors(car:Car,side:Side,ground?:number){
+function anchors(car:POSE,side:Side,ground?:number){
   const {x,y,z,w}=car.q
   const u=.388*side,h=.522,d=.677
   const seat=v(
@@ -29,7 +29,7 @@ function inSolid(p:V,s:Solid,margin:number) {
   return Math.abs(dx*Math.cos(h)+dz*Math.sin(h))<s.size.x/2+margin&&
     Math.abs(dx*Math.sin(h)-dz*Math.cos(h))<s.size.z/2+margin
 }
-function clearPath(car:Car,path:V[],objects:Solid[],ignore:string){
+function clearPath(car:POSE,path:V[],objects:Solid[],ignore:string){
   const h=heading(car)
   for(let k=1;k<path.length;k++){
     const segments=Math.max(1,Math.ceil(distance(path[k-1],path[k])/.18))
@@ -42,7 +42,7 @@ function clearPath(car:Car,path:V[],objects:Solid[],ignore:string){
   }
   return true
 }
-export function planService(car:Car,objects:Solid[],start:number,rider:number,name:string,bay:number,exitSide?:Side,stop?:{curb:V;ground:number}):Service|undefined{
+export function planService(car:POSE,objects:Solid[],start:number,rider:number,name:string,bay:number,exitSide?:Side,stop?:{curb:V;ground:number}):Service|undefined{
   const h=heading(car)
   const refuge=stop?.curb??waiting[bay]
   const approach=(side:Side)=>point(car.p,h,side*1.62,-.97)
@@ -70,7 +70,7 @@ export function planService(car:Car,objects:Solid[],start:number,rider:number,na
     for(const path of paths){
       if(!clearPath(car,path,objects,ignore))continue
       const length=path.slice(1).reduce((total,p,i)=>total+distance(path[i],p),0)
-      if(length>7.35)continue
+      if(length>(stop?14:7.35))continue
       return {phase:boarding?'boarding':'alighting',rider,name,bay,start,duration:serviceTicks,elapsed:0,side,
         curb:boarding?curb:path.at(-1)!,door,seat,path}
     }

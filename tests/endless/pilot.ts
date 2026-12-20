@@ -95,8 +95,11 @@ function makePilot(order:Risk[],showcase:boolean,sideways:boolean):(frame:Snapsh
     if(vz>0)approaching=Math.max(approaching,urgency)
     else passing=Math.max(passing,urgency)
    }
-   const bias=1.15*approaching-.68*passing
-   offset+=clamp((bias-offset)*.07,-3/HZ,3/HZ)
+   // Don't run straight through a U-turn. Ease onto the wide right
+   // margin to pass the turning drivers, then return between the lanes.
+   const entry=clamp((station-35)/42,0)*clamp((153-station)/38,0)
+   const bias=(1-entry)*(1.15*approaching-.68*passing)+entry*4.85
+   offset+=clamp((bias-offset)*.07,-5/HZ,5/HZ)
    target.x+=offset
   }
   const error=turn(direction(c.p,target)-facing(c))
