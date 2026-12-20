@@ -30,6 +30,9 @@ export class Rail {
   readonly end:number
   rest=0
   compression=0
+  length:number=profile.spring.rideLength
+  spinRate=0
+  plasticWork=0
   constructor(public index:number,world:R.World,private cell:R.RigidBody){
     const x=this.side=index%2?1:-1, z=this.end=index<2?-1:1
     this.axis=unit(vec(-.30*x,.085,-z))
@@ -54,7 +57,10 @@ export class Rail {
     this.compression=dot(this.axis,sub(this.position(),this.anchor))
     const over=this.compression-this.rest-material.yield
     if(over<=0 ||this.rest>=material.travel) return
+    const before=this.compression-this.rest
     this.rest=Math.min(material.travel,this.rest+dt*material.flow*over)
+    const after=this.compression-this.rest
+    this.plasticWork+=.5*material.stiffness*(before*before-after*after)
     this.joint.configureMotorPosition(this.rest,material.stiffness,material.damping)
     if(this.rest>=material.failed){
       this.wheel.failed=true;this.wheel.contact=false;this.wheel.load=0

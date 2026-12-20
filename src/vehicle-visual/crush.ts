@@ -2,6 +2,7 @@ import { DynamicDrawUsage, type Mesh, Vector3 } from 'three/webgpu'
 import { smooth } from '../art/vehicles/forge'
 import { end, side } from '../art/vehicles/spec'
 import type { Car } from '../contracts'
+import { bindWear } from './wear'
 
 /** Physical shifts are read in the worker's local ground datum. The editor
  * preview, and old tapes lacking rail centers, use nominal rail travel only. */
@@ -41,21 +42,28 @@ export function bindCrush(mesh:Mesh){
   weights[3*i+2]=(.82*buckle-1.02*ridge+.23*Math.sin(26*z+4*x+9*y))*smooth(.54,.9,y)
  }
  if(!mask)return
+ const wear=bindWear(mesh,rest,weights)
+ const lastWear=[0,0,0,0]
  if('setUsage' in attribute)attribute.setUsage(DynamicDrawUsage)
  if('setUsage' in normal)normal.setUsage(DynamicDrawUsage)
  return (dirty:number,active:number,shifts:Vector3[],damage:number[])=>{
   if(!(dirty&mask))return
+  if(wear && lastWear.some((value,i)=>value!==damage[i] && ((1<<i)&mask))){
+   wear(damage)
+   for(let i=0;i<4;i++)lastWear[i]=damage[i]
+  }
   if(mask&active){
    for(let i=0;i<attribute.count;i++){
     const k=i*3,x=rest[k]+datum.x,z=rest[k+2]+datum.z
     const primary=z>0?2:0
     const a=shifts[primary],b=shifts[primary+1]
     const left=weights[k],right=weights[k+1]
-    const fold=weights[k+2]*(left*damage[primary]+right*damage[primary+1])
+    const d=left*damage[primary]+right*damage[primary+1]
+    const fold=weights[k+2]*d
     attribute.setXYZ(i,
-     rest[k]+left*a.x+right*b.x-.067*x*fold,
-     rest[k+1]+left*a.y+right*b.y+.088*fold,
-     rest[k+2]+left*a.z+right*b.z-.03*Math.sign(z)*fold)
+     rest[k]+left*a.x+right*b.x-.102*x*fold,
+     rest[k+1]+left*a.y+right*b.y+.124*fold,
+     rest[k+2]+left*a.z+right*b.z-.048*Math.sign(z)*fold)
    }
    geometry.computeVertexNormals()
   }else{

@@ -1,8 +1,10 @@
 import { HZ } from '../contracts'
 export const profile={
-  id:'strake-rail-v2', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  id:'strake-rail-v3', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
   hz:HZ, substeps:2, iterations:6, pgs:1,
   massKg:{cell:850,corner:100,total:1250},
+  // This allocation is included in the original 100 kg carrier, never added on top.
+  wheel:{reservedKg:18,width:.225,bevel:.025,maxSeparationNs:78,releaseWorkFraction:.2},
   rail:{stiffness:1_450_000, damping:17_500, travel:.395, yield:.032, flow:90,
     failed:.29, intrusion:.36},
   spring:{k:53000,c:4750,bumpStop:290000,radius:.375,rideLength:.335,extension:.393,maxBump:.215},

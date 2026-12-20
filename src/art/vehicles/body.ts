@@ -82,7 +82,7 @@ function shellX(y:number,z:number){
  return lerp(body,flare,lobe(r))
 }
 const relief=(z:number)=>z>0?.039:.009
-const skin=(s:number,z:number,y:number,d=0):P=>{
+export const skin=(s:number,z:number,y:number,d=0):P=>{
  const q=Math.hypot(arch(z),Math.max(0,y-wellY))
  const ratio=Math.max(0,y-wellY)/Math.max(.01,q)
  return [s*(shellX(y,z)+d),y-relief(z)*ratio*(1-smooth(inner,outer,q)),z]

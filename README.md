@@ -2,6 +2,8 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) on desktop in a recent WebGPU browser. All results are unranked and local.
 
+Choose **Watch descent** on the title screen to play the recorded driver through the live simulation. Direct links open the [downhill race](https://nullpriority.com/VRAKE/?watch=descent), [four-delivery shift](https://nullpriority.com/VRAKE/?watch=fare) or [wheel loss from the side](https://nullpriority.com/VRAKE/?watch=wheel&camera=side). A browser may require a click to activate sound. The scripts supply inputs only. Esc pauses, R starts a new manual drive, and replays never replace the personal best.
+
 **Daily Descent** follows one authored 1.5 km course. Drive through the gates, watch for traffic, and decide whether to take the marked jump. A finish saves your personal ghost for the next attempt. A wreck ends the run.
 
 **Fare Frenzy** is a 90-second taxi practice shift. Stop in the starting ring for Nori, then follow the drop-off guidance downhill. Stop in the destination ring for 0.4 seconds. Each delivery banks the fare and refills all three tools. The left launch line offers an aerial route with breakable props. Land on the wheels to keep the stunt bonus. A wreck keeps only your banked points.
@@ -22,7 +24,7 @@ An original single-player driving game set in Tidebreak City. [Play VRAKE](https
 | Pause, controls, restart | Escape, R | Menu | Options |
 | Graphics | F2 or menu | Menu → Graphics | Options → Graphics |
 
-Press and release a controller button to select it. The first press activates the controller. Standard Xbox and PlayStation mappings are supported in code. Physical device coverage varies. Release the triggers and sticks before returning to driving. In the yard and taxi, hold brake near rest to engage reverse. Recovery requires qualifying as stuck, forfeits the active fare, and costs eight seconds. It keeps the damage.
+Press and release a controller button with your game tab focused. The first press selects the device. In **Controls**, confirm the slot and check live input, calibrate neutral and deadzones, or map a nonstandard device. Xbox and PlayStation mappings have synthetic tests. Physical hardware and Bluetooth behavior still need manual checks. Release the triggers and sticks before returning to driving. From neutral a fresh trigger squeeze can take over from the keyboard. In the yard and taxi, hold brake near rest to engage reverse. Recovery requires qualifying as stuck, forfeits the active fare, and costs eight seconds. It keeps the damage and leaves detached wheels in the world.
 
 Use G to cycle personal ghost visibility. P exports the last result or a paused input recording. L loads a local .vrake file from the menu. Dropping it on the game also works. Replay drives a new simulation with the recorded actions. Imported records do not set your personal best.
 
@@ -52,6 +54,18 @@ npm run preview
 
 Verification drives both courses with feedback-controlled actions, encodes the inputs, creates new WASM worlds, then compares complete physics snapshots and mode state from tick zero. It writes practice inputs and telemetry under docs/work/evidence/integration. Serve dist over HTTPS, or use localhost for testing. The Rapier compatibility distribution embeds WASM in the dedicated browser Worker. Jolt is used only for the independent comparison fixture. Three.js WebGPURenderer, TSL materials, GPU effects, Web Audio, keyboard, Gamepad and UI run on the main thread.
 
-The Strake uses a 1,250 kg physical assembly with four translating, permanently shortening suspension carriers. The model is a bounded approximation. Failed wheels lose support. No arbitrary tearing is simulated. Both modes use 120 fixed ticks per second and two physics substeps. Verification here covers unranked practice, with no accounts or public leaderboard.
+The Strake uses a 1,250 kg physical assembly with four translating, permanently shortening suspension carriers. Severe local crush releases an 18 kg wheel from its 100 kg carrier, leaves 82 kg on the car, removes the tire's support and sends a freely colliding body into the same world. Explore the [wheel-loss timeline](https://nullpriority.com/VRAKE/?workshop&impact&view=impact&loss). The model handles bounded corner deformation and wheel loss. It does not simulate arbitrary body tearing. Both modes use 120 fixed ticks per second and two physics substeps. Verification covers unranked practice, with no accounts or public leaderboard.
+
+## Reproduce the film
+
+With Chrome, Node 24, FFmpeg on PATH and a local production preview running, open a second terminal. The film recorder taps only the game tab and its own Web Audio graph. Set CPU_ENCODE=1 if NVENC is unavailable. The default video is 1920 × 1080, timestamped into a 60 fps stream with repeated frames when the browser supplies fewer samples.
+
+```sh
+npm run verify
+node --import tsx tools/wheel.ts docs/work/evidence/integration
+node tools/film.mjs docs/work/evidence/integration/descent.vrake scratch/race
+```
+
+The drive under tests/world/drive.ts steers from observed heading, lane position and upcoming bends. The three traffic actors have distinct meshes, trajectories, and rigid collision bodies. A safe line, an aggressive run and a centerline control are checked separately. To regenerate the bundled demonstrations after a rules change, run tools/package-replays.mjs with Node after generating the three recordings and rebuild the preview.
 
 Code is [MIT licensed](LICENSE). See [art attribution](ART.md) and [third-party notices](public/THIRD-PARTY.txt).

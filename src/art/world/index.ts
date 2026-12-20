@@ -2,7 +2,8 @@ import * as T from 'three/webgpu'
 import type {Environment} from '../../assets'
 import type {Track,V} from '../../contracts'
 import {bays,stops,shelters,point,v,type Streets,location} from '../../world/streets'
-import {Batch,actor,breakable,generator,passenger,label,navy,red,lemon,amber,teal,ivory,concrete,iron,white,paving} from './kit'
+import {Batch,breakable,generator,passenger,label,navy,red,lemon,amber,teal,ivory,concrete,iron,white,paving} from './kit'
+import {createTraffic,resetTraffic,spinTraffic} from '../../traffic'
 import {harbor,shop,tree,crane} from './harbor'
 import {street,terrace,gates,gantry,overlook} from './roads'
 
@@ -146,20 +147,26 @@ export function createEnvironment(track:Track):Environment{
   if(fare)market(facades,root,t,r)
   else gates(t,facades,root)
   root.add(surfaces.mesh('Road '+cell,asphalt),facades.mesh('Landmarks',material))
-  const actors=[0,1,2].map(i=>{
-    const b=new Batch()
-    actor(b,i)
-    const mesh=b.mesh('traffic'+i,material)
-    root.add(mesh)
-    return mesh
-  })
-  function moveTraffic(plan:Track['solids']){
+  const actors=new Map(t.solids.filter(s=>s.kind==='traffic').map(s=>{
+    const group=createTraffic(s)
+    root.add(group)
+    return [s.id,group] as const
+  }))
+  let lastTick=-1
+  const heading=new T.Vector3(),travel=new T.Vector3()
+  function moveTraffic(plan:Track['solids'],tick:number){
     for(const s of plan)if(s.kind==='traffic'){
-      const m=actors[Number(s.id.slice(-1))]
+      const m=actors.get(s.id)!
+      if(tick<lastTick||lastTick<0)resetTraffic(m)
+      else if(tick>lastTick){
+        heading.set(0,0,-1).applyQuaternion(s.q)
+        spinTraffic(m,travel.copy(s.p).sub(m.position).dot(heading))
+      }
       m.position.copy(s.p);m.quaternion.copy(s.q)
     }
+    lastTick=tick
   }
-  moveTraffic(t.solids)
+  moveTraffic(t.solids,0)
   const props=t.solids.filter(s=>s.kind==='prop').map(s=>{
     const b=new Batch()
     breakable(b,s.family==='crate')
@@ -183,7 +190,7 @@ export function createEnvironment(track:Track):Environment{
   goal.visible=false;root.add(goal)
   return {root,
     apply({traffic,car,hud}){
-      moveTraffic(traffic)
+      moveTraffic(traffic,hud.tick)
       for(const p of props){
         if(car.broken.includes(p.s.id)){
           if(p.brokenAt<0)p.brokenAt=hud.tick
@@ -208,10 +215,13 @@ export function createEnvironment(track:Track):Environment{
     },
     dispose(){
       root.removeFromParent()
+      const disposed=new Set<T.BufferGeometry|T.Material>()
       root.traverse(o=>{
         if(!(o instanceof T.Mesh))return
-        o.geometry.dispose()
-        if(o.material!==material&&o.material!==asphalt){o.material.map?.dispose();o.material.dispose()}
+        if(!disposed.has(o.geometry)){o.geometry.dispose();disposed.add(o.geometry)}
+        if(o.material!==material&&o.material!==asphalt&&!disposed.has(o.material)){
+          o.material.map?.dispose();o.material.dispose();disposed.add(o.material)
+        }
       })
       material.dispose();asphalt.dispose();aggregate.dispose()
     }

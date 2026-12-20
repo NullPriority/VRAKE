@@ -2,22 +2,23 @@ import { tau, type Finish, type P, type Part, type UV } from './forge'
 import {strake} from './spec'
 
 /**
- * Two indexed parts per corner. X is wheel spin, +Y is 12 o'clock.
+ * Spinning rim and brake disc plus the steered caliper. X is wheel spin, +Y is 12 o'clock.
  * All sections below use fractions of the tire half-width and tire radius.
  * This keeps the tire tread, flange and hub inside the same physical sweep.
  */
-export function wheel(rotor:Part,carrier:Part,sign:number){
+export function wheel(rotor:Part,carrier:Part,sign:number,disc:Part=rotor){
  const R=strake.tireRadius,W=strake.tireWidth*.5
  const radial=(x:number,r:number,a:number):P=>[sign*W*x,R*r*Math.cos(a),R*r*Math.sin(a)]
  const offset=(x:number,r:number,a:number,t:number):P=>
   [sign*W*x,R*(r*Math.cos(a)-t*Math.sin(a)),R*(r*Math.sin(a)+t*Math.cos(a))]
  // An indexed periodic strip avoids a lighting seam across the wheels at twelve o'clock.
+ let lathe=rotor
  const ring=(finish:Finish,section:UV[],n=48)=>{
-  const base=rotor.positions.length/3
-  for(const [x,r] of section)for(let j=0;j<n;j++)rotor.vertex(radial(x,r,j*tau/n),finish)
+  const base=lathe.positions.length/3
+  for(const [x,r] of section)for(let j=0;j<n;j++)lathe.vertex(radial(x,r,j*tau/n),finish)
   for(let i=0;i<section.length-1;i++)for(let j=0;j<n;j++){
    const a=base+n*i+j,b=base+n*i+(j+1)%n
-   rotor.indices.push(a,b,b+n,a,b+n,a+n)
+   lathe.indices.push(a,b,b+n,a,b+n,a+n)
   }
  }
  // Tune the authored finish locally, including reflected light in the barrel and
@@ -69,14 +70,16 @@ export function wheel(rotor:Part,carrier:Part,sign:number){
  ring('aluminum',[[.918,.755],[.943,.761],[.937,.77]])
  ring('tread',[[.937,.77],[.932,.782]])
  // The brake disc and bell turn with the wheel, while the caliper follows steering.
- shade(rotor,[.24,.27,.34],()=>ring('steel',[[-.24,.31],[-.24,.535],[-.212,.551],[-.005,.551],[.013,.541],[.013,.322]],36),.54,.3)
+ lathe=disc
+ shade(disc,[.24,.27,.34],()=>ring('steel',[[-.24,.31],[-.24,.535],[-.212,.551],[-.005,.551],[.013,.541],[.013,.322]],36),.54,.3)
  ring('graphite',[[.008,.34],[.058,.308],[.074,.236],[.254,.193],[.299,.016]],24)
  ring('tread',[[-.3,.004],[-.29,.262],[-.35,.65]],24)
  for(let i=0;i<18;i++){
   const a=tau*i/18
-  dot(rotor,'black',a,.49,.019,.0094,5)
-  dot(rotor,'black',a+.092,.414,.019,.008,5)
+  dot(disc,'black',a,.49,.019,.0094,5)
+  dot(disc,'black',a+.092,.414,.019,.008,5)
  }
+ lathe=rotor
  // Forged five-lobed hub and a two-stage cap. Dark pockets retain the five hex heads.
  const nickel:P=[2.8,2.4,1.95]
  shade(rotor,nickel,()=>ring('graphite',[[.257,.168],[.34,.247],[.453,.238],[.517,.144],[.516,.092]],30))

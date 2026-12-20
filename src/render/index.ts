@@ -12,6 +12,9 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
  const gfx=await setScene(scene,camera,canvas,text=>{fault.textContent=text;fault.hidden=false})
  const chase=new Chase(camera)
  const input=new Adapter(()=>menu.state==='driving'&&!panel.open,navigate)
+ const toast=document.createElement('div')
+ toast.className='vr-pad-toast';toast.hidden=true;toast.setAttribute('role','status');app.append(toast)
+ let lastStatus=input.feedback,linger=0
  const menu=new GameMenu(app,callbacks,input,()=>toggle(true))
  const hud=new DrivingHud(app)
  const panel=new Workbench(app,gfx.hardware.backend,()=>toggle(false))
@@ -25,6 +28,11 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
   callbacks.graphics(open)
  }
  function navigate(n:Nav){
+  if(input.mapper||input.testing){
+   if(n==='back'||n==='menu')input.stopTest()
+   else if(n==='ok'&&input.mapper?.optional)input.finishMapping()
+   return
+  }
   if(n==='graphics'){toggle(!panel.open);return}
   if(panel.open){
    if(n==='back'||n==='menu')toggle(false)
@@ -59,8 +67,12 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
     if(menu.state==='driving'&&!panel.open)hud.update(f,input.pad?input.family:'Keyboard',best)
    }
    menu.update(f)
+   if(lastStatus!==input.feedback){
+    lastStatus=input.feedback;toast.textContent=lastStatus;linger=2.25
+   }
+   linger-=dt;toast.hidden=panel.open||menu.state!=='driving'||linger<=0
    gfx.draw(f,menu.state==='home')
   },
-  info:()=>({...gfx.info(),preset:panel.name,modified:panel.modified,input:input.pad?input.family:'Keyboard',controller:input.status})
+  info:()=>({...gfx.info(),preset:panel.name,modified:panel.modified,input:input.pad?input.family:'Keyboard',controller:input.feedback,pad:input.diagnostics()})
  }
 }

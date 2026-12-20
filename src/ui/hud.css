@@ -80,6 +80,8 @@
 .vr-readout strong {font:italic 900 clamp(33px,6.7vmin,74px)/1 var(--bold);letter-spacing:-.06em;padding-right:.08em}
 .vr-readout span {font:800 clamp(10px,1.54vmin,17px)/1 "Segoe UI",Arial,sans-serif;text-transform:uppercase;letter-spacing:.12em;color:#b9d3d7;white-space:pre}
 .vr-failure {position:absolute;bottom:calc(100% + .5em);right:0;width:max-content;max-width:16em;color:var(--paper);background:#702e20f7;border-right:.35em solid var(--accent);padding:.48em .72em;font-size:.85em}
+.vr-failure.vr-loss {background:#8c291c;border-color:#ffac72;font-weight:800}
+.vr-hub:not(.vr-gone) path,.vr-hub.vr-gone rect {display:none}
 .vr-center {position:absolute;bottom:var(--edge);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.42em}
 .vr-hint {white-space:pre;color:var(--paper);background:var(--glass);padding:.52em .84em;font-weight:700;font-size:.82em}
 .vr-tools {gap:.19em;filter:drop-shadow(0 2px 4px #07233236)}

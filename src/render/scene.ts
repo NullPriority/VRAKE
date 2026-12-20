@@ -4,6 +4,7 @@ import {bloom} from 'three/addons/tsl/display/BloomNode.js'
 import {lightBox} from '../lighting'
 import {type Settings,daylight} from '../dev/graphics/settings'
 import {sparks} from './sparks'
+import {traces} from './traces'
 import type {Snapshot,Track} from '../contracts'
 
 function fields(source?:object){
@@ -66,6 +67,7 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
  pipe.outputNode=vec4(rgb.mul(edge.mul(falloff).oneMinus()).max(0),1)
  const mats=new Set<T.MeshStandardNodeMaterial>()
  const fx=webgpu?sparks(renderer,scene):null
+ const tireFX=traces(scene,camera)
  const sunDir=new T.Vector3()
  let active={...daylight},resize=0,frame=0,warm='Loading',pending=false
  const res=()=>{
@@ -116,6 +118,7 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    })
    apply(active)
    fx?.reset()
+   tireFX.reset()
    warm='Preparing scene'
    // Prime the complete node graph behind the launch UI, before the Worker starts accepting input.
    canvas.style.visibility='hidden'
@@ -133,11 +136,12 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
     sun.target.position.copy(f.car.p)
     sun.position.copy(sun.target.position).add(sunDir)
     fx?.apply(f,active.particles)
+    tireFX.apply(f)
    }
    pipe.render();frame++
    if(canvas.style.visibility==='hidden')canvas.style.visibility=''
   },
   status:()=>pending?'Preparing buffers':warm,
-  info:()=>({...hardware,frame,settings:active,sparks:fx?.info(),memory:{...renderer.info.memory},drawCalls:renderer.info.render.drawCalls,triangles:renderer.info.render.triangles,warm,pending})
+  info:()=>({...hardware,frame,settings:active,sparks:fx?.info(),traces:tireFX.info(),memory:{...renderer.info.memory},drawCalls:renderer.info.render.drawCalls,triangles:renderer.info.render.triangles,warm,pending})
  }
 }

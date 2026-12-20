@@ -15,12 +15,14 @@ export class Chase{
  private kick=0
  private time=0
  private dirty=true
+ private side=false
  private ray=new T.Ray()
  private invRay=new T.Ray()
  private local=vec()
  private hits:{box:T.Box3;into:T.Matrix4}[]=[]
  constructor(readonly camera:T.PerspectiveCamera){}
  track(t:Track){
+  this.side=t.mode==='yard'&&typeof location!=='undefined'&&new URLSearchParams(location.search).get('camera')==='side'
   this.hits=t.solids.filter(s=>s.kind==='road'||s.kind==='wall').map(s=>{
    const half=vec().copy(s.size).multiplyScalar(.5).addScalar(.18)
    return {box:new T.Box3(half.clone().negate(),half),into:new T.Matrix4().makeRotationFromQuaternion(this.q.copy(s.q)).setPosition(s.p.x,s.p.y,s.p.z).invert()}
@@ -49,13 +51,22 @@ export class Chase{
    look.copy(actor);look.y+=.72
    camera.lookAt(look)
    this.dirty=true
+  }else if(this.side){
+   if(camera.view?.enabled)camera.clearViewOffset()
+   camera.position.set(6,1.6,-1.8).add(actor)
+   look.copy(actor);look.y+=.59
+   camera.fov=47
+   camera.lookAt(look)
+   this.dirty=true
   }else{
    if(camera.view?.enabled)camera.clearViewOffset()
    const speed=Math.min(1,car.speed/33),blend=this.dirty?1:1-Math.exp(-dt*9)
    const face=fwd.set(0,0,-1).applyQuaternion(this.q)
    const heading=Math.atan2(face.x,-face.z)
    const travel=Math.atan2(car.v.x,-car.v.z)
-   const follow=car.airborne&&car.speed>6?travel:car.speed>7&&!car.reverse?damp(heading,travel,.23):heading
+   const slip=Math.abs(Math.atan2(Math.sin(travel-heading),Math.cos(travel-heading)))
+   const slide=T.MathUtils.smoothstep(slip,.28,.6)*(1-T.MathUtils.smoothstep(slip,1.15,1.95))
+   const follow=car.airborne&&car.speed>6?travel:car.speed>7&&!car.reverse?damp(heading,travel,.23+.32*slide):heading
    this.bearing=damp(this.bearing,follow,blend)
    const grade=car.airborne?0:T.MathUtils.clamp(-face.y,-.15,.15)
    // Track the approximate shell centre during a tumble, rather than a rotating contact datum.

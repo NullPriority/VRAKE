@@ -2,6 +2,7 @@ import type {Screen,Callbacks} from '../presentation'
 import {HZ,type Mode,type Snapshot} from '../contracts'
 import type {Adapter,Nav} from '../input'
 import './menu.css'
+import {padConsole,calibrator,showPad} from './inputs'
 
 const logo=`<svg viewBox="0 0 490 95" role="img" aria-label="VRAKE" class="vr-logo">
 <g transform="translate(22,4) skewX(-14)" fill="currentColor" fill-rule="evenodd">
@@ -55,16 +56,18 @@ export class GameMenu{
   this.root.addEventListener('click',e=>{
    const b=(e.target as Element).closest('button')
    if(!b)return
+   if(b.dataset.pad){calibrator(this.input,b.dataset.pad);return}
    const mode=b.dataset.play as Mode|undefined
    if(mode){this.calls.start(mode);return}
    switch(b.dataset.go){
+    case 'watch': this.calls.watch();break
     case 'resume': this.calls.resume();break
     case 'again': this.calls.start(this.mode);break
     case 'home': this.calls.home();break
     case 'graphics': this.graphics();break
     case 'sound': this.mute=!this.mute;this.calls.mute(this.mute);b.innerHTML=this.sound();break
-    case 'controls': this.help=true;this.paint();break
-    case 'back': this.help=false;this.paint();break
+    case 'controls': this.input.clear();this.help=true;this.paint();break
+    case 'back': this.input.stopTest();this.help=false;this.paint();break
     case 'inverse': this.input.inverse=!this.input.inverse;this.options();break
     case 'dedicated': this.input.dedicated=!this.input.dedicated;this.options();break
     case 'glyphs': {
@@ -75,6 +78,7 @@ export class GameMenu{
   })
  }
  screen(state:Screen,mode:Mode,best:number|null){
+  if(this.help)this.input.stopTest()
   this.state=state;this.mode=mode;this.help=false;this.best=best
   this.paint()
  }
@@ -95,6 +99,10 @@ export class GameMenu{
  }
  move(n:Nav){
   if(n==='ok'){this.cursor?.click();return}
+  const option=this.cursor?.dataset.pad
+  if((n==='left'||n==='right')&&option&&['mode','deadzone','triggerZone'].includes(option)){
+   calibrator(this.input,option,n==='left'?-1:1);return
+  }
   const list=Array.from(this.root.querySelectorAll('button'))
   if(!list.length)return
   const i=list.indexOf(this.cursor as HTMLButtonElement),dir=n==='up'||n==='left'?-1:1
@@ -109,7 +117,7 @@ export class GameMenu{
   this.cursor=null
   if(this.root.hidden){this.root.replaceChildren();return}
   if(this.help){
-   this.root.innerHTML='<div class="vr-sheet">'+instructions+'</div>';this.options()
+   this.root.innerHTML='<div class="vr-sheet"><div class="vr-options-wrap">'+instructions+padConsole+'</div></div>';this.options()
   }else{
    const nav=`<nav><button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Graphics <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
    const front=state==='home'
@@ -119,7 +127,7 @@ export class GameMenu{
    <div class="vr-selector">${front?tile('descent','Time trial · Local ghost')+tile('fare','90 seconds · Taxi shift')+tile('yard','Free drive · Stunt ramp'):
     (state==='pause'?simple('resume','Resume'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
    ${nav}</div>
-   <div class="vr-footer"><span data-controller></span><span>Unranked practice</span></div>
+   <div class="vr-footer"><span data-controller></span>${front?'<button data-go="watch"><i></i> Watch descent</button>':''}<span>Unranked practice</span></div>
    ${front?'<div class="vr-badge"><b>04</b><div>Strake S4<small>Sport sedan</small></div></div>':''}`
   }
   this.select(this.root.querySelector('button'))
@@ -132,7 +140,8 @@ export class GameMenu{
    const el=this.root.querySelector('[data-'+k+']')
    if(el&&el.textContent!==text)el.textContent=text
   }
-  set('controller',this.input.status)
+  set('controller',this.input.feedback)
+  if(this.help)showPad(this.root,this.input)
   if(this.help||this.state==='home'||!frame)return
   const {hud}=frame, loss=hud.status==='wrecked'||hud.status==='timeout'
   set('title',this.state==='pause'?'Paused':loss?(hud.status==='wrecked'?'Wrecked':'Time up'):this.mode==='fare'?'Shift over':'Finish')

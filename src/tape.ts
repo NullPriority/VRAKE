@@ -2,7 +2,7 @@ import {encode,decode,FRAME_BYTES} from './codec'
 import type {Actions,Mode,Snapshot} from './contracts'
 import {HZ} from './contracts'
 import {profile} from './sim/profile'
-export const ruleId='tidebreak-01.2/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
+export const ruleId='tidebreak-02.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
 const key=(m:Mode)=>'vrake.run.'+m+'.'+ruleId
 type PoseSample=[number,number,number,number,number,number,number,number]
 export type Recording={rules:string; mode:Mode; lane:number; scope:'personal/local';ticks:number;score:number;status:string;inputs:string;poses:PoseSample[]}

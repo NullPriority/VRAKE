@@ -93,8 +93,14 @@ function descent(t:Streets){
   t.finish=marker('leg8.0')+88
   t.sectors=[18,marker('arc1.1'),marker('leg3.1'),marker('leg4.1'),marker('leg5.1'),marker('leg5.1')+53,
     marker('leg6.1'),marker('leg7.1'),marker('leg8.1'),t.finish].map((at,i)=>({name:names[i],at}))
-  const ramp=at(t,marker('leg5.1')+79,-4.65)
-  road(t,'leap-lowerworks',ramp.p,point(ramp.p,ramp.h,0,12,1.54),5.5)
+  // A continuously supported fast lane remains open to the right.
+  const ramp=at(t,marker('leg5.1')+73,-4.65)
+  let lip=ramp.p
+  for(const [i,slope] of [-.06,.035,.145,.21].entries()){
+    const next=point(lip,ramp.h,0,6,6*slope)
+    road(t,'leap-lowerworks.'+i,lip,next,5.5)
+    lip=next
+  }
   for(const [i,s,x,f] of [[1,75,6,0],[1,80,6,1],[2,28,-5.7,1],[3,66,4.4,0],[4,34,-6,0],[5,63,-4,1],[6,27,4,0],[6,31,4,0],[6,35,4,1],[7,58,-5.6,1],[8,38,-5,0]]) {
     const a=at(t,marker('leg'+i+'.1')+s,x)
     item(t,a.p,a.h,f?'sign':'crate')
@@ -171,14 +177,37 @@ function circuit(s:number) {
   const p=onRoad(pos.x,pos.z)
   return {p,h,g:Math.atan((height(pos.z-.4*Math.cos(h))-height(pos.z+.4*Math.cos(h)))/.8)}
 }
+const change=(s:number,from:number,to:number)=>{
+  const u=Math.max(0,Math.min(1,(s-from)/(to-from)))
+  return u*u*(3-2*u)
+}
+/** Metres along the road centreline. These are target poses for finite-mass
+ * steering servos, never corrections applied directly to dynamic transforms.
+ * The pickup moves left, the shuttle pulls out at the shelf and the small
+ * hatch climbs the opposing lane. Timing never depends on the player's pace. */
+export function descentPlan(t:Streets,i:number,seconds:number){
+  const s=i===0?Math.min(t.finish+20,59+9*seconds):
+          i===1?Math.min(t.finish+40,313+7.5*seconds):
+          Math.max(22,1509-8.1*seconds)
+  const lane=(d:number)=>i===0?3-4.28*change(d,73,111)+4.23*change(d,160,221):
+    i===1?-3.45+4.56*change(d,400,447)+1.9*change(d,520,567):
+    -3.26+1.92*change(d,992,1072)-1.92*change(d,1130,1190)+3.51*(change(d,765,806)-change(d,886,937))
+  const offset=(d:number)=>{
+    const base=at(t,d)
+    // Tangent smoothing avoids lateral snaps at arc chord boundaries.
+    const yaw=direction(at(t,d-5).p,at(t,d+5).p)
+    return point(base.p,yaw,lane(d))
+  }
+  const f=i===2?-1:1
+  const back=offset(s-3*f),ahead=offset(s+3*f)
+  return {p:offset(s),h:direction(back,ahead),g:Math.atan2(ahead.y-back.y,distance(back,ahead))}
+}
 export function trafficAt(t:Streets,tick:number):Solid[]{
   return [0,1,2].map(i=>{
-    const s=[88,390,777][i]+[7.6,8.5,7][i]*tick/HZ
     const {p,h,g}=t.mode==='fare'?circuit(53+i*160+tick*7.8/HZ):
-      at(t,Math.min(s,t.finish+28+i*15),i===0?-3.25:3.25)
+      descentPlan(t,i,tick/HZ)
     const size=[v(1.86,1.56,4.1),v(2.05,2.15,5.2),v(1.74,1.45,3.8)][i]
-    const yaw=t.mode==='descent'?direction(at(t,Math.min(s,t.finish+28+i*15)-6).p,at(t,Math.min(s,t.finish+28+i*15)+6).p):h
-    return box('traffic'+i,'traffic',point(p,yaw,0,0,size.y/2+.08),size,yaw,g)
+    return box('traffic'+i,'traffic',point(p,h,0,0,size.y/2+.08),size,h,g)
   })
 }
 export function buildStreets(mode:Mode):Streets{

@@ -1,4 +1,5 @@
 import {neutral,type Actions,type Snapshot} from '../contracts'
+import {load,save,normalize,Mapper,centered,identity,standard,type Profile} from './profile'
 export type Nav='back'|'menu'|'up'|'down'|'left'|'right'|'ok'|'graphics'|'restart'|'horn'
 const keys:Record<string,Nav>={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok'}
 const bindings=['KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyI','KeyK','KeyQ','KeyE','Digit1','Digit2','Digit3','KeyT','KeyH','Space']
@@ -8,7 +9,7 @@ export function stick(x:number,y:number,dead=.12){
  const s=(Math.min(1,mag)-dead)/(1-dead)/mag
  return [x*s,y*s]
 }
-export const trigger=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,(v-.02)/.98)):0
+export const trigger=(v:number,zone=.02)=>Number.isFinite(v)?Math.max(0,Math.min(1,(v-zone)/(1-zone))):0
 const bit=(n:number,i:number)=>!!(n&(1<<i))
 const label=(id:string)=>/sony|dualshock|dualsense|playstation|054c/i.test(id)?'PlayStation':/xbox|xinput/i.test(id)?'Xbox':'Standard'
 export class Adapter{
@@ -17,6 +18,16 @@ export class Adapter{
  private edges=new Set<string>()
  private air=false
  private active=-1
+ private fixed=false
+ slots:Gamepad[]=[]
+ raw:Gamepad|null=null
+ mapped:Gamepad|null=null
+ profile:Profile|null=null
+ mode:'Auto'|'Keyboard'|'Controller'='Auto'
+ testing=false
+ mapper:Mapper|null=null
+ message=''
+ private wake=true
  private signature=''
  private last=0
  private armed=false
@@ -31,6 +42,15 @@ export class Adapter{
  deadzone=.12
  glyphs='Auto'
  get pad(){return this.source==='pad'}
+ get device(){return this.active}
+ get ready(){return this.armed}
+ get feedback(){
+  if(!this.mapped)return this.status
+  if(this.mode==='Keyboard')return 'Keyboard selected · Controller idle'
+  if(this.testing)return 'Input test · Press Menu or Esc to exit'
+  if(!this.armed)return this.layout+' · Center the stick and release all controls'
+  return this.pad?this.status:this.layout+' ready · Press a button or squeeze RT / R2'
+ }
  get family(){return this.glyphs==='Auto'?this.layout:this.glyphs}
  get buttons(){return !this.pad?['1','2','3','T','Esc']:this.family==='PlayStation'?['×','○','△','↓','Options']:this.family==='Xbox'?['A','B','Y','↓','Menu']:['↓','→','↑','D↓','Menu']}
  constructor(private driving:()=>boolean,private nav:(n:Nav)=>void){}
@@ -59,6 +79,7 @@ export class Adapter{
   document.addEventListener('visibilitychange',()=>this.clear())
  }
  press(key:string){
+  if(this.mode==='Controller'&&this.mapped)return
   if(this.pad){this.clear();this.source='keyboard'}
   this.held.add(key);this.edges.add(key)
   if(key==='KeyH')this.nav('horn')
@@ -69,44 +90,119 @@ export class Adapter{
   this.air=false;this.last=0;this.armed=false;this.dir='';this.repeat=0
  }
  private release(){
-  if(this.pad)this.clear()
+  if(this.pad||this.active!==-1)this.clear()
+  this.raw=this.mapped=this.profile=this.mapper=null
+  this.testing=false;this.fixed=false;this.wake=true
   this.source='keyboard';this.active=-1;this.signature='';this.status='Controller disconnected · Keyboard ready'
  }
  refresh():Gamepad|null{
   try{return this.choose(navigator.getGamepads())}
-  catch{this.release();this.status='Controller access unavailable';return null}
+  catch{this.slots=[];this.release();this.status='Controller access unavailable · Open in a secure tab';return null}
  }
  choose(slots:ReadonlyArray<Gamepad|null>):Gamepad|null{
-  let good:Gamepad|undefined,foreign=false
-  for(const g of slots){
-   if(!g?.connected)continue
-   if(g.mapping!=='standard'||g.buttons.length<16||g.axes.length<2||!g.axes.slice(0,2).every(x=>Number.isFinite(x)&&Math.abs(x)<=1)||!g.buttons.slice(0,16).every(b=>b&&Number.isFinite(b.value)&&b.value>=0&&b.value<=1)){foreign=true;continue}
-   if(!good||g.index===this.active)good=g
+  this.slots=slots.filter((g):g is Gamepad=>!!g?.connected&&!!g.axes&&!!g.buttons)
+  let good=this.slots.find(g=>g.index===this.active)
+  if(!this.fixed&&!this.pad&&!this.testing&&!this.mapper){
+   const awake=this.slots.find(g=>g.mapping==='standard'&&g.buttons.some(b=>b.pressed||b.value>.4))
+   good=awake??(good?.mapping==='standard'?good:this.slots.find(g=>g.mapping==='standard')??good)
   }
+  good??=this.slots[0]
   if(!good){
    if(this.active!==-1)this.release()
-   if(foreign)this.status='Mapping needed · Use keyboard or a standard controller'
    return null
   }
-  const sign=[good.index,good.id,good.buttons.length,good.axes.length].join('|')
+  const sign=good.index+'/'+identity(good)
   if(sign!==this.signature){
    this.release();this.active=good.index;this.signature=sign;this.layout=label(good.id)
-   this.status=this.layout+' controller ready'
+   this.profile=load(good);this.deadzone=this.profile?.deadzone??.12
   }
-  return good
+  this.raw=good
+  const prev=this.mapped
+  this.mapped=this.profile?normalize(good,this.profile):null
+  if(!this.mapped){
+   if(prev){this.source='keyboard';this.clear()}
+   this.status=this.profile?'Incomplete gamepad input · Check Controls':'Mapping needed · Open Controls'
+  }else this.status=this.layout+(this.profile?.custom?' custom':'')+' controller ready'
+  return this.mapped
+ }
+ cycleDevice(){
+  if(!this.slots.length)return
+  const index=this.slots.findIndex(g=>g.index===this.active)
+  this.release()
+  this.active=this.slots[(index+1)%this.slots.length].index
+  this.fixed=true;this.choose(this.slots);this.fixed=true
+  if(this.mapped)this.setMode('Controller')
+ }
+ setMode(mode:Adapter['mode']){
+  this.clear();this.mode=mode
+  this.source=mode!=='Keyboard'&&!!this.mapped?'pad':'keyboard'
+ }
+ private apply(p:Profile|null,description:string){
+  if(!this.raw)return
+  this.profile=p;this.deadzone=p?.deadzone??.12
+  this.mapped=p?normalize(this.raw,p):null
+  this.message=description+(save(this.raw,p)?' · Saved locally':' · Session only')
+  this.setMode(this.mode)
+ }
+ calibrate(){
+  if(!this.raw||!this.profile){this.message='Map a controller first';return}
+  const p=centered(this.raw,this.profile)
+  if(!p){this.message='Release both triggers, buttons and sticks before calibration';return}
+  this.apply(p,'Center measured')
+ }
+ tune(key:'deadzone'|'triggerZone',d:number){
+  if(!this.profile)return
+  const lo=key==='deadzone'?.04:0, hi=key==='deadzone'?.4:.2
+  const n=Math.round((this.profile[key]+d*.02)*100)/100
+  this.apply({...this.profile,[key]:n<lo?hi:n>hi?lo:n},'Deadzone changed')
+ }
+ reset(){
+  this.stopTest()
+  this.glyphs='Auto';this.dedicated=this.inverse=false;this.mode='Auto'
+  if(this.raw)this.apply(this.raw.mapping==='standard'?standard():null,'Controller reset')
+ }
+ startMapping(){
+  if(!this.raw){this.message='Press a controller button first';return}
+  this.testing=false;this.clear();this.mapper=new Mapper(this.raw)
+ }
+ finishMapping(){
+  if(this.mapper){this.apply(this.mapper.profile,'Custom layout ready');this.mapper=null}
+ }
+ stopTest(){this.testing=false;this.mapper=null;this.clear();this.message=''}
+ diagnostics(){
+  return {mode:this.mode,source:this.source,armed:this.armed,profiles:this.slots.length,device:this.active,
+   calibrated:!!this.profile?.custom,axes:this.mapped?.axes.slice(0,2),pedals:this.mapped?.buttons.slice(6,8).map(b=>b.value)}
  }
  sample(dt:number,air:boolean,g:Gamepad|null=this.refresh()):Actions{
   const a=neutral()
   if(!this.focused)return a
+  if(this.mapper&&this.raw){if(this.mapper.read(this.raw))this.finishMapping();return a}
+  if(this.testing){
+   if(g?.buttons[9].pressed)this.stopTest()
+   return a
+  }
   let mask=0
   if(g){
    for(let i=0;i<16;i++)if(g.buttons[i].pressed||g.buttons[i].value>.52)mask|=1<<i
    const [x,y]=stick(g.axes[0],g.axes[1],this.deadzone)
-   const brake=trigger(g.buttons[6].value),throttle=trigger(g.buttons[7].value)
+   const zone=this.profile?.triggerZone??.02
+   const brake=trigger(g.buttons[6].value,zone),throttle=trigger(g.buttons[7].value,zone)
    const rise=mask&~this.last;this.last=mask
+   if(this.wake){
+    this.wake=false
+    if(this.mode==='Controller'||this.mode==='Auto'&&(mask||throttle>.08||brake>.08)){
+     this.clear();this.source='pad'
+    }
+   }
    if(!this.armed){this.armed=!mask&&!x&&!y&&!brake&&!throttle}
-   else if(!this.pad&&rise){
-    this.clear();this.source='pad';return a
+   else if(!this.pad&&this.mode!=='Keyboard'&&(rise||throttle>.08||brake>.08)){
+    this.clear();this.source='pad'
+    // A fresh trigger squeeze can drive immediately, but never consumes a tool.
+    if(!(mask&~192)&&(throttle>.08||brake>.08)&&this.driving()){
+     this.armed=true;this.last=mask
+     return {...a,steer:x,throttle,brake}
+    }
+    return a
    }else if(this.pad){
     if(bit(rise,9)){this.nav('menu');return a}
     if(!this.driving()){

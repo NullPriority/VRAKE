@@ -6,12 +6,13 @@ import {profile,dt} from './profile'
 import {Rail,dynamic,coreOffset,environment,group,shell} from './rail'
 import {Contacts} from './contacts'
 import {snapshot} from './snapshot'
+import {detach,wheelPose,type Debris} from './detach'
 export {profile}
 
 const zero=vec(), UP=vec(0,1,0), forward=vec(0,0,-1)
 const inventory=()=>({kick:true,clamp:true,trim:true})
 const pose=(b:R.RigidBody)=>({p:b.translation(),q:b.rotation()})
-const state=(b:R.RigidBody)=>({p:b.translation(),v:b.linvel(),w:b.angvel()})
+const state=(b:R.RigidBody)=>({p:b.worldCom(),v:b.linvel(),w:b.angvel()})
 function velocity(s:ReturnType<typeof state>,point:V){return sum(s.v,cross(s.w,sub(point,s.p)))}
 type Traffic={body:R.RigidBody; target:Solid}
 type Part={id:string; shape:R.Collider;body:R.RigidBody}
@@ -23,6 +24,8 @@ export class Simulation implements Physics {
   readonly world=new R.World(vec(0,-9.81,0))
   readonly cell:R.RigidBody
   readonly rails:Rail[]
+  readonly debris:Debris[]=[]
+  epoch=0
   readonly parts:Part[]=[]
   readonly solids=new Map<number,Solid>()
   readonly actors=new Map<string,Traffic>()
@@ -129,11 +132,13 @@ export class Simulation implements Physics {
     const steerAxis=rotate(rotation,vec(-Math.sin(steer),0,-Math.cos(steer)))
     const cast=!wheel.failed&&up.y>.25&&this.world.castShape(mount,identity,scale(up,-1),
       this.tire,0,spring.extension,true,R.QueryFilterFlags.EXCLUDE_SENSORS,group)
-    const valid=cast&&cast.normal1.y>.35&&dot(up,cast.normal1)>.42
+    const valid=cast&&cast.normal1.y>.35&&dot(up,cast.normal1)>.42&&this.solids.has(cast.collider.handle)
     const length=valid?cast.time_of_impact:spring.extension
-    const center=sub(mount,scale(up,Math.max(spring.maxBump,length)))
+    r.length=Math.max(spring.maxBump,length)
+    const center=sub(mount,scale(up,r.length))
     wheel.center=sum(coreOffset,rotate(invert(q),sub(center,this.cell.translation())))
     wheel.contact=false; wheel.load=0
+    wheel.contactPoint=undefined;wheel.lateralSlip=wheel.slipSpeed=0;wheel.locked=false
     if(!valid||!cast)return false
     const surface=this.solids.get(cast.collider.handle)!
     const n=cast.normal1
@@ -149,8 +154,13 @@ export class Simulation implements Physics {
     if(!load)return false
     const right=unit(cross(steerAxis,n)), heading=cross(n,right)
     const long=dot(v,heading), lateral=dot(v,right)
-    wheel.spin=(wheel.spin-long*dt/spring.radius)%(2*Math.PI)
     const lock=r.index>=2&&a.handbrake
+    wheel.contactPoint=point
+    wheel.lateralSlip=lateral
+    wheel.locked=lock&&Math.abs(long)>.3
+    wheel.slipSpeed=Math.sqrt(lateral*lateral+(wheel.locked?long*long:0))
+    r.spinRate=wheel.locked?0:-long/spring.radius
+    wheel.spin=(wheel.spin+r.spinRate*dt)%(2*Math.PI)
     const brake=!this.reverse&&a.brake>0||a.throttle>0&&long<-.4
     const drive=this.reverse?(long>-9?-a.brake*1750:0):a.throttle*2410
     const longitudinal=lock||brake?-clamp(long*19500,(lock||long<-.4?1:a.brake)*4000)
@@ -212,13 +222,14 @@ export class Simulation implements Physics {
         const speed=mmps/1000
         const impulse=Math.min(policy.capNs,speed*(s.family==='sign'?policy.signImpulseKg:policy.crateImpulseKg))
         strikes.push({body,normal,event:{part,id:s.id,speed,point,direct,impulse,
-          tick:this.tick,substep:this.contacts.substep,epoch:0}})
+          tick:this.tick,substep:this.contacts.substep,epoch:this.epoch}})
       })
     }
     for(const part of this.parts)test(part.id,part.shape,part.body,true)
     for(const [id,a] of this.actors)test(id,a.body.collider(0),a.body,false)
+    for(const d of this.debris)test('detached'+d.index,d.collider,d.body,false)
     // Earliest substep wins. Ties within a substep use stable parent and
-    // part IDs. Carriers never detach in this fixed-topology profile.
+    // part IDs. Capture credit before the substep's separation boundary.
     const cmp=(a:string,b:string)=>a===b?0:a<b?-1:1
     strikes.sort(({event:a},{event:b})=>cmp(a.id,b.id)||cmp(a.part,b.part))
     for(const {body,normal,event} of strikes){
@@ -236,6 +247,7 @@ export class Simulation implements Physics {
     const before=new Map<R.RigidBody,ReturnType<typeof state>>()
     for(const {body} of this.parts)before.set(body,state(body))
     for(const a of this.actors.values())before.set(a.body,state(a.body))
+    for(const d of this.debris)before.set(d.body,state(d.body))
     this.world.step()
     this.hull=this.roof=false; this.blocked=undefined
     for(const r of this.rails)r.integrate()
@@ -265,6 +277,20 @@ export class Simulation implements Physics {
       })
     }
     this.breakProps(before)
+    for(const d of this.debris){
+      if(d.clear)continue
+      const local=rotate(invert(this.cell.rotation()),sub(d.body.translation(),this.cell.translation()))
+      if(Math.abs(local.x)>1.36||Math.abs(local.z)>2.74||Math.abs(local.y)>1.4){
+        d.collider.setCollisionGroups(environment)
+        d.clear=true
+      }
+    }
+    for(const r of this.rails){
+      if(!r.wheel.failed||this.debris.some(d=>d.index===r.index))continue
+      this.debris.push(detach(this.world,r,this.tick,this.contacts.substep,++this.epoch))
+      r.wheel.contactPoint=undefined;r.wheel.locked=false
+      r.wheel.slipSpeed=r.wheel.lateralSlip=r.spinRate=0
+    }
   }
 
   step(a:Actions,traffic:Solid[]){
@@ -299,6 +325,7 @@ export class Simulation implements Physics {
     const damage=this.rails.map(r=>Math.min(1,r.rest/profile.rail.intrusion))
     if(!Number.isFinite(p.x+p.y+p.z+q.w+norm(v)+damage.reduce((a,b)=>a+b)))throw Error('Non-finite simulation')
     return {p:sub(p,rotate(q,coreOffset)),q,v,omega:this.cell.angvel(),speed:norm(v),
+      detached:this.debris.map(wheelPose),
       rails:this.rails.map(r=>({center:sum(coreOffset,r.position()),rest:r.rest,compression:r.compression})),
       wheels:this.rails.map(r=>({...r.wheel})),damage,severity:this.wreck?1:Math.max(...damage),
       airborne:this.airborne,roof:this.roof,hull:this.hull,blocked:this.blocked,
@@ -317,7 +344,10 @@ export class Simulation implements Physics {
     this.qualification=0;this.reverse=false;this.steer=0
     this.impacts=[];this.grounded=this.loss=0;this.hull=this.roof=false
     this.blocked=undefined
-    for(const r of this.rails){r.wheel.load=0;r.wheel.spin=0;r.wheel.contact=false}
+    for(const r of this.rails){
+      r.wheel.load=0;r.wheel.spin=0;r.wheel.contact=false;r.spinRate=0
+      r.wheel.contactPoint=undefined;r.wheel.locked=false;r.wheel.slipSpeed=r.wheel.lateralSlip=0
+    }
     this.world.propagateModifiedBodyPositionsToColliders()
   }
   dispose(){this.world.free()}

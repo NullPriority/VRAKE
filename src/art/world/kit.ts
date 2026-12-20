@@ -136,38 +136,6 @@ export function label(root:T.Group,text:string,p:V,yaw:number,w:number,h:number,
   return mesh
 }
 
-export function actor(b:Batch,index:number){
-  const w=[1.86,2.05,1.74][index],h=[1.56,2.15,1.45][index],d=[4.1,5.2,3.8][index]
-  const paint=[0xffca45,0xf1e5cf,0xd24a35][index],glass=0x244759
-  const {piece:x}=b.local(v(0,-h/2-.05,0))
-  x(0,.26,0,w*.88,.22,d*.91,navy)
-  x(0,.63,0,w,.6,d*.96,paint)
-  if(index===1){
-    x(0,1.41,-.64,w*.99,1.46,d*.73,iron)
-    for(let i=0;i<11;i++)x(0,1.43,.91-i*.34,w,.97,.04,teal)
-    x(0,1.4,1.73,w*.95,.78,1.51,glass)
-    x(0,1.89,1.7,w,.19,1.63,ivory)
-    x(0,1.39,-d*.49,w*.91,1.23,.07,ivory)
-    x(0,1.59,-d*.5,w*.56,.2,.065,teal)
-  }else{
-    x(0,1.09,-.24,w*.86,.61,2.04,glass)
-    x(0,h-.13,-.23,w*.85,.16,2.09,paint)
-    x(0,1.07,.84,w*.84,.75,.38,glass,0,.55)
-    x(0,1.06,-1.31,w*.84,.69,.4,glass,0,-.51)
-    x(0,1.07,-.3,w*.9,.68,.1,navy)
-  }
-  for(const side of [-1,1]){
-    for(const axle of [-1,1]){
-      x(side*w*.44,.34,axle*d*.31,.68,.25,.68,0x141c27,0,0,1.57,'barrel')
-      x(side*w*.506,.34,axle*d*.31,.39,.04,.39,concrete,0,0,1.57,'barrel')
-    }
-    x(side*w*.31,.71,-d*.49,.52,.19,.075,0xff2f1a)
-    x(side*w*.31,.7,d*.49,.46,.18,.075,0xfff1a2)
-  }
-  x(0,.53,-d*.49,.4,.16,.086,white)
-  x(0,.36,-d*.49,w*.97,.11,.13,navy)
-}
-
 export function breakable(b:Batch,crate:boolean){
   const {piece:x}=b.local(v(0,0,0))
   if(crate){

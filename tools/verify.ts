@@ -9,7 +9,7 @@ import type {Streets} from '../src/world/streets'
 import {pilot} from '../tests/world/drive'
 import {circuitPilot} from '../tests/world/circuit'
 
-const dir='docs/work/evidence/integration'
+const dir=process.argv[2]||'docs/work/evidence/integration'
 mkdirSync(dir,{recursive:true})
 const save=(path:string,data:unknown)=>writeFileSync(dir+'/'+path,JSON.stringify(data))
 function checkpoint(run:Run){

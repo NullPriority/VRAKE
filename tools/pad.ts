@@ -1,10 +1,11 @@
 import {chromium} from 'playwright'
 import {createTrack} from '../src/world'
+import {safeLine} from '../tests/world/drive'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {strict as assert} from 'node:assert'
 import type {Snapshot} from '../src/contracts'
 type Application={vrake:{frame:()=>Snapshot|null;stats:()=>{ready:boolean;screen:string;ghost:boolean;panel:boolean;bestTicks:number;render:{input:string}}}}
-const course=createTrack('descent')
+ const course={...createTrack('descent'),safeLine}
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu','--disable-background-timer-throttling']})
 const page=await browser.newPage({viewport:{width:1440,height:900}})
 const base=process.env.VRAKE_URL||'http://127.0.0.1:4173/VRAKE/'
@@ -36,16 +37,28 @@ try{
      const loss=(dx-d*Math.sin(l.h))**2+(dz+d*Math.cos(l.h))**2
      if(loss<min){s=l.start+d;min=loss}
     }
-    const ahead=s+Math.max(9,.67*speed)
+    const ahead=s+Math.max(10,.65*speed)
+    let lane=0
+    for(let k=1;k<track.safeLine.length;k++){
+     const [s0,x]=track.safeLine[k-1], [s1,y]=track.safeLine[k]
+     if(ahead<=s1){
+      const u=Math.max(0,(ahead-s0)/(s1-s0))
+      lane=x+(y-x)*u*u*(3-2*u)
+      break
+     }
+    }
     const l=track.links.find(x=>x.start+x.length>=ahead)??track.links[track.links.length-1]
-    const dx=l.a.x+(ahead-l.start)*Math.sin(l.h)+.1*Math.cos(l.h)-p.x
-    const dz=l.a.z-(ahead-l.start)*Math.cos(l.h)+.1*Math.sin(l.h)-p.z
+    const dx=l.a.x+(ahead-l.start)*Math.sin(l.h)+lane*Math.cos(l.h)-p.x
+    const dz=l.a.z-(ahead-l.start)*Math.cos(l.h)+lane*Math.sin(l.h)-p.z
     const bearing=Math.atan2(-2*(q.x*q.z+q.y*q.w),1-2*(q.x*q.x+q.y*q.y))
     const err=Math.atan2(dx,-dz)-bearing
     const turn=Math.atan2(Math.sin(err),Math.cos(err))
     g.axes[0]=axis(turn*3.3+omega.y*.14)
     let target=25
-    for(let k=0;k<55;k+=4)if(track.links.find(x=>x.start+x.length>=s+k)?.bend)target=Math.min(target,Math.sqrt(15.5**2+14*k))
+    for(let k=0;k<70;k+=4){
+     const curve=track.links.find(x=>x.start+x.length>=s+k)
+     if(curve?.bend)target=Math.min(target,Math.sqrt(7.7*curve.length/Math.abs(curve.bend)+14*k))
+    }
     g.buttons[7].value=pedal((target-speed)*.7)
     g.buttons[6].value=pedal((speed-target)*.5)
    }

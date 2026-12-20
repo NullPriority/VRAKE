@@ -54,7 +54,9 @@ for(const name of ['Xbox Wireless Controller','DualSense Wireless Controller']){
   assert.deepEqual(next(),neutral())
   button(g,0,0);next()
   button(g,0)
-  assert.ok(!next().kick)
+  // Browser first exposed the controller with the activation press already held.
+  // A fresh press after release must work without a second takeover gesture.
+  assert.ok(next().kick)
   assert.ok(!next().kick)
   button(g,0,0);next();button(g,0)
   assert.ok(next().kick&&!next().kick)

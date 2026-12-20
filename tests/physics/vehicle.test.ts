@@ -5,7 +5,7 @@ import {writeFileSync} from 'node:fs'
 import {neutral,type Actions,type Solid} from '../../src/contracts'
 import {createYard} from '../../src/yard'
 import {createPhysics,profile,Simulation} from '../../src/sim'
-import {identity,invert,rotate,vec} from '../../src/sim/math'
+import {identity,invert,norm,rotate,sub,vec} from '../../src/sim/math'
 import {Contacts} from '../../src/sim/contacts'
 
 async function rig(x=0){
@@ -95,17 +95,52 @@ test('V3 roof support excludes air assistance and TRIM',async()=>{
   fixtures.V3=c
   s.dispose()
 })
-test('V5E single failed corner contributes no wheel load, wreck cannot be recovered',async()=>{
+test('V5E release transfers mass and momentum, recovery moves only attached parts',async()=>{
   const s=await rig(12)
-  const failed=advance(s,480,{throttle:1})
+  const release=advance(s,381,{throttle:1})
+  assert.equal(release.detached?.length,1)
+  const first=release.detached![0]
+  assert(first.index===1&&first.epoch===1&&first.tick===380&&norm(first.omega)>1&&norm(first.v)>1)
+  const failed=advance(s,99,{throttle:1})
   assert(failed.wheels[1].failed&&!failed.wheels[1].contact&&failed.wheels[1].load===0&&!failed.wreck)
+  assert(norm(sub(first.p,failed.detached![0].p))>1)
+  assert.equal(s.debris[0].clear,true)
+  const verify=(sim:Simulation)=>{
+    let mass=sim.cell.mass()
+    for(const r of sim.rails)mass+=r.body.mass()
+    for(const d of sim.debris){
+      assert.equal(sim.rails[d.index].body.mass(),82)
+      assert.equal(d.body.mass(),18)
+      mass+=d.body.mass()
+      assert(norm(d.release.momentumError)<.001)
+      assert(norm(d.release.angularError)<.001)
+      assert(d.release.workJ<=profile.wheel.releaseWorkFraction*d.release.plasticJ)
+    }
+    assert(Math.abs(mass-1250)<.001)
+    return mass
+  }
+  const mass=verify(s)
+  s.recover({...s.track.spawn,p:vec(-35,.04,0)})
+  assert.deepEqual(s.read().detached,failed.detached)
+  assert.deepEqual(s.read().damage,failed.damage)
+  const afterward=advance(s,250,{throttle:1})
+  assert(afterward.speed>3&&afterward.p.z< -5)
+  assert(afterward.wheels[1].load===0&&afterward.wheels[1].contactPoint===undefined)
+  assert(afterward.detached![0].p.x>10&&afterward.detached![0].p.y>.08)
   const t=await rig(24)
   const terminal=advance(t,700,{throttle:1})
-  assert(terminal.wreck)
+  assert(terminal.wreck&&terminal.detached?.length===2)
+  assert.deepEqual(terminal.detached!.map(d=>d.epoch),[1,2])
+  assert.deepEqual(terminal.detached!.map(d=>d.index).sort(),[0,1])
+  const terminalMass=verify(t)
   t.recover(t.track.spawn)
   assert.deepEqual(t.read(),terminal)
-  fixtures.V5E={failed,terminal}
-  s.dispose(); t.dispose()
+  const fresh=await rig(12)
+  assert.deepEqual(fresh.read().detached,[])
+  assert.equal(fresh.epoch,0)
+  fixtures.V5E={mass,release,failed,afterward,terminalMass,terminal,
+    measurements:[...s.debris,...t.debris].map(d=>d.release)}
+  s.dispose(); t.dispose();fresh.dispose()
 })
 test('V5F complete WASM bytes and controller state repeat from tick zero',async()=>{
   async function replay(){
@@ -118,12 +153,13 @@ test('V5F complete WASM bytes and controller state repeat from tick zero',async(
       if(i%60===59||i>=375&&i<=384||c.impacts.length){
         const bytes=s.snapshot()
         digest.update(bytes)
-        checkpoints.push({tick:s.tick,contact:c.impacts.some(e=>e.id==='pole'),rest:s.rails[1].rest,
+        checkpoints.push({tick:s.tick,contact:c.impacts.some(e=>e.id==='pole'),rest:s.rails[1].rest,epoch:s.epoch,
           bytes:bytes.length,digest:createHash('sha256').update(bytes).digest('hex')})
       }
     }
     const elapsed=performance.now()-t
     assert(checkpoints.some(e=>e.contact&&e.rest>0))
+    assert(checkpoints.some(e=>e.tick===381&&e.epoch===1))
     assert.equal(checkpoints.at(-1)!.tick,660)
     // A changed application-only state must be detectable without any
     // change to Rapier's serialized bytes or the visible pose.
@@ -205,4 +241,29 @@ test('SI2 first prop hit uses closing velocity, traffic gets no player impact, s
   }
   fixtures.SI2=cases
 })
-test.after(()=>{if(process.env.VRAKE_RECORD_PHYSICS==='1')writeFileSync('docs/work/evidence/physics/fixtures-v2.json',JSON.stringify(fixtures,null,2)+'\n')})
+test('SI2 detached wheel can break a sign but cannot credit the player',async()=>{
+  const y=createYard()
+  y.spawn.p.x=12
+  y.solids.push({id:'sign-0',family:'sign',kind:'prop',p:vec(13.25,.5,-36.24),q:identity,size:vec(.2,1,1.2)})
+  const s=await createPhysics(y) as Simulation
+  for(let i=0;i<500;i++){
+    const c=advance(s,1,{throttle:1})
+    assert(!c.impacts.some(e=>e.id==='sign-0'))
+  }
+  assert.deepEqual(s.read().broken,['sign-0'])
+  assert.equal(s.breaks.length,1)
+  const [hit]=s.breaks
+  assert(hit.part==='detached1'&&!hit.direct&&hit.epoch===1&&hit.tick>s.debris[0].tick)
+  fixtures.detachedProperty=hit
+  s.dispose()
+})
+test('FX contact/slip follows support and actual handbrake lock',async()=>{
+  const s=await rig(-35)
+  const steady=advance(s,180,{throttle:1})
+  assert(steady.wheels.every(w=>w.contact&&w.contactPoint&&Math.abs(w.contactPoint.y)<.002&&!w.locked))
+  const skid=advance(s,10,{handbrake:true,steer:.7})
+  assert(skid.wheels.slice(2).every(w=>w.locked&&w.slipSpeed!>5))
+  assert(skid.wheels.slice(0,2).every(w=>!w.locked&&Math.abs(w.lateralSlip!)>.1))
+  s.dispose()
+})
+test.after(()=>{if(process.env.VRAKE_RECORD_PHYSICS==='1')writeFileSync('docs/work/evidence/physics/fixtures-v3.json',JSON.stringify(fixtures,null,2)+'\n')})

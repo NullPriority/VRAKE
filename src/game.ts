@@ -18,7 +18,12 @@ export async function game(setup:Setup){
  const boot=document.querySelector<HTMLElement>('#boot')!
  const sedan=createSedan(),shade=contactPatch()
  scene.add(sedan.root,shade)
+ if(sedan.debris)scene.add(sedan.debris)
  const audio=new Motor()
+ const replayLabel=document.createElement('div')
+ replayLabel.textContent='●   INPUT REPLAY'
+ replayLabel.style.cssText='position:fixed;left:50%;top:1.4vh;transform:translateX(-50%) skewX(-9deg);color:#fff3d9;background:#0a293bf5;padding:6px 12px;font:800 clamp(9px,1vw,14px) system-ui;letter-spacing:.12em;border-left:3px solid #ff7136;pointer-events:none;z-index:4'
+ app.append(replayLabel);replayLabel.hidden=true
  const notice=document.createElement('div')
  notice.style.cssText='position:fixed;bottom:19%;left:50%;transform:translateX(-50%);color:#fff5d4;background:#082532e6;padding:10px 16px;font:bold 14px system-ui;z-index:40;pointer-events:none;border-bottom:3px solid #ff752b'
  document.body.append(notice);notice.hidden=true
@@ -75,7 +80,7 @@ export async function game(setup:Setup){
   playback=sequence;tape=new Tape(mode,lane);frame=null;edge=neutral();sent=[]
   cost.length=0;times.length=0
   ghost?.dispose();ghost=undefined
-  if(!home&&mode==='descent'){
+  if(!home&&mode==='descent'&&!sequence){
    const best=personal('descent')
    if(best)ghost=createGhost(scene,best)
   }
@@ -92,8 +97,19 @@ export async function game(setup:Setup){
   ui.track(track)
   boot.hidden=false;boot.textContent='VRAKE　/　Loading '+(mode==='yard'?'the proving ground':mode==='fare'?'Lowerworks':'Tidebreak City')+'…'
  }
+ let demoRequest=0
+ async function demo(name:string){
+  const id=++demoRequest
+  try{
+   const take=await (name==='wheel'?import('./recordings/wheel.json'):name==='fare'?import('./recordings/fare.json'):import('./recordings/descent.json'))
+   if(id!==demoRequest)return
+   const input=take.default as Recording
+   open(input.mode,false,unpack(input),input.lane)
+  }catch(e){ fail('Could not load input recording. '+String(e)) }
+ }
  const callbacks:Callbacks={
-  start(next){audio.unlock();open(next,false,null,next==='yard'?Number(params.get('lane')||0):0)},
+  watch(){audio.unlock();void demo('descent')},
+  start(next){demoRequest++;audio.unlock();open(next,false,null,next==='yard'?Number(params.get('lane')||0):0)},
   home(){open('descent',true)},
   pause(){if(screen==='driving')show('pause')},
   resume(){if(screen==='pause')show('driving')},
@@ -103,6 +119,7 @@ export async function game(setup:Setup){
  const flat=new T.Vector3()
  function present(dt:number){
   if(!frame)return
+  replayLabel.hidden=!playback||panel||screen!=='driving'
   const {car}=frame
   sedan.apply(car)
   env?.apply(frame)
@@ -147,8 +164,8 @@ export async function game(setup:Setup){
    if(file.size>1_600_000)throw Error('Replay too large')
    const saved=JSON.parse(await file.text()) as Recording
    const sequence=unpack(saved)
+   audio.unlock()
    open(saved.mode,false,sequence,saved.lane)
-   toast('Personal replay · '+saved.mode)
   }catch{toast('Incompatible VRAKE replay')}
  }
  window.addEventListener('dragover',e=>{if(!panel)e.preventDefault()})
@@ -189,7 +206,13 @@ export async function game(setup:Setup){
   frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent')?.ticks??null,render:ui.info(),tickMs:metrics(cost),frameMs:metrics(times)}),
  }})
  const target=params.get('mode')
- if(target==='yard'||target==='descent'||target==='fare')open(target,false,null,Number(params.get('lane')||0))
+ const watch=params.get('watch')
+ if(watch==='wheel'||watch==='descent'||watch==='fare'){
+  document.addEventListener('pointerdown',()=>audio.unlock(),{once:true})
+  document.addEventListener('keydown',()=>audio.unlock(),{once:true})
+  await demo(watch)
+ }
+ else if(target==='yard'||target==='descent'||target==='fare')open(target,false,null,Number(params.get('lane')||0))
  else open('descent',true)
  requestAnimationFrame(animate)
 }

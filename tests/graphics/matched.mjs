@@ -45,10 +45,14 @@ try{
   const preflight=await get()
   assert.ok(!preflight.render.pending)
   if(preset==='Apricot Hour')assert.ok(preflight.render.modified)
-  await page.keyboard.press('Escape')
-  const pick=page.waitForEvent('filechooser')
-  await page.keyboard.press('l')
-  await (await pick).setFiles(file)
+  await page.locator('[data-op=close]').click()
+  assert.equal((await get()).panel,false)
+  // The game's drop handler uses the same importer as L, without opening a native picker.
+  await page.evaluate(data=>{
+   const dt=new DataTransfer()
+   dt.items.add(new File([data],'pole.vrake',{type:'application/json'}))
+   window.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,cancelable:true}))
+  },await readFile(file,'utf8'))
   await page.waitForFunction(()=>window.vrake.stats().screen==='driving'&&window.vrake.stats().playback)
   await page.waitForFunction(()=>window.vrake.stats().screen==='pause')
   const stats=await get(),f=await frame()

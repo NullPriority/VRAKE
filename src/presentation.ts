@@ -2,6 +2,7 @@ import type * as T from 'three/webgpu'
 import type {Mode,Snapshot,Actions,Track} from './contracts'
 export type Screen='home'|'driving'|'pause'|'result'
 export interface Callbacks {
+ watch():void
  start(mode:Mode):void; pause():void; resume():void; home():void; graphics(open:boolean):void; mute(value:boolean):void; horn():void
 }
 export interface Presentation {

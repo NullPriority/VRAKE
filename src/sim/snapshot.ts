@@ -29,11 +29,14 @@ export function snapshot(s:Simulation):Uint8Array{
       wreck:s.wreck,
     },
     cell:s.cell.handle,
-    topology:{epoch:0,parts:s.parts.map(p=>({id:p.id,shape:p.shape.handle,body:p.body.handle}))},
+    topology:{epoch:s.epoch,parts:s.parts.map(p=>({id:p.id,shape:p.shape.handle,body:p.body.handle})),
+      detached:s.debris.map(({index,body,collider,epoch,tick,substep,clear,release})=>
+        ({index,body:body.handle,shape:collider.handle,epoch,tick,substep,clear,release}))},
     rails:s.rails.map(r=>({
       index:r.index,anchor:r.anchor,axis:r.axis,socket:r.socket,side:r.side,end:r.end,
       joint:r.joint.handle,body:r.body.handle,collider:r.shape.handle,
-      wheel:r.wheel,compression:r.compression,rest:r.rest,
+      wheel:r.wheel,compression:r.compression,rest:r.rest,length:r.length,
+      spinRate:r.spinRate,plasticWork:r.plasticWork,
     })),
     solids:Array.from(s.solids,([handle,v])=>[handle,v.id]),
     actors:Array.from(s.actors,([id,a])=>[id,a.body.handle,a.target]),

@@ -2,6 +2,7 @@ import type {Group,Object3D} from 'three/webgpu'
 import type {Car,Snapshot} from './contracts'
 export interface Sedan {
  root:Group
+ debris?:Group
  revision:string
  parts:Record<string,Object3D>
  apply(car:Car):void

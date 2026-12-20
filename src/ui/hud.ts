@@ -38,7 +38,10 @@ function speedDial(){
     <path d="M80 4V19" stroke="${cream}" stroke-width="3" data-v="tip"/>
     <g data-v="axles" fill="none" stroke="currentColor" stroke-width="2.5">
       <path d="M65 121H95M80 121V141M65 141H95"/>
-      ${Array.from({length:4},(_,i)=>`<rect x="${i%2?90:62}" y="${i<2?115:135}" width="8" height="12" rx="2" stroke="none" data-v="wheel${i}"/>`).join('')}
+      ${Array.from({length:4},(_,i)=>`<g transform="translate(${i%2?94:66} ${i<2?121:141})" class="vr-hub" data-v="hub${i}">
+       <rect x="-4" y="-6" width="8" height="12" rx="2" stroke="none" data-v="wheel${i}"/>
+       <path d="M-4 -5L4 5M4 -5L-4 5" stroke="#ff7044" stroke-width="3"/>
+      </g>`).join('')}
     </g>
   </svg>`
 }
@@ -374,15 +377,21 @@ export class DrivingHud {
     text('gear',c.reverse?'R   ·   km/h':c.airborne?'Air   ·   km/h':'km/h')
     e.needle.setAttribute('stroke-dashoffset',String(200-Math.min(200,speed)))
     e.tip.setAttribute('transform','rotate('+(230+Math.min(200,speed)*1.3)+' 80 80)')
-    const issue:string[]=[]
+    const issue:string[]=[], lost:string[]=[]
     for(let i=0;i<4;i++){
       const w=c.wheels[i],d=c.damage[i]
       const side=['FL','FR','RL','RR'][i]
+      // A failed mount can still have an attached wheel. Only a solver-owned
+      // detachment record removes its icon, independent of the damage amount.
+      const gone=!!c.detached?.some(wheel=>wheel.index===i)
+      e['hub'+i].classList.toggle('vr-gone',gone)
+      if(gone){lost.push(side+' wheel lost');continue}
       e['wheel'+i].setAttribute('fill',w.failed?'#ff4c3c':d>.04?orange:w.contact?mint:'#648493')
-      if(w.failed)issue.push(side+' out')
+      if(w.failed)issue.push(side+' mount failed')
       else if(d>.04)issue.push(side+' '+Math.round(d*100)+'%')
     }
-    text('failure',issue.length?'Damage · '+issue.join(' / '):'')
+    e.failure.classList.toggle('vr-loss',lost.length>0)
+    text('failure',lost.length?[...lost,...issue].join(' / '):issue.length?'Damage · '+issue.join(' / '):'')
     for(const [i,t] of tools.entries()){
       const available=c.tools[t]
       const ready=t==='kick'||(t==='clamp'?c.wheels.some(w=>w.contact&&!w.failed):c.airborne&&!c.roof)
@@ -390,7 +399,12 @@ export class DrivingHud {
       if(e[t].dataset.state!==state)e[t].dataset.state=state
       text('key'+i,keys[i]);text('state'+i,!available?'Used':ready?'Ready':t==='trim'?'Air only':'On road')
     }
-    const hints=c.airborne&&!yard?`${keys[6]}  Roll`:h.tick<4*HZ?`${keys[3]}  Drive    ·    ${keys[4]}  Handbrake    ·    ${keys[5]}  Pause`:
+    const impaired=lost.length>0||c.wheels.some(w=>w.failed)
+    const emergency=impaired&&!c.airborne&&!c.roof&&!h.dwell&&!h.qualified&&!activeRecovery
+    const hints=c.airborne&&!yard?`${keys[6]}  Roll`:
+      emergency&&c.speed>6&&!c.reverse?keys[8]+'  Brake gently  ·  Reduced grip':
+      emergency&&!fare&&c.speed<.5?(keys===buttons.keyboard?'R  Restart':keys[5]+' → Restart'):
+      h.tick<4*HZ?`${keys[3]}  Drive    ·    ${keys[4]}  Handbrake    ·    ${keys[5]}  Pause`:
       fare&&c.speed<.45&&!c.reverse&&!h.dwell&&!h.qualified&&!activeRecovery?'Hold '+keys[8]+' for reverse':''
     text('hint',hints)
     if(this.map&&this.atlas&&h.tick-this.lastMap>=4){

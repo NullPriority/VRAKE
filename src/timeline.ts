@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import {neutral,type ReplyFrame,type Snapshot} from './contracts'
 /** Re-simulate from the stock yard, recording every outer tick. No injected poses. */
 export async function timeline(ui:HTMLElement,anchor:T.Group,play:(s:Snapshot)=>void){
+ const release=new URLSearchParams(location.search).has('loss')
  const list:Snapshot[]=[]
  const aside=ui.querySelector('aside')!
  aside.textContent='Recording 120 Hz Rapier fixture…'
@@ -12,9 +13,14 @@ export async function timeline(ui:HTMLElement,anchor:T.Group,play:(s:Snapshot)=>
    if(data.type==='error'){reject(Error(data.message));return}
    const f=data.frame
    list.push(f)
-   if(f.hud.tick>=1530||f.hud.status!=='driving'){resolve();return}
+   if(f.hud.tick>=(release?1120:1530)||f.hud.status!=='driving'){resolve();return}
    const a=neutral()
-   if(f.hud.tick<895)a.throttle=.2
+   if(release){
+    if(f.hud.tick<385)a.throttle=1
+    else if(f.hud.tick>=480&&f.hud.tick<835)a.brake=1
+    else if(f.hud.tick>=835){a.steer=-.71;a.throttle=1}
+   }
+   else if(f.hud.tick<895)a.throttle=.2
    else if(f.hud.tick<1210)a.brake=1
    else{a.throttle=1;a.steer=-.57}
    worker.postMessage({type:'step',a,count:1})
@@ -56,11 +62,16 @@ export async function timeline(ui:HTMLElement,anchor:T.Group,play:(s:Snapshot)=>
   return f
  }
  slider.oninput=()=>seek(+slider.value)
- const keys={Approach:Math.max(0,contact-65),Contact:Math.max(0,contact),Peak:peak,Retained:1100,Drive:1450}
+ const keys=release?{Approach:contact-35,Contact:contact,Peak:peak,Retained:426,Drive:1050}:{Approach:Math.max(0,contact-65),Contact:Math.max(0,contact),Peak:peak,Retained:1100,Drive:1450}
  for(const [key,t] of Object.entries(keys)){
   const b=document.createElement('button')
-  b.textContent=key;b.onclick=()=>seek(t);aside.append(b)
+  b.textContent=release&&key==='Retained'?'Wheel off':key;b.onclick=()=>seek(t);aside.append(b)
  }
+ const other=document.createElement('a')
+ other.textContent=release?'Mild impact':'Lose wheel'
+ other.style.cssText='font-size:14px;border:0;letter-spacing:0;color:white;padding:5px'
+ other.href='?workshop&impact&view=impact'+(release?'':'&loss')
+ aside.append(other)
  Object.assign(window,{physical:{seek,keys,list}})
- seek(peak)
+ seek(release?keys.Retained:peak)
 }

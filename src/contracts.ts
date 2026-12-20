@@ -2,6 +2,7 @@
 export type V = {x:number;y:number;z:number}
 export type Quat = V & {w:number}
 export type POSE = {p:V;q:Quat}
+export type DetachedWheel = POSE & {index:number;v:V;omega:V;epoch:number;tick:number}
 export const HZ = 120
 export type Mode = 'yard'|'descent'|'fare'
 /** Normalized [-1,1] signed axes, positive right / nose up / roll right, pedals [0,1]. Tools are edges. */
@@ -11,10 +12,10 @@ export type Tool = 'kick'|'clamp'|'trim'
 /** Full size OBB centered at p. Props have family. Traffic updated explicitly each tick. */
 export type Solid = POSE & {id:string; size:V; kind:'road'|'wall'|'prop'|'traffic'; family?:string}
 export type Track = {mode:Mode;spawn:POSE; solids:Solid[]}
-export type Wheel = {center:V; steer:number; spin:number; contact:boolean; failed:boolean; load:number}
+export type Wheel = {center:V; steer:number; spin:number; contact:boolean; failed:boolean; load:number;contactPoint?:V;lateralSlip?:number;slipSpeed?:number;locked?:boolean}
 export type Impact = {id:string; speed:number; impulse:number; point:V; direct:boolean}
 /** wheel centers in car local space; FL FR RL RR. damage corners normalized in same order. speed in m/s, angular velocity world rad/s */
-export type Car = POSE & {v:V;omega:V;speed:number;airborne:boolean;roof:boolean;wheels:Wheel[]; damage:number[]; severity:number; wreck:boolean; tools:Record<Tool,boolean>; reverse:boolean; impacts:Impact[]; broken:string[];blocked?:{id:string; normal:V}; hull?:boolean;rails?:{center:V;rest:number;compression:number}[]}
+export type Car = POSE & {v:V;omega:V;speed:number;airborne:boolean;roof:boolean;wheels:Wheel[]; damage:number[]; severity:number; wreck:boolean; tools:Record<Tool,boolean>; reverse:boolean; impacts:Impact[]; broken:string[];blocked?:{id:string; normal:V}; hull?:boolean;rails?:{center:V;rest:number;compression:number}[];detached?:DetachedWheel[]}
 export interface Physics {
  snapshot?():Uint8Array
  traffic?():Solid[]

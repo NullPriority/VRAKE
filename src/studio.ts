@@ -51,6 +51,7 @@ export async function workshop(model:Sedan){
  grid.visible=axes.visible=false
  const anchor=new T.Group()
  anchor.add(model.root)
+ if(model.debris)anchor.add(model.debris)
  scene.add(key,fill,new T.HemisphereLight(0xe6f4ff,0xbab1a7,.46),anchor,floor,shade,grid,axes)
  const originals=new Map<T.Mesh,T.Material|T.Material[]>()
  const clay=new T.MeshStandardNodeMaterial({color:0x9fa4a7,roughness:.42,side:T.DoubleSide})
