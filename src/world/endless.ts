@@ -1,5 +1,7 @@
 import {urbanize} from '../urban'
 import type {Feature} from '../urban/types'
+import {prepareBrief} from '../plateau/brief'
+import {buildPlateau} from '../plateau/geometry'
 import type {DistrictTheme,RouteOption,Solid,V} from '../contracts'
 import {moduleAt,type Risk,type StreetModule,type Zone,type Connection} from './kit'
 import {cityRows,cornice,landingPlan,rampFaces,rowWidth,type Flank,type Row} from './landing'
@@ -17,6 +19,7 @@ export type EndlessPiece=StreetModule & {
 }
 type FareRoute=RouteOption & Required<Pick<RouteOption,'destination'|'nextPickup'|'connector'|'title'|'multiplier'>>
 export type EndlessStage={
+  plateau?:boolean; seed?:number;
   features?:Feature[]
   index:number; pickup:V; curb:V; heading:number; drop:V; routes:FareRoute[]
   rideSeconds:number; nextSeconds:number; base:number; title:string; solids:Solid[]; pieces:EndlessPiece[]
@@ -392,11 +395,11 @@ function build(index:number,originX:number,theme:DistrictTheme):EndlessStage{
 }
 
 const recent=new Map<string,EndlessStage>()
-export function stage(index:number,originX=0,theme:DistrictTheme='city'):EndlessStage{
-  const key=theme+'/'+index+'/'+originX
+export function stage(index:number,originX=0,theme:DistrictTheme='city',plateauSeed?:number):EndlessStage{
+  const key=theme+'/'+index+'/'+originX+'/'+(plateauSeed??'classic')
   const found=recent.get(key)
   if(found)return found
-  const value=urbanize(build(index,originX,theme))
+  const value=plateauSeed===undefined?urbanize(build(index,originX,theme)):prepareBrief(buildPlateau(index,originX,theme,plateauSeed))
   // The apron may have become a street entrance. Do not draw a curb or
   // advertise a solid wall in front of the newly connected drivable deck.
   const fronts=new Set(value.solids.filter(o=>o.family==='facade').map(o=>o.id))

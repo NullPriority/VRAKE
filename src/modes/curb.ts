@@ -1,5 +1,6 @@
 import type {Actions,Car,HUD,POSE,Solid,V} from '../contracts'
 import type {EndlessStage} from '../world/endless'
+import {height} from '../plateau/streets'
 import {distance} from '../world/streets'
 import {forward,stance} from './style'
 
@@ -55,6 +56,7 @@ export class LastStreet{
     for(const v of f.guide)if(Math.abs(v.z-c.p.z)<f.width+6)floor=Math.min(floor,v.y)
    }
   }
+  if(stage.plateau&&s>=-20)floor=height(stage,c.p.x,c.p.z)
   if(c.p.y>floor-5)return
   const safe=this.past.slice(0,-1).reverse().find(v=>traffic.every(t=>distance(t.p,v.p)>8))
   return safe??this.origin

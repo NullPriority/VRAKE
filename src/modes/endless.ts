@@ -6,12 +6,13 @@ import {Skills,skillAward} from './skills'
 import {heavyContact,jobs} from './fare'
 import {planService,updateService} from './service'
 import {CityLines} from '../urban/rewards'
+import {sidewalks,roads,intersection,previewBend} from '../plateau/streets'
 import {StreetHits} from '../chaos/contact'
 import {streetProps} from '../chaos/layout'
 import {inDispatch,LastStreet,canCoast,precise,stopTicks,crossingAt} from './curb'
 
 const origin=v(0,0,0)
-export const shiftStart=120*HZ,deliveryTime=40*HZ
+export const shiftStart=90*HZ,deliveryTime=40*HZ
 const meterTicks=(s:Stage)=>HZ*(s.theme==='snow'?55:s.theme==='dirt'?50:45)
 const riderNames=jobs.map(j=>j.name)
 const delta=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -43,7 +44,7 @@ export class Endless implements Rules {
   private street:StreetHits
   private fixtures(){
     const s=this.course
-    return new StreetHits(streetProps(s.index,s.pickup.x,s.theme,this.track.seed??42,this.prev))
+    return new StreetHits(s.plateau?sidewalks(s):streetProps(s.index,s.pickup.x,s.theme,this.track.seed??42,this.prev))
   }
   private remaining:number
   private total:number
@@ -82,7 +83,7 @@ export class Endless implements Rules {
 
   constructor(track:Track){
     this.track=track
-    this.course=stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x,track.theme)
+    this.course=stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x,track.theme,track.plateau?track.seed:undefined)
     this.street=this.fixtures()
     this.lastStreet=new LastStreet(track.spawn)
     this.total=this.remaining=0
@@ -167,7 +168,7 @@ export class Endless implements Rules {
         }
       }
       if(this.sky||this.tick<this.skyLock)return
-      const turn=this.laneChange=crossingAt(this.course,this.route,c)
+      const turn=this.laneChange=(this.course.plateau?intersection:crossingAt)(this.course,this.route,c)
       if(turn?.switched){
         const where=Math.min(dropStation,Math.max(this.paidDistance,pickup.z-p.z))
         this.factor+=(where-this.paidDistance)*this.route.multiplier
@@ -183,7 +184,7 @@ export class Endless implements Rules {
             this.event('cross street',90,turn.id)
           }
         }
-        this.say('New stop · '+this.title)
+        this.say(this.course.plateau?'Switched to '+this.route.name:'New stop · '+this.title)
       }
       return
     }
@@ -193,8 +194,15 @@ export class Endless implements Rules {
     if(commit||offsets[nearest]+1.15<offsets[this.selected])this.selected=nearest
     if(commit){
       this.locked=true
+      // Only the passenger tip depends on course length. The shift always
+      // pays +40s. Lock the allowance once, so weaving cannot farm time.
+      if(this.course.plateau){
+        const extra=Math.round(Math.max(0,this.route.distance-910)/18+(this.route.brief?.pins??0)*4)*HZ
+        this.remaining+=extra
+        this.total+=extra
+      }
       this.event('route',this.route.multiplier,this.route.id)
-      this.say(this.title+' · ×'+this.route.multiplier)
+      this.say((this.course.plateau?this.route.name:this.title)+' · ×'+this.route.multiplier)
     }
   }
   private earnings(style:Skills){
@@ -207,14 +215,15 @@ export class Endless implements Rules {
     const near=distance(c.p,goal)
     const via=this.ride?route.via:(this.cut?this.shortcut:this.connector)??[pickup]
     let i=projection(via,c.p).index
+    const bend=this.course.plateau&&this.ride&&this.locked&&route.brief?.pins?previewBend(via,i,c.speed):undefined
     while(i<via.length-1&&distance(via[i],c.p)<Math.max(12,.83*c.speed))i++
     const guide=this.laneChange?.active?this.laneChange.target:near<25?goal:via[i]??goal
     const turn=delta(direction(c.p,guide)-direction(origin,forward(c.q)))
-    const routeHint=near<12?(this.ride?'Stop in the drop-off zone':'Stop in the pickup box'):
+    const routeHint=bend??(near<12?(this.ride?'Stop in the drop-off zone':'Stop in the pickup box'):
       near<Math.max(36,c.speed*c.speed/14+10)?(this.ride?'Brake for drop-off':'Brake for pickup'):
       this.ride&&!this.locked?'Steer to choose your road':
       Math.abs(turn)>2.25?'Turn around when clear':
-      Math.abs(turn)>.34?(turn>0?'Bear right':'Bear left'):this.ride?'Follow '+route.name:'Next pickup'
+      Math.abs(turn)>.34?(turn>0?'Bear right':'Bear left'):this.ride?'Follow '+route.name:'Next pickup')
     return this.ride?{guide,routeHint,choice:route.id,routes}:{guide,routeHint}
   }
   private hud(c?:Car,status:HUD['status']='driving'):HUD{
@@ -226,10 +235,10 @@ export class Endless implements Rules {
     const message=!active?this.note:service?.phase==='boarding'?this.name+' is boarding':
       service?.phase==='alighting'?'Delivered · '+this.title:
       this.dwell?'Hold still':this.tick<this.expires?this.note:
-      a?(this.locked?'Drive to '+this.title:'Choose your destination'):'Pick up '+this.name
+      a?(this.locked?'Drive to '+this.title:this.course.plateau?'Choose your road':'Choose your destination'):'Pick up '+this.name
     return {status,tick:this.tick,limit:0,endless:true,shiftTicks:this.shift,prev:this.prev,smashed:this.street.broken,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
       diversion:a?this.lines.hint:undefined,stageX:s.pickup.x,nextX:this.locked?this.route.nextPickup.x:undefined,locked:this.locked,connector:this.connector,shortcut:this.shortcut,cut:this.cut,
-      sandbox:!!this.track.sandbox,theme:s.theme,crossroad:this.laneChange?.info,roadReturn:this.returned,
+      sandbox:!!this.track.sandbox,theme:s.theme,plateauSeed:s.plateau?s.seed:undefined,crossroad:this.laneChange?.info,roadReturn:this.returned,
       stopHint:this.docking?'Braking to a stop':undefined,
       credit:this.credit,mistakes:this.mistakes,score:this.score,deliveries:this.deliveries,...earnings,
       passenger:a?this.name:undefined,rider:a?this.rider:undefined,riderSide:a?.side,
@@ -272,7 +281,7 @@ export class Endless implements Rules {
       this.connector=this.route.connector
       this.shortcut=this.route.shortcut
       this.prev={index:this.course.index,x:this.course.pickup.x,id:this.route.id}
-      this.course=stage(this.course.index+1,this.route.nextPickup.x,this.track.theme)
+      this.course=stage(this.course.index+1,this.route.nextPickup.x,this.track.theme,this.track.plateau?this.track.seed:undefined)
       this.street=this.fixtures()
       this.selected=0
       this.begin()
@@ -337,7 +346,7 @@ export class Endless implements Rules {
         if(prop)props.push((prop.family==='sign'?'sign/':'crate/')+id)
       }
       const events=rider.style.update(this.tick,c,a,traffic,heavy,props.sort())
-      const awards=this.lines.step(s.features??[],this.route.risk,c,this.tick+1,!serious&&this.tick-this.lastImpact>35)
+      const awards=this.lines.step(s.plateau?roads(s).filter(f=>f.type==='cut'):s.features??[],this.route.risk,c,this.tick+1,!serious&&this.tick-this.lastImpact>35)
       for(const award of awards){rider.style.stunts+=award.points;events.unshift(award)}
       if(events.length){
         for(const event of events)this.event(event.label,event.points)

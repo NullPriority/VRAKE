@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import type {Car,HUD,Track} from '../contracts'
+import {height} from '../plateau/streets'
 import {stage,streetPoint,type EndlessPiece,type EndlessStage} from '../world/endless'
 import {distance} from '../world/streets'
 import {dispatchBay as pickupZone} from '../modes/curb'
@@ -11,6 +12,7 @@ import {bake,trail,streetCues} from './trails'
 /** Heights are needed only while baking a new trail. The two-metre bins
  * keep the cost independent of the number of stages already driven. */
 export function grade(leg:EndlessStage){
+ if(leg.plateau)return (x:number,z:number)=>height(leg,x,z)
  const rows=new Map<number,EndlessPiece[]>()
  for(const m of leg.pieces){
   for(let i=Math.floor(m.station/2);i<=Math.floor(m.endStation/2);i++){
@@ -60,7 +62,7 @@ function pickup(){
  return {group,sign}
 }
 export function createEndlessWayfinding(track:Track){
- let last=-1,lastX=NaN,current=grade(stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x,track.theme))
+ let last=-1,lastX=NaN,current=grade(stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x,track.theme,track.plateau?track.seed:undefined))
  let ground=current
  const guide=createWayfinding(track,(x,z)=>ground(x,z))
  const root=guide.root
@@ -77,7 +79,7 @@ export function createEndlessWayfinding(track:Track){
  function apply(car:Car,hud:HUD){
   const index=hud.stage??0,origin=hud.stageX??0
   if(index!==last||lastX!==origin){
-   const leg=stage(index,origin,track.theme),here=grade(leg)
+   const leg=stage(index,origin,track.theme,track.plateau?track.seed:undefined),here=grade(leg)
    const previous=index===last+1?current:here
    current=here
    ground=(x,z)=>z>leg.pickup.z+24?previous(x,z):here(x,z)

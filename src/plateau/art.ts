@@ -1,0 +1,19 @@
+import type * as T from 'three/webgpu'
+import type {EndlessStage} from '../world/endless'
+import type {Streetscape} from '../art/world/modules/surfacing'
+import type {ground} from '../surfaces'
+import type {PlateauRoad} from './geometry'
+import {Field} from './art/terrain'
+import {street,promenade} from './art/street'
+import {forks} from './art/forks'
+import {gardens} from './art/gardens'
+
+export function plateauJobs(s:EndlessStage,root:T.Group,palette:Streetscape,coast:ReturnType<typeof ground>,buildings:T.Material):Array<()=>void>{
+ const field=new Field(s),roads=(s.features??[]) as PlateauRoad[]
+ const jobs=roads.map(f=>()=>{field.cut(f);street(s,f,root,palette)})
+ jobs.push(()=>field.grade(),()=>forks(s,root,palette))
+ for(let start=0;start<156;start+=26)jobs.push(()=>field.draw(root,coast.grass,start,start+26))
+ for(const f of roads)jobs.push(...promenade(s,f,root,palette,buildings,field))
+ jobs.push(...gardens(field,root))
+ return jobs
+}

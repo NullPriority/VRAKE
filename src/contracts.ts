@@ -13,7 +13,7 @@ export type Tool = 'kick'|'clamp'|'trim'
 export type Surface='asphalt'|'gravel'|'grass'|'dirt'|'snow'|'rumble'|'paint'
 export type DistrictTheme='city'|'dirt'|'snow'
 export type Solid = POSE & {id:string; size:V; kind:'road'|'wall'|'prop'|'traffic'; family?:string;surface?:Surface;points?:V[];velocity?:V}
-export type SetupOptions={tune?:import('./garage/build').Tune;drivetrain:'awd'|'rwd';seed:number;showcase?:boolean;theme?:DistrictTheme;sandbox?:boolean;driver?:number;guidance?:'street'|'full'}
+export type SetupOptions={plateau?:boolean;tune?:import('./garage/build').Tune;drivetrain:'awd'|'rwd';seed:number;showcase?:boolean;theme?:DistrictTheme;sandbox?:boolean;driver?:number;guidance?:'street'|'full'}
 export type Track = {mode:Mode;spawn:POSE; solids:Solid[];endless?:boolean;cinematic?:boolean}&Partial<SetupOptions>
 export type Wheel = {center:V; steer:number; spin:number; contact:boolean; failed:boolean; load:number;contactPoint?:V;lateralSlip?:number;slipSpeed?:number;locked?:boolean;surface?:Surface}
 export type Dent = {section:number;p:V;n:V;shear:V;depth:number;radius:number}
@@ -35,10 +35,10 @@ export interface Physics {
 }
 export type CreatePhysics = (track:Track)=>Promise<Physics>
 export type Objective = {p:V;label:string;type:'pickup'|'drop'|'gate'|'finish'}
-export type RouteOption={destination?:V;nextPickup?:V;connector?:V[];shortcut?:V[];title?:string;multiplier?:number;id:string;name:string;distance:number;seconds:number;via:V[];risk:'safe'|'fast'|'stunt'}
+export type RouteOption={brief?:import('./plateau/brief').Brief;destination?:V;nextPickup?:V;connector?:V[];shortcut?:V[];title?:string;multiplier?:number;id:string;name:string;distance:number;seconds:number;via:V[];risk:'safe'|'fast'|'stunt'}
 export type Service={phase:'boarding'|'alighting';rider:number;name:string;bay:number;start:number;duration:number;elapsed:number;side:-1|1;curb:V;door:V;seat:V;path:V[]}
 export type HUD = {
-  theme?:DistrictTheme;sandbox?:boolean
+  plateauSeed?:number;theme?:DistrictTheme;sandbox?:boolean
   crossroad?:{name:string;side:number;distance:number;active:boolean;risk:string}
   prev?:{index:number;x:number;id:string}
   diversion?:{label:string;distance:number;active:boolean;side:number;points:number}

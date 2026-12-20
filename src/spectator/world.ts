@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {plateauJobs} from '../plateau/art'
 import {boroughJobs} from '../urban/boroughs'
 import {streets} from '../urban/render'
 import {createEnvironment} from '../art/world'
@@ -52,9 +53,9 @@ export function airWorld(parent:T.Group,lines:RunLine[]){
  const keep=new Set<T.Material>([...Object.values(palette),...Object.values(coast),buildings])
  const origins=lines.map(line=>new Map(line.poses.map(s=>[s[9],s[10]])))
  function prepare(id:number,x:number){
-  const leg=stage(id,x,theme),root=new T.Group()
+  const leg=stage(id,x,theme,lines[0].plateau?lines[0].seed:undefined),root=new T.Group()
   root.name='Flight / '+id+' · '+leg.title
-  const tasks=[
+  const tasks=leg.plateau?plateauJobs(leg,root,palette,coast,buildings):[
    ()=>streets(leg,root,palette),...boroughJobs(leg,root),
    ...avenueJobs(leg,root,palette,coast.grass,buildings),
    ...sceneryJobs(leg,root),...gardenJobs(leg,root),

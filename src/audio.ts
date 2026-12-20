@@ -1,4 +1,5 @@
 import type {Actions,Snapshot} from './contracts'
+import {channels,mixer,type Channel,type Levels} from './dev/graphics/mix'
 import {Voices} from './dialogue/voices'
 
 const loops=['idle','pull','redline','wind','scrub','grit','spool'] as const
@@ -6,6 +7,15 @@ const shots=['shift','boost','hit','bump','tear','horn','bell','spinup','release
 type Loop=typeof loops[number]
 type Shot=typeof shots[number]
 type Voice={source:AudioBufferSourceNode;volume:GainNode}
+const route:Record<Loop|Shot,Channel>={
+ idle:'engine',pull:'engine',redline:'engine',shift:'engine',
+ spool:'turbo',spinup:'turbo',release:'turbo',spindown:'turbo',
+ wind:'wind',grit:'road',scrub:'road',hit:'impact',bump:'impact',tear:'impact',
+ boost:'cues',horn:'cues',bell:'cues'
+}
+const previews:Record<Exclude<Channel,'voices'>,Loop|Shot>={
+ master:'bell',engine:'pull',turbo:'release',road:'scrub',wind:'wind',impact:'hit',cues:'bell'
+}
 const sat=(n:number)=>Math.max(0,Math.min(1,n))
 /** The seventeen recordings are ElevenLabs Sound Effects v3 takes. Graph nodes
  * only play, filter and mix samples. Audio never determines grip or score. */
@@ -13,6 +23,53 @@ export class Motor{
  readonly riders=new Voices()
  private ctx?:AudioContext
  private master?:GainNode
+ private buses={} as Record<Channel,GainNode>
+ private previewing?:AudioBufferSourceNode
+ private request=0
+ constructor(){
+  mixer.apply=m=>this.applyLevels(m)
+  mixer.preview=name=>this.preview(name)
+ }
+ private applyLevels(m:Levels){
+  if(this.ctx&&this.master)for(const k of channels){
+   const gain=this.buses[k].gain
+   gain.setTargetAtTime(k==='master'&&this.muted?0:m[k]/100,this.ctx.currentTime,.015)
+  }
+  this.riders.setMute(this.muted||m.voices===0)
+ }
+ private async preview(name?:Channel){
+  const id=++this.request
+  this.previewing?.stop()
+  this.previewing=undefined
+  if(!name)return ''
+  this.unlock()
+  if(this.muted)return 'Audio is off in the menu.'
+  if(!mixer.values.master||!mixer.values[name])return 'Volume is at zero.'
+  const c=this.ctx
+  if(!c)return 'Audio unavailable.'
+  try{
+   if(c.state!=='running')await c.resume()
+   if(id!==this.request)return ''
+   if(c.state!=='running')return 'Click a play button to enable sound.'
+   if(name==='voices')await this.riders.load()
+   if(id!==this.request)return ''
+   const clip=name==='voices'?this.riders.previewClip():{buffer:this.buffers.get(previews[name]),offset:0,length:1.2}
+   if(!clip?.buffer)return 'Sample loading. Try again in a moment.'
+   const source=c.createBufferSource(),level=c.createGain()
+   const length=Math.min(clip.length,clip.buffer.duration-clip.offset),now=c.currentTime
+   source.buffer=clip.buffer
+   const amount=name==='voices'?.8:name==='engine'?.4:.52
+   level.gain.setValueAtTime(0,now)
+   level.gain.linearRampToValueAtTime(amount,now+.015)
+   level.gain.setValueAtTime(amount,now+Math.max(.016,length-.09))
+   level.gain.linearRampToValueAtTime(0,now+length)
+   source.connect(level);level.connect(this.buses[name])
+   source.onended=()=>{source.disconnect();level.disconnect();if(this.previewing===source)this.previewing=undefined}
+   this.previewing=source
+   source.start(now,clip.offset,length)
+   return 'Preview · '+name
+  }catch{return 'Sample unavailable.'}
+ }
  private engine?:BiquadFilterNode
  private muted=false
  private buffers=new Map<Loop|Shot,AudioBuffer>()
@@ -38,7 +95,7 @@ export class Motor{
    return await r.arrayBuffer()
   }catch{this.failures.push(key);return null}
  }
- get info(){return {decoded:this.buffers.size,errors:this.failures.slice(),state:this.ctx?.state||'locked',gear:this.gear+1,rpm:Math.round(this.rpm),pressure:this.pressure,spoolTick:this.spoolTick,liftTick:this.liftTick,...this.riders.info}}
+ get info(){return {levels:{...mixer.values},muted:this.muted,gains:Object.fromEntries(channels.map(k=>[k,this.buses[k]?.gain.value])),decoded:this.buffers.size,errors:this.failures.slice(),state:this.ctx?.state||'locked',gear:this.gear+1,rpm:Math.round(this.rpm),pressure:this.pressure,spoolTick:this.spoolTick,liftTick:this.liftTick,...this.riders.info}}
  unlock(){
   if(!window.AudioContext)return
   if(!this.ctx){
@@ -47,12 +104,23 @@ export class Motor{
    limiter.threshold.value=-12;limiter.ratio.value=5;limiter.knee.value=8
    limiter.attack.value=.004;limiter.release.value=.15
    const master=this.master=c.createGain()
-   master.gain.value=this.muted?0:.84
+   this.buses.master=master
    master.connect(limiter);limiter.connect(c.destination)
-   this.riders.attach(c,limiter,master)
+   // Passenger ducking belongs on the effects path, never the user master.
+   const effects=c.createGain()
+   effects.gain.value=.84;effects.connect(master)
+   for(const k of channels){
+    if(k!=='master'){
+     this.buses[k]=c.createGain()
+     this.buses[k].connect(k==='voices'?master:effects)
+    }
+    this.buses[k].gain.value=k==='master'&&this.muted?0:mixer.values[k]/100
+   }
+   this.riders.setMute(this.muted||!mixer.values.voices)
+   this.riders.attach(c,this.buses.voices,effects)
    this.engine=c.createBiquadFilter()
    this.engine.type='lowpass';this.engine.frequency.value=3200
-   this.engine.Q.value=.3;this.engine.connect(master)
+   this.engine.Q.value=.3;this.engine.connect(this.buses.engine)
    for(const [key,data] of this.loading)void data.then(async bytes=>{
     if(!bytes)return
     try{
@@ -63,7 +131,7 @@ export class Motor{
       source.buffer=sound;source.loop=true
       volume.gain.value=0
       source.connect(volume)
-      volume.connect(['pull','idle','redline'].includes(key)?this.engine!:master)
+      volume.connect(['pull','idle','redline'].includes(key)?this.engine!:this.buses[route[key]])
       source.start()
       this.voices.set(key as Loop,{source,volume})
      }
@@ -78,7 +146,7 @@ export class Motor{
   voice.volume.gain.setTargetAtTime(gain,c.currentTime,tau)
   voice.source.playbackRate.setTargetAtTime(Math.max(.38,Math.min(2,rate)),c.currentTime,.038)
  }
- private play(k:Shot,gain:number,rate=1,delay=0,offset=0,duration=0){
+ private play(k:Shot,gain:number,rate=1,delay=0,offset=0,duration=0,channel:Channel=route[k]){
   const c=this.ctx,buffer=this.buffers.get(k)
   if(!c||!this.master||!buffer)return
   const source=c.createBufferSource(),g=c.createGain()
@@ -91,7 +159,7 @@ export class Motor{
    g.gain.linearRampToValueAtTime(gain,at+.009)
    g.gain.exponentialRampToValueAtTime(.0001,at+duration)
   }
-  source.connect(g);g.connect(this.master)
+  source.connect(g);g.connect(this.buses[channel])
   this.active.add(source)
   source.onended=()=>{source.disconnect();g.disconnect();this.active.delete(source)}
   source.start(at,offset)
@@ -123,13 +191,12 @@ export class Motor{
   this.mix('spool',this.pressure**1.45*.14,.46+this.pressure*.71,.052)
  }
  mute(value:boolean){
-  this.riders.setMute(value)
   this.muted=value
-  if(this.ctx&&this.master)this.master.gain.setTargetAtTime(value?0:.84,this.ctx.currentTime,.025)
+  this.applyLevels(mixer.values)
  }
  countdown(word:string){
   if(word==='GO')this.play('bell',.84,1.38)
-  else this.play('shift',.65,1.26-.15*Number(word),0,.03,.23)
+  else this.play('shift',.65,1.26-.15*Number(word),0,.03,.23,'cues')
  }
  horn(){this.play('horn',.55)}
  stop(){for(const k of loops)this.mix(k,0,1,.025);this.riders.silence()}

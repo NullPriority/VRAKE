@@ -2,7 +2,7 @@ import {neutral,type Actions,type Snapshot} from '../contracts'
 import {load,save,normalize,Mapper,centered,identity,standard,type Profile} from './profile'
 export type Nav='back'|'menu'|'up'|'down'|'left'|'right'|'ok'|'graphics'|'restart'|'horn'
 const keys:Record<string,Nav>={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok'}
-const bindings=['KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyI','KeyK','KeyQ','KeyE','Digit1','Digit2','Digit3','KeyT','KeyH','Space']
+const bindings=['KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyI','KeyK','KeyQ','KeyE','Digit1','Digit2','Digit3','KeyT','KeyH','KeyC','Space']
 export function stick(x:number,y:number,dead=.12){
  const mag=Math.hypot(x,y)
  if(!Number.isFinite(mag)||mag<=dead)return [0,0]
@@ -64,7 +64,7 @@ export class Adapter{
  get family(){return this.glyphs==='Auto'?this.layout:this.glyphs}
  get buttons(){return !this.pad?['1','2','3','T','Esc']:this.family==='PlayStation'?['×','○','△','↓','Options']:this.family==='Xbox'?['A','B','Y','↓','Menu']:['↓','→','↑','D↓','Menu']}
  private mapHold=0
- constructor(private driving:()=>boolean,private nav:(n:Nav)=>void,private zoom:(dir:1|-1)=>void=()=>{}){}
+ constructor(private driving:()=>boolean,private nav:(n:Nav)=>void,private zoom:(dir:1|-1)=>void=()=>{},private view:()=>void=()=>{}){}
  connect(){
   window.addEventListener('gamepadconnected',()=>this.refresh())
   window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===this.active)this.release()})
@@ -98,6 +98,7 @@ export class Adapter{
   if(this.mode==='Controller'&&this.mapped)return
   if(this.pad){this.clear();this.source='keyboard'}
   this.held.add(key);this.edges.add(key)
+  if(key==='KeyC'&&this.driving())this.view()
   if(key==='KeyH')this.nav('horn')
  }
  up(key:string){this.held.delete(key);this.inhibit.delete(key);this.previousRoadKeys.delete(key)}
@@ -218,10 +219,12 @@ export class Adapter{
   let mask=0
   if(g){
    for(let i=0;i<16;i++)if(g.buttons[i].pressed||g.buttons[i].value>.52)mask|=1<<i
+   if(!this.profile?.custom&&this.raw?.mapping==='standard'&&this.raw.buttons[11]?.pressed)mask|=1<<11
    const [x,y]=stick(g.axes[0],g.axes[1],this.deadzone)
    const zone=this.profile?.triggerZone??.02
    const brake=trigger(g.buttons[6].value,zone),throttle=trigger(g.buttons[7].value,zone)
    const rise=mask&~this.last;this.last=mask
+   if(this.armed&&bit(rise,11)&&this.driving()&&this.mode!=='Keyboard')this.view()
    if(this.wake){
     this.wake=false
     if(this.mode==='Controller'||this.mode==='Auto'&&(mask||throttle>.08||brake>.08)){

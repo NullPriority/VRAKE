@@ -45,10 +45,10 @@ export class Run {
    const seed=this.track.seed??42
    const seeded=this.track.seed!==undefined
    const x=action.hud.stageX??0
-   const retire=this.previous?stage(this.previous.index,this.previous.x,this.track.theme).solids.map(s=>s.id):[]
+   const retire=this.previous?stage(this.previous.index,this.previous.x,this.track.theme,this.track.plateau?seed:undefined).solids.map(s=>s.id):[]
    if(seeded)retire.push(...traffic.map(s=>s.id))
    this.flowEpoch=action.hud.tick
-   const insert=stage(id,x,this.track.theme).solids.concat(seeded?flowStage(id,seed,0,x,this.track.theme):[])
+   const insert=stage(id,x,this.track.theme,this.track.plateau?seed:undefined).solids.concat(seeded?flowStage(id,seed,0,x,this.track.theme,this.track.plateau):[])
    this.previous={index:id-1,x:hud.stageX??0}
    this.sim.stream(retire,insert)
    const keys=new Set(retire)

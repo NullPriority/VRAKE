@@ -33,6 +33,7 @@ test('Endless uses the actual curb, holds still and starts the fare only after s
   try{
     assert.equal(run.frame.hud.tick,0)
     const h=run.frame.hud
+    assert.equal(h.shiftTicks,90*HZ)
     assert.equal(h.service?.phase,'boarding')
     assert.equal(h.service.side,1)
     assert.deepEqual(h.service.path[0],first.curb)
@@ -59,7 +60,7 @@ test('A shift gets 40s per delivery, pauses for doors and counts the next pickup
   const next=advance(f,first.drop,serviceTicks)
   assert.equal(next.stage,1)
   assert.equal(next.legTicks,next.legTotal)
-  assert.equal(next.shiftTicks,160*HZ-dwellTicks)
+  assert.equal(next.shiftTicks,130*HZ-dwellTicks)
   assert.equal(next.shiftTicks,delivered.shiftTicks)
   assert.equal(next.targets[0].type,'pickup')
   const missed=advance(f,first.drop,next.shiftTicks!)
@@ -78,7 +79,7 @@ test('Multiple contacts in one crash count once, a third incident costs driving 
   const out=advance(f,active,1,true)
   assert.equal(out.mistakes,3)
   assert.equal(out.status,'driving')
-  assert.ok(out.shiftTicks!<120*HZ)
+  assert.ok(out.shiftTicks!<90*HZ)
   const late=advance(f,active,46*HZ)
   assert.equal(late.bonus,0)
   assert.ok(late.pending>0)

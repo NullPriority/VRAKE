@@ -1,6 +1,7 @@
 import {Pane} from 'tweakpane'
 import {type Settings,type Key,controls,ids,groups,daylight,builtins,serialize,parse} from './settings'
 import type {Nav} from '../../input'
+import {channels,defaults,labels,mixer,type Channel} from './mix'
 import './panel.css'
 const store='vrake.graphics.v1'
 export class Workbench{
@@ -16,6 +17,8 @@ export class Workbench{
  private cursor:HTMLElement|null=null
  private focus:HTMLElement|null=null
  private shown=0
+ private sound=false
+ private beforeMix={...mixer.values}
  private fps=0
  private elapsed=0
  private samples=0
@@ -23,9 +26,14 @@ export class Workbench{
  constructor(app:HTMLElement,private display:string,private close:()=>void){
   const root=this.root
   root.className='vr-panel'
-  root.ariaLabel='Graphics workbench'
+  root.ariaLabel='Options'
   root.hidden=true
-  root.innerHTML=`<header><span>Graphics</span><button data-op="close">F2 · Close ×</button></header>
+  root.innerHTML=`<header><span>Options</span><button data-op="close">F2 · Close ×</button></header>
+  <div class="vr-options-tabs" role="tablist" aria-label="Options">
+   <button id="opt-display" role="tab" data-page="graphics" aria-controls="graphics-pane" aria-selected="true">Graphics</button>
+   <button id="opt-audio" role="tab" data-page="audio" aria-controls="audio-pane" aria-selected="false">Audio</button>
+  </div>
+  <section role="tabpanel" aria-labelledby="opt-display" id="graphics-pane">
   <div class="vr-stats"></div><select aria-label="Preset"></select>
   <div class="vr-tabs">${groups.map((g,i)=>'<button data-tab="'+i+'">'+g+'</button>').join('')}</div>
   <div class="vr-sliders"></div><p data-tip></p>
@@ -35,9 +43,21 @@ export class Workbench{
    <button data-op="save">Save local preset</button><button data-op="delete">Delete saved</button>
    <button data-op="import">Import JSON</button><button data-op="export">Export JSON</button>
   </div>
+  </section>
+  <section role="tabpanel" aria-labelledby="opt-audio" id="audio-pane" hidden>
+   <div class="mix-head"><b>Volume</b><span>Tap ▶ to listen</span></div>
+   ${channels.map(k=>`<div class="mix-row" data-bus="${k}">
+    <label for="mix-${k}">${labels[k]}</label>
+    <input id="mix-${k}" type="range" min="0" max="100" step="1" data-level="${k}">
+    <output for="mix-${k}"></output>
+    <button data-preview="${k}" aria-label="Preview ${labels[k]}">▶</button>
+   </div>`).join('')}
+   <div class="vr-actions"><button data-op="resetMix">Reset audio</button><button data-op="undoMix">Revert changes</button></div>
+   <small>Saved on this device. Subtitles stay visible at zero volume.</small>
+  </section>
   <p data-alert role="status"></p>
   <small data-nav>↑ ↓ Select　← → Adjust　Enter Apply　Esc Back</small>
-  <small>Practice paused · Changes affect visuals only</small>`
+  <small>Practice paused</small>`
   app.append(root)
   this.select=root.querySelector('select')!
   this.pane=new Pane({container:root.querySelector<HTMLElement>('.vr-sliders')!})
@@ -59,22 +79,61 @@ export class Workbench{
    }
   }catch{this.note('Invalid saved looks skipped. Built-ins available.')}
   this.refresh()
+  this.paintMix()
+  root.addEventListener('input',e=>{
+   const el=e.target as HTMLInputElement
+   if(el.dataset.level)this.setMix({...mixer.values,[el.dataset.level]:el.valueAsNumber})
+  })
+  root.addEventListener('keydown',e=>{
+   if(!this.sound||!(e.target instanceof HTMLInputElement))return
+   const keys:Record<string,Nav>={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok'}
+   const n=keys[e.code]
+   if(n){e.preventDefault();e.stopPropagation();this.navigate(n)}
+  })
   this.select.onchange=()=>this.apply(this.select.value)
   this.tab(0)
   root.addEventListener('click',e=>{
    const button=(e.target as HTMLElement).closest('button')
    if(!button)return
+   if(button.dataset.page){this.page(button.dataset.page==='audio');return}
+   if(button.dataset.preview){this.listen(button.dataset.preview as Channel);return}
    if(button.dataset.tab){this.tab(+button.dataset.tab);this.highlight(button);return}
    this.act(button.dataset.op)
   })
   root.addEventListener('focusin',e=>{
-   const el=(e.target as HTMLElement).closest<HTMLElement>('button,select,[data-key]')
-   if(el)this.highlight(el)
+   const el=(e.target as HTMLElement).closest<HTMLElement>('button,select,[data-key],[data-level]')
+   if(el)this.highlight(el.dataset.preview?this.root.querySelector<HTMLInputElement>('#mix-'+el.dataset.preview)!:el)
   })
   root.addEventListener('mouseover',e=>{
-   const el=(e.target as HTMLElement).closest<HTMLElement>('button,select,[data-key]')
-   if(el)this.highlight(el)
+   const el=(e.target as HTMLElement).closest<HTMLElement>('button,select,[data-key],[data-level]')
+   if(el)this.highlight(el.dataset.preview?this.root.querySelector<HTMLInputElement>('#mix-'+el.dataset.preview)!:el)
   })
+ }
+ private paintMix(){
+  for(const k of channels){
+   const input=this.root.querySelector<HTMLInputElement>('#mix-'+k)!,v=mixer.values[k]
+   input.value=String(v);input.setAttribute('aria-valuetext',v+' percent')
+   input.style.setProperty('--pct',v+'%')
+   input.nextElementSibling!.textContent=v+'%'
+  }
+ }
+ private setMix(next:typeof defaults){
+  this.note(mixer.set(next)?'':'Volume saved for this session only.')
+  this.paintMix()
+ }
+ private listen(k:Channel){
+  this.note('Loading sample…')
+  void mixer.preview?.(k).then(message=>{if(message&&this.open&&this.sound)this.note(message)})
+ }
+ private page(audio:boolean){
+  this.sound=audio
+  this.root.querySelector<HTMLElement>('#graphics-pane')!.hidden=audio
+  this.root.querySelector<HTMLElement>('#audio-pane')!.hidden=!audio
+  this.root.querySelectorAll('[data-page]').forEach(el=>el.setAttribute('aria-selected',String((el.getAttribute('data-page')==='audio')===audio)))
+  this.root.scrollTop=0
+  this.highlight(this.root.querySelector<HTMLElement>('[aria-selected=true]')!)
+  if(!audio)void mixer.preview?.()
+  this.note('')
  }
  get open(){return !this.root.hidden}
  get name(){return this.current}
@@ -83,10 +142,13 @@ export class Workbench{
   this.root.hidden=!open
   if(open){
    this.focus=document.activeElement as HTMLElement
+   this.beforeMix={...mixer.values}
+   this.page(false)
    this.previous={...this.settings}
    this.highlight(this.root.querySelector<HTMLElement>('[data-tab="'+this.shown+'"]')!)
    this.root.scrollTop=0
   }else{
+   void mixer.preview?.()
    ;(document.activeElement as HTMLElement)?.blur()
    this.focus?.focus({preventScroll:true})
   }
@@ -111,15 +173,22 @@ export class Workbench{
   if(el.dataset.key)this.tip(el.dataset.key as Key)
  }
  navigate(n:Nav){
-  const choices=Array.from(this.root.querySelectorAll<HTMLElement>('button,select,[data-key]')).filter(el=>el.offsetHeight>0&&!el.matches(':disabled,[aria-pressed=false]'))
+  const choices=Array.from(this.root.querySelectorAll<HTMLElement>('button,select,[data-key],[data-level]')).filter(el=>el.offsetHeight>0&&!el.matches(':disabled,[aria-pressed=false],[aria-selected=false],[data-preview]'))
   const el=this.cursor??this.select
   const d=n==='up'||n==='left'?-1:1
   if(n==='ok'){
-   if(el===this.select)this.navigate('right')
+   if(el.dataset.level)this.listen(el.dataset.level as Channel)
+   else if(el.dataset.page)this.page(!this.sound)
+   else if(el===this.select)this.navigate('right')
    else if(el instanceof HTMLButtonElement)el.click()
    return
   }
   if(n==='left'||n==='right'){
+   if(el.dataset.page){this.page(!this.sound);return}
+   if(el.dataset.level){
+    const k=el.dataset.level as Channel
+    this.setMix({...mixer.values,[k]:mixer.values[k]+d*5});return
+   }
    if(el.dataset.key){
     const k=el.dataset.key as Key
     const {min,max,step}=controls[k]
@@ -137,7 +206,9 @@ export class Workbench{
    }
   }
   const next=choices[(choices.indexOf(el)+d+choices.length)%choices.length]
-  this.highlight(next);next.scrollIntoView({block:'nearest'})
+  this.highlight(next)
+  if(this.sound&&this.root.contains(document.activeElement))next.focus({preventScroll:true})
+  next.scrollIntoView({block:'nearest'})
  }
  private changed(){
   this.pane.refresh()
@@ -157,6 +228,8 @@ export class Workbench{
  }
  private act(what?:string){
   switch(what){
+   case 'resetMix':this.setMix(defaults);break
+   case 'undoMix':this.setMix(this.beforeMix);break
    case 'close':this.close();break
    case 'group':
     this.previous={...this.values}
@@ -218,7 +291,7 @@ export class Workbench{
   if(this.open){
    const nav=this.root.querySelector('[data-nav]')!
    const confirm=family==='PlayStation'?'× Apply　○ Back':family==='Xbox'?'A Apply　B Back':family==='Standard'?'Bottom Apply　Right Back':'Enter Apply　Esc Back'
-   const hint=(family==='Keyboard'?'':'D-pad ')+ '↑ ↓ Select　← → Adjust　'+confirm
+   const hint=(family==='Keyboard'?'':'D-pad ')+ '↑ ↓ Select　← → Adjust　'+(this.sound?confirm.replace('Apply','Listen'):confirm)
    if(nav.textContent!==hint)nav.textContent=hint
    const tier=this.settings.scale<.9?'Performance':this.settings.effects>.5?'High':'Standard'
    const text=[this.display,tier,this.fps+' fps',status!=='Ready'?status:this.modified?'Modified':'Active'].join('  ·  ')

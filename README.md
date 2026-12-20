@@ -2,6 +2,22 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. The demo is unranked. Runs save on this device. You can choose to share a verified ghost.
 
+## Plateau shifts
+
+[Play Plateau](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=42) · [Try seed 74](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=74) · [Watch three connected legs](https://nullpriority.com/VRAKE/?watch=tour)
+
+The default shift starts with 90 seconds. Every drop adds 40. Each passenger has a common drop-off plaza. Read the entire leg on the map while the passenger boards. The colored lines show the main roads and mint dashes mark optional cuts. Judge the turns, length and payout before committing. After the fork, the local map zooms back in. D-pad up and down or + and − adjust map scale.
+
+| Color | What to look for |
+|---|---|
+| Blue | Coastal sweep, alternate lanes and optional jumps. [Carry speed over Gullwing Gap](https://nullpriority.com/VRAKE/?watch=gap) or [see a hesitant approach](https://nullpriority.com/VRAKE/?watch=hesitate). |
+| Red | Traffic, steep grades and switchbacks on some legs. [Try the plunge](https://nullpriority.com/VRAKE/?watch=plunge). A service lane can cut out two turns. |
+| Yellow | Banked corners, linked hairpins or a short slalom. [Watch Corkscrew](https://nullpriority.com/VRAKE/?watch=hairpins) or [the sprint](https://nullpriority.com/VRAKE/?watch=sprint). |
+
+Each district assembles its routes from the city seed and leg number. The easiest road to recognize may cost the most time. Seed 74 gives Yellow the shortest main road, while Red offers a difficult shortcut. [Station Cut](https://nullpriority.com/VRAKE/?watch=transfer) shows a mid-leg change of route. Switch the layout in **Streets & car** to **Classic** to drive the older independent destinations.
+
+Press the **right stick** or **C** while looking around to hold a view relative to the car. Click again to return to chase. F2 opens Options with Graphics and Audio tabs. Preview the master, engine, turbo, tires, wind, crashes, passengers and game cues separately.
+
 ## City shortcuts and the custom shop
 
 For a first tour, [watch Velvet clear Red and land on Yellow](https://nullpriority.com/VRAKE/?watch=crossover&look=poolside). This two-fare input recording runs 112 seconds. The jump is 29 seconds in. The car exits a long Blue curve onto an uphill spur to the right. Angle across the lower road and match the bank at the far end. The fare destination changes on supported touchdown.
@@ -41,7 +57,7 @@ Tilt left or right on the ground. Center the phone at takeoff, then tilt to roll
 
 Controls appear automatically on touch-first devices. The URL flag `?mobile=1` forces the phone layout, and `?mobile=0` forces desktop. Motion access needs a secure browser context and some browsers require a deliberate tap to request permission. See [MDN's DeviceOrientationEvent guide](https://developer.mozilla.org/en-US/docs/Web/API/DeviceOrientationEvent/requestPermission_static). The phone renderer caps resolution and shadow buffers. Browser emulation verifies the input path and layout. Physical-device performance and sensor feel still need field checks.
 
-**Choose a destination** · [Drive Fare Frenzy](https://nullpriority.com/VRAKE/?mode=fare) · [Watch a complete three-fare shift](https://nullpriority.com/VRAKE/?watch=fare)
+**Classic routes** · [Drive Classic](https://nullpriority.com/VRAKE/?mode=fare&layout=classic) · [Watch a complete three-fare shift](https://nullpriority.com/VRAKE/?watch=fare)
 
 | Route replay | First destination | Driving line | Fare factor |
 | --- | --- | --- | ---: |
@@ -63,11 +79,11 @@ Choose **Watch descent** on the title screen to play the recorded driver through
 
 **Slide through a corner.** Brake before turning. Briefly pull the handbrake on entry or use a weight-transfer flick, then release, countersteer and feed in throttle. At Needle Point, slow down for the tight 174° right, briefly steer left to load the right tires, then turn hard right. Catch the rear as it slides. A clean recovery with sufficient angle, distance and support can earn 0.45 seconds of additional forward thrust. Watch the charge meter. Dirt and gravel give way sooner than asphalt, and one tire on the berm can change the line. Drifting in Fare builds tips under its own rules.
 
-**Fare Frenzy** keeps generating downhill districts while you stay on time. You begin in the first orange pickup box. Let Nori get into the back seat before accelerating. The map previews three streets. Commit by steering into one at the split. After the opening split, a connector can still change your destination. Look for a cross street on the map. Your fare reflects distance traveled on each road. Each line has its own drop-off and next pickup. Your choice determines where the next district starts.
+**Fare Frenzy** keeps generating downhill districts while you stay on time. You begin in the first orange pickup box. Let Nori get into the back seat before accelerating. The map previews three streets. Commit by steering into one at the split. In Classic, a connector can still change your destination after the opening split. Look for a cross street on the map. Your fare reflects distance traveled on each road. Classic has a drop-off per route. Plateau converges on a common stop and links onward via a new downhill connector.
 
-Start with **2 minutes**. Every delivery adds **40 seconds**. The clock runs between riders and pauses for door animations. Ease off the throttle below 14 mph inside the zone. A centered stop earns extra points. A missed jump can put you on the lower road or bounce you off a building. You can continue with damage until the clock runs out or the car is wrecked. Your bank stays intact.
+Start with **90 seconds**. Every delivery adds **40 seconds**. The clock runs between riders and pauses for door animations. Ease off the throttle below 14 mph inside the zone. A centered stop earns extra points. A missed jump can put you on the lower road or bounce you off a building. You can continue with damage until the clock runs out or the car is wrecked. Your bank stays intact.
 
-The passenger’s speed tip drains over 45 seconds in Harbor Heights, 50 on dirt and 55 on snow. A clean landing can restore up to 1.25 seconds of tip time. You can still deliver after the speed tip reaches zero. Try the [market run](https://nullpriority.com/VRAKE/?watch=chaos) to see light street furniture scatter. Each fixture can pay once. Property tips cap at a quarter of the base fare.
+The passenger’s speed tip starts with 45 seconds in Harbor Heights, 50 on dirt and 55 on snow. Plateau adds tip time for longer roads and tight switchbacks once the player commits. This leaves shift time unchanged. A clean landing can restore up to 1.25 seconds of tip time. You can still deliver after the speed tip reaches zero. Try the [market run](https://nullpriority.com/VRAKE/?watch=chaos) to see light street furniture scatter. Each fixture can pay once. Property tips cap at a quarter of the base fare.
 
 **Score** · The route multiplies the base fare. The speed bonus adds twice the adjusted fare times the fraction of time remaining. Tips reward drift angle and distance, a well-timed handbrake release, exit speed and clean passes within 1.35 m of moving cars. Stable landings cash out airtime, sideways launches, rolls, spins and flips. You bank the total at the drop. Daily Descent adds 15 points per second left at the finish to the skill score. Best times still determine the personal ghost.
 
@@ -90,7 +106,8 @@ Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) 
 | Clamp and Trim in Yard or Lowerworks only | 2 and 3 | B and Y | Circle and Triangle |
 | Lowerworks practice recovery | Hold T | Hold D-pad down | Hold D-pad down |
 | Pause, controls, restart | Escape, R | Menu | Options |
-| Graphics | F2 or menu | Menu → Graphics | Options → Graphics |
+| Options | F2 or menu | Menu → Options | Options → Options |
+| Lock or reset camera | C | RS click | R3 |
 
 Press and release a controller button with your game tab focused. The first press selects the device. In **Controls**, confirm the slot and check live input, calibrate neutral and deadzones, or map a nonstandard device. Xbox and PlayStation mappings have synthetic tests. Physical hardware and Bluetooth behavior still need manual checks. Release the triggers and sticks before returning to driving. From neutral a fresh trigger squeeze can take over from the keyboard. In the yard and taxi, hold brake near rest to engage reverse. Recovery requires qualifying as stuck, forfeits the active fare, and costs eight seconds. It keeps the damage and leaves detached wheels in the world.
 

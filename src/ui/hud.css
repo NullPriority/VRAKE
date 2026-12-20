@@ -327,4 +327,11 @@
  .vr-credit strong{font-size:1.5em}
  .vr-skill-total{font-size:.8em}
 }
+.vr-hud.vr-planning.vr-service .vr-map{display:block}
+.vr-planning .vr-route-label{color:#96f9dc}
+.vr-planning .vr-estimate b{font-variant-numeric:tabular-nums}
+.vr-planning .vr-estimate span{font-weight:800}
+@media(min-height:720px) and (min-width:930px){
+ body:not(.phone-driving) .vr-hud.vr-planning .vr-map{width:min(22.3em,32vh)}
+}
 .vr-showcase .vr-hud :is(.vr-corner,.vr-map,.vr-center,.vr-drift){display:none}

@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import type {Snapshot} from '../contracts'
+import {roads} from '../plateau/streets'
 import {stage} from '../world/endless'
 import {closest} from './clearance'
 
@@ -8,14 +9,14 @@ import {closest} from './clearance'
 export function followStreet(f:Snapshot){
  const {hud:h,car:c}=f
  if(!h.endless||!h.passenger||!h.locked)return f
- const s=stage(h.stage??0,h.stageX??0,h.theme)
+ const s=stage(h.stage??0,h.stageX??0,h.theme,h.plateauSeed)
  const branch=h.routes?.find(r=>r.id===h.choice)?.risk
  let cut=h.diversion?.active?s.features?.find(k=>k.name===h.diversion?.label):undefined
  if(!cut){
   // A channel bank or rooftop exit is much wider than its scoring line.
   // Keep directing the car along the road after the trick has paid out.
   let gap=Infinity
-  for(const k of s.features??[]){
+  for(const k of s.plateau?roads(s).filter(v=>v.type==='cut'):s.features??[]){
    if(k.from!==branch||k.kind==='median'||k.kind==='driveway')continue
    const d=closest(k.guide,c.p)
    const limit=k.kind==='channel'||k.kind==='roundabout'?26:k.width*.68
@@ -39,7 +40,7 @@ export function followStreet(f:Snapshot){
  * road under the car. The interactive chase is always under player control. */
 export function skyCamera(camera:T.PerspectiveCamera,f:Snapshot){
  const h=f.hud,p=f.car.p
- if(!h.endless||!h.passenger||Math.abs((h.stage??0)*936+p.z+418)>47)return
+ if(!h.endless||h.plateauSeed!==undefined||!h.passenger||Math.abs((h.stage??0)*936+p.z+418)>47)return
  const fly=stage(h.stage??0,h.stageX??0,h.theme).features?.find(k=>k.kind==='transfer')
  if(!fly?.launch||!fly.landing)return
  const a=fly.launch,b=fly.landing

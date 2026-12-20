@@ -7,6 +7,18 @@ export type Look={x:number;y:number}
 /** Presentation-only orbit around the stabilized centre of the sedan. Angles
  * are relative to the live camera so a moving car can turn beneath the view. */
 export class Orbit{
+ locked=false
+ private waitForCentre=false
+ toggle(){
+  this.locked=!this.locked
+  if(this.locked){
+   this.goalYaw=this.yaw;this.goalPitch=this.pitch
+  }else{
+   this.hold=0;this.goalYaw=this.goalPitch=0;this.stickReturn=true
+   this.waitForCentre=true
+  }
+  return this.locked
+ }
  private goalYaw=0
  private goalPitch=0
  private hold=0
@@ -18,6 +30,7 @@ export class Orbit{
  weight=0
  reset(){
   this.goalYaw=this.goalPitch=this.yaw=this.pitch=this.weight=this.hold=0
+  this.locked=false;this.waitForCentre=false
   this.dragging=this.stickReturn=false
  }
  private move(yaw:number,pitch:number){
@@ -27,14 +40,18 @@ export class Orbit{
  }
  /** Pass pointer travel as fractions of the viewport, independent of pixel ratio. */
  drag(dx:number,dy:number){
-  if(!dx&&!dy)return
+  if(this.locked||!dx&&!dy)return
   this.dragging=true
   this.stickReturn=false
   this.move(dx*2*Math.PI,dy*1.97)
  }
  release(){this.dragging=false}
  step(dt:number,stick?:Look){
-  if(dt<=0)return
+  if(dt<=0||this.locked)return
+  if(this.waitForCentre){
+   if(!stick||!stick.x&&!stick.y)this.waitForCentre=false
+   stick=undefined
+  }
   if(!this.dragging){
    if(stick&&(stick.x||stick.y)){
     this.move(stick.x*dt*3.1,stick.y*dt*1.62)
@@ -54,7 +71,7 @@ export class Orbit{
   // click to activate sound has no effect on the camera.
   const aim=this.hold?1:Math.min(1,Math.hypot(this.yaw,this.pitch)*1.55)
   this.weight+=(aim-this.weight)*(1-Math.exp(-dt*11))
-  if(!this.hold&&this.weight<.0001)this.reset()
+  if(!this.hold&&this.weight<.0001&&!this.waitForCentre)this.reset()
  }
  apply(actor:Vector3,eye:Vector3,look:Vector3){
   if(!this.weight)return

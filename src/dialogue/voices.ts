@@ -27,14 +27,20 @@ export class Voices {
   this.gain.connect(limiter)
  }
  load(){
-  if(!this.ctx||this.samples)return
-  this.samples=Promise.all(roster.map(async who=>{
+  if(!this.ctx||this.samples)return this.samples
+  return this.samples=Promise.all(roster.map(async who=>{
    const r=await fetch(import.meta.env.BASE_URL+'riders/'+who+'.mp3')
    if(!r.ok)throw Error('Missing passenger audio')
    this.banks.set(who,await this.ctx!.decodeAudioData(await r.arrayBuffer()))
   })).then(()=>{}).catch(()=>{this.samples=undefined})
  }
+ previewClip(){
+  const q=new PassengerDirector().select('Nori','pickup',0)
+  return {buffer:this.banks.get(q.who),offset:q.start,length:q.seconds}
+ }
  setMute(muted:boolean){
+  if(this.mute===muted)return
+  if(this.bus&&this.ctx)this.bus.gain.setTargetAtTime(!muted&&this.active?.34:.84,this.ctx.currentTime,.05)
   this.mute=muted
   if(this.ctx&&this.gain)this.gain.gain.setTargetAtTime(muted?0:1,this.ctx.currentTime,.02)
  }

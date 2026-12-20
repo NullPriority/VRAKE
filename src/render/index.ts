@@ -27,7 +27,12 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
  let replaying=false
  window.addEventListener('blur',()=>haptics.reset())
  window.addEventListener('gamepaddisconnected',()=>haptics.reset())
- const input=new Adapter(()=>!overlay()&&menu.state==='driving'&&!panel.open,navigate,dir=>hud.zoomStep?.(dir))
+ const input=new Adapter(()=>!overlay()&&menu.state==='driving'&&!panel.open,navigate,dir=>hud.zoomStep?.(dir),()=>{
+  if(phone?.blocked||overlay())return
+  const locked=chase.orbit.toggle()
+  toast.textContent=locked?'Camera locked · R3 / C to reset':'Chase camera'
+  linger=1.7
+ })
  const toast=document.createElement('div')
  toast.className='vr-pad-toast';toast.hidden=true;toast.setAttribute('role','status');app.append(toast)
  let lastStatus=input.feedback,linger=0

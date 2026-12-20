@@ -46,28 +46,29 @@ const garage=`<div class="vr-sheet vr-garage"><section aria-labelledby="vr-setup
  <h2 id="vr-setup">Streets &amp; car</h2>
  <h3>Fare map</h3>
  <div class="vr-locations">${maps.map(id=>`<button data-map="${id}" aria-pressed="false"><b>${names[id]}</b><small>${terrain[id]}</small></button>`).join('')}</div>
- <div class="vr-shift"><button data-shift="timed" aria-pressed="false"><b>Timed shift</b>2 min · +40s a fare</button><button data-shift="free" aria-pressed="false"><b>Sandbox</b>Unlimited time</button></div>
+ <div class="vr-shift"><button data-layout="plateau" aria-pressed="false"><b>Plateau</b>Three paths · one stop</button><button data-layout="classic" aria-pressed="false"><b>Classic</b>Separate destinations</button></div>
+ <div class="vr-shift"><button data-shift="timed" aria-pressed="false"><b>Timed shift</b>90s · +40s a fare</button><button data-shift="free" aria-pressed="false"><b>Sandbox</b>Unlimited time</button></div>
  <h3>Drive class</h3>
  <div class="vr-drives">${driveCard('awd','All wheels · Grip')}${driveCard('rwd','Rear wheels · Slide')}</div>
- <h3><label for="vr-seed">Traffic seed</label></h3>
+ <h3><label for="vr-seed">City &amp; traffic seed</label></h3>
  <div class="vr-seeds">
   <button data-go="less" aria-label="Decrease seed">−</button>
   <input id="vr-seed" inputmode="numeric" type="text" pattern="[0-9]{1,6}" required maxlength="6" aria-describedby="vr-seed-help">
   <button data-go="more" aria-label="Increase seed">+</button>
   <button data-go="shuffle">Shuffle</button>
  </div>
- <p id="vr-seed-help">Use ← → or type 0–999999. Reuse a seed to repeat traffic.</p>
+ <p id="vr-seed-help">Choose 0–999999. Shuffle for new streets. Reuse a seed to race again.</p>
  <div class="vr-confirm">${simple('apply','Apply')}<button data-go="back">Cancel</button></div>
 </section></div>`
 const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-controller></span>
 <table><thead><tr><th>Action<th>Keyboard<th>Xbox<th>PlayStation</tr></thead><tbody>`+
-[['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Boost','1','A','Cross'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
+[['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Boost','1','A','Cross'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Hold / reset view','C','RS click','R3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
 `</tbody></table><p>¹ Center the stick or release the keys at takeoff. Steer to roll, press W or S again to pitch, and yaw with Q / E or the bumpers. Match the road angle for a clean landing.</p>
 <p>In Descent and endless Fare, clean landings, controlled drift exits and clean driving at speed charge Boost. Hold T or D-pad down after a tumble to right the car or push away from a wall at low speed.</p>
-<p>Open Garage on the title screen to change bodywork, paint and handling. Custom suspension or tires use a separate device-only board. A rider boards at the start. Red has the shortest road and heavy traffic. Blue has sweeping jumps. Yellow combines drifts and jumps. Follow dotted mint lines through Sunset Parking and the spillway. The pink line is the Skyline Flyover. Launch across Red to switch to Yellow, or take a marked cross street. Your fare reflects the risk of the streets you actually drive.</p>
-<p>Take the side road to skip a jump. Ease off the throttle in a stop zone below 14 mph and the brakes help you settle. Stop straight near the center for a tip. Your shift starts at 2 minutes. Each delivery adds 40 seconds. Door animations pause the clock. The speed tip shrinks separately. Even a late fare can still pay. Sandbox removes the shift limit.</p>
-<p>Drifts, aerial tricks and close passes earn tips. The first clean landing adds up to 1.25 seconds to the speed tip. Break market stalls and street furniture for extra tips. Cash out from Pause after a delivery. Stop at your drop-off, then follow the orange pickup marker. Every third delivery repairs up to two sections. Pause to inspect all 19.</p>
-<p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost. Use Leaderboard to race a recorded drive or follow the group in Air Cam. Sharing your best is optional on seed 42 for runs up to 10 minutes.</p>
+<p>Open Garage on the title screen to change bodywork, paint and handling. Custom suspension or tires use a separate device-only board. A rider boards at the start. Plateau sends all three roads to a shared stop. Red usually favors traffic and direct lines, Yellow technical corners, and Blue jumps or alternate lines. Check the distance and dotted cuts each leg. A shorter path may be slower. Dotted mint lines mark shortcuts and cross streets. Choose Classic for Sunset Parking and Skyline Flyover. Your fare reflects the risk of the streets you actually drive.</p>
+<p>Take the side road to skip a jump. Ease off the throttle in a stop zone below 14 mph and the brakes help you settle. Stop straight near the center for a tip. Your shift starts at 90 seconds. Each delivery adds 40 seconds. Door animations pause the clock. The speed tip shrinks separately. Even a late fare can still pay. Sandbox removes the shift limit.</p>
+<p>Drifts, aerial tricks and close passes earn tips. The first clean landing adds up to 1.25 seconds to the speed tip. Break market stalls and street furniture for extra tips. Cash out from Pause after a delivery. F2 opens Options for graphics and individual sound levels. Stop at your drop-off, then follow the orange pickup marker. Every third delivery repairs up to two sections. Pause to inspect all 19.</p>
+<p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Click the right stick or press C to hold the current angle. Press again to reset. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost. Use Leaderboard to race a recorded drive or follow the group in Air Cam. Sharing your best is optional on seed 42 for runs up to 10 minutes.</p>
 <p>Press P in a menu to save a replay or L to open one.</p>
 <div data-options></div><button data-go="back" class="vr-choice">Back</button></div>`
 const time=(ticks:number)=>Math.floor(ticks/HZ/60)+':'+(ticks/HZ%60).toFixed(2).padStart(5,'0')
@@ -83,6 +84,7 @@ export class GameMenu{
  private seed=42
  private theme:DistrictTheme='city'
  private free=false
+ private plateau=true
  mute=false
  chatter=true
  mode:Mode='descent'
@@ -91,7 +93,7 @@ export class GameMenu{
  private reportTick=-1
  private best:number|null=null
  constructor(app:HTMLElement,private calls:Callbacks,private input:Adapter,private graphics:()=>void){
-  if(calls.setup){this.drive=calls.setup.drivetrain;this.seed=calls.setup.seed;this.theme=calls.setup.theme??'city';this.free=!!calls.setup.sandbox}
+  if(calls.setup){this.drive=calls.setup.drivetrain;this.seed=calls.setup.seed;this.theme=calls.setup.theme??'city';this.free=!!calls.setup.sandbox;this.plateau=calls.setup.plateau!==false}
   this.root.className='vr-menu'
   app.append(this.root)
   this.root.addEventListener('pointermove',e=>{
@@ -109,6 +111,7 @@ export class GameMenu{
    const b=(e.target as Element).closest('button')
    if(!b)return
    if(b.dataset.map){this.pick('map',b.dataset.map);return}
+   if(b.dataset.layout){this.pick('layout',b.dataset.layout);return}
    if(b.dataset.shift){this.pick('shift',b.dataset.shift);return}
    if(b.dataset.drive){this.chooseDrive(b.dataset.drive as Drive);return}
    if(b.dataset.pad){calibrator(this.input,b.dataset.pad);return}
@@ -165,7 +168,7 @@ export class GameMenu{
   for(const b of this.root.querySelectorAll<HTMLElement>('[data-drive]'))
    b.setAttribute('aria-pressed',String(b.dataset.drive===drive))
  }
- private pick(group:'map'|'shift',value:string){
+ private pick(group:'map'|'layout'|'shift',value:string){
   for(const option of this.root.querySelectorAll<HTMLElement>('[data-'+group+']'))
    option.setAttribute('aria-pressed',String(option.dataset[group]===value))
  }
@@ -181,7 +184,8 @@ export class GameMenu{
   this.drive=this.root.querySelector<HTMLElement>('[data-drive][aria-pressed=true]')!.dataset.drive as Drive
   this.theme=this.root.querySelector<HTMLElement>('[data-map][aria-pressed=true]')!.dataset.map as DistrictTheme
   this.free=this.root.querySelector<HTMLElement>('[data-shift][aria-pressed=true]')!.dataset.shift==='free'
-  this.calls.configure(this.drive,this.seed,this.theme,this.free)
+  this.plateau=this.root.querySelector<HTMLElement>('[data-layout][aria-pressed=true]')!.dataset.layout==='plateau'
+  this.calls.configure(this.drive,this.seed,this.theme,this.free,this.plateau)
   this.screen(this.state,this.mode,this.best)
  }
  private sound(){return icon(this.mute?'quiet':'volume')+' Audio '+(this.mute?'off':'on')}
@@ -209,7 +213,7 @@ export class GameMenu{
    return
   }
   if(this.panel==='setup'&&(n==='left'||n==='right')){
-   for(const group of ['map','shift'] as const){
+   for(const group of ['map','layout','shift'] as const){
     if(!this.cursor?.dataset[group])continue
     const options=Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-'+group+']'))
     const next=options[(options.indexOf(this.cursor as HTMLButtonElement)+(n==='right'?1:options.length-1))%options.length]
@@ -247,6 +251,7 @@ export class GameMenu{
   if(this.panel==='setup'){
    this.root.innerHTML=garage
    this.pick('map',this.theme)
+   this.pick('layout',this.plateau?'plateau':'classic')
    this.pick('shift',this.free?'free':'timed')
    this.chooseDrive(this.drive)
    this.seedInput.value=String(this.seed)
@@ -264,12 +269,12 @@ export class GameMenu{
     body.rows[6].insertAdjacentHTML('afterend','<tr><td>Clamp<td>2<td>B<td>Circle</tr><tr><td>Trim<td>3<td>Y<td>Triangle</tr>')
    }
   }else{
-   const nav=`<nav>${this.phoneSetup?'<button data-go="phone">'+icon('tune')+' Steering</button>':''}<button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Graphics <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
+   const nav=`<nav>${this.phoneSetup?'<button data-go="phone">'+icon('tune')+' Steering</button>':''}<button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Options <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
    const front=state==='home',driver=DRIVERS[this.calls.setup?.driver??0]
    this.root.innerHTML=`<div class="vr-stack">
    <div class="vr-eyebrow"><i></i>Null Priority <b>/</b> Tidebreak City</div>
    ${front?logo:'<h2 data-title></h2><p data-detail></p><p data-skills></p>'}
-   <div class="vr-selector">${front?tile('descent','Time trial · Race a ghost')+tile('fare',names[this.theme]+' · '+(this.free?'Sandbox':'Timed shift'))+tile('yard','Free drive · Stunt ramp'):
+   <div class="vr-selector">${front?tile('descent','Time trial · Race a ghost')+tile('fare',names[this.theme]+' · '+(this.free?'Sandbox':this.plateau?'Plateau · 90s':'Classic · 90s'))+tile('yard','Free drive · Stunt ramp'):
     (state==='pause'?simple('resume','Resume')+(this.calls.canBank?.()?simple('bank','Cash out'):''):this.mode!=='yard'?simple('board','Leaderboard'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
    ${front?`<button class="vr-setup" data-go="setup">${icon('tune')} Streets &amp; car <b>${this.drive.toUpperCase()}</b><span>${terrain[this.theme]}</span>${icon('arrow')}</button>`:''}
    ${front?`<div class="vr-team"><button data-go="garage">Garage</button><button data-go="drivers"><img src="${import.meta.env.BASE_URL}drivers/${driver.id}.webp" alt="">${driver.name}</button><button data-go="board">Leaderboard ${icon('arrow')}</button></div>`:''}

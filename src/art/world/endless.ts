@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import type {Track,Snapshot} from '../../contracts'
 import type {Environment} from '../../assets'
 import {createCarrierArt} from '../../urban/carrierArt'
+import {plateauJobs} from '../../plateau/art'
 import {boroughJobs} from '../../urban/boroughs'
 import {streets,underneath} from '../../urban/render'
 import {stage,spacing,stageFall} from '../../world/endless'
@@ -49,11 +50,11 @@ export function createDownhill(track:Track):Environment{
  const shared=new Set<T.Material>([...Object.values(palette),...Object.values(coast),buildings])
  const parts=new Map<number,ReturnType<typeof prepare>>()
  function prepare(id:number,x:number){
-  const leg=stage(id,x,track.theme),district=new T.Group()
+  const leg=stage(id,x,track.theme,track.plateau?track.seed:undefined),district=new T.Group()
   district.name='District '+id+' · '+leg.title
   district.userData.stage=id
   district.userData.stageX=x
-  const jobs=[
+  const jobs=leg.plateau?plateauJobs(leg,district,palette,coast,buildings):[
    ()=>streets(leg,district,palette),
    ...boroughJobs(leg,district),
    ()=>signs(leg,district,palette.fixtures),
@@ -63,7 +64,7 @@ export function createDownhill(track:Track):Environment{
    ...sceneryJobs(leg,district),
    ...gardenJobs(leg,district),
   ]
-  if(typeof document!=='undefined'){
+  if(!leg.plateau&&typeof document!=='undefined'){
    label(district,leg.title,point(leg.curb,0,-.905,0,2.825),Math.PI/2,2.139,.282,'#123340')
    label(district,leg.title,point(leg.curb,0,0,-1.099,2.825),0,1.705,.237,'#123340')
   }

@@ -15,7 +15,7 @@ export interface Callbacks {
  overlay?():'garage'|'drivers'|'board'|'spectator'|undefined
  route?(n:Nav):void
  spectate?(dt:number):void
- configure(drivetrain:'awd'|'rwd',seed:number,theme?:DistrictTheme,sandbox?:boolean):void
+ configure(drivetrain:'awd'|'rwd',seed:number,theme?:DistrictTheme,sandbox?:boolean,plateau?:boolean):void
  crash(play?:boolean):void
  practice():void
  voices():boolean

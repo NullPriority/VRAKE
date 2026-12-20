@@ -70,11 +70,10 @@ if(process.argv[1]?.replaceAll('\\','/').endsWith('/chaos-drive.ts')){
  assert.deepEqual(replay.report,report)
  assert.deepEqual(replay.tape,tape)
  assert(report.impacts.length>=20&&!report.walls.length&&report.merge&&report.speed>20)
- const folder='docs/work/evidence/avenues15'
+ const folder=dirname(output)
  mkdirSync(folder,{recursive:true})
  writeFileSync(folder+'/impacts.json',JSON.stringify(report,null,2)+'\n')
  console.table(report.impacts.map(({kind,tick,before,after})=>({kind,tick,before,after})))
  console.log(output,report.ticks,'ticks, replay matched, exit m/s',report.speed)
- mkdirSync(dirname(output),{recursive:true})
  writeFileSync(output,JSON.stringify(tape))
 }

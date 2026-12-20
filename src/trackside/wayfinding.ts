@@ -46,7 +46,7 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
    dispatch=key
    const position=(risk:'safe'|'fast')=>{
     const r=options.find(route=>route.risk===risk)
-    return r?.destination?.x??r?.via[2]?.x??0
+    return (track.plateau?r?.via[28]?.x:r?.destination?.x)??r?.via[2]?.x??0
    }
    const left=position('safe')<position('fast')
    lines=layout(options,track.endless?{safe:left?0:2,fast:1,stunt:left?2:0}:undefined)
@@ -56,7 +56,7 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
     ref.flag.mesh.visible=false
     ref.arrows.mesh.visible=!!line
     if(!line)continue
-    ref.flag.set(line.route.risk,line.route.title??line.route.name)
+    ref.flag.set(line.route.risk,track.plateau?line.route.name:line.route.title??line.route.name)
     ref.arrows.write(line.marks,line.route.risk)
    }
   }

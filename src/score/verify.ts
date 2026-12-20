@@ -10,7 +10,7 @@ export async function verifyRun(tape:Recording,id:string,source:RunLine['source'
  if(!tape||!isStockTune(tape.options?.tune)||tape.lane!==0||tape.mode!=='descent'&&tape.mode!=='fare'||!!tape.endless!==(tape.mode==='fare')||tape.options?.sandbox||tape.options?.showcase)throw Error('Only timed runs qualify')
  const controls=unpack(tape)
  const start=tape.options??defaultSetup
- const options={seed:start.seed,drivetrain:start.drivetrain,driver:start.driver??0,theme:tape.endless?start.theme??'city':'city' as const}
+ const options={plateau:start.plateau,seed:start.seed,drivetrain:start.drivetrain,driver:start.driver??0,theme:tape.endless?start.theme??'city':'city' as const}
  const run=await Run.start(tape.mode,0,!!tape.endless,options)
  const line=new Trail()
  try{

@@ -57,6 +57,7 @@ export class Chase{
  private endless=false
  private district=-1
  private stageX=0
+ private plateauSeed?:number
  private theme:Track['theme']
  private shoulder=new Damper()
  private bank=new Damper()
@@ -94,7 +95,7 @@ export class Chase{
  info(){
   const c=this.camera
   const {yaw,pitch,weight}=this.orbit
-  return {view:this.side?'side':this.showcase?'showcase':'chase',orbit:{yaw,pitch,weight},drop:this.drop.value,arc:this.sweep.value,landing:this.touchdown,position:c.position.toArray(),rotation:c.quaternion.toArray(),fov:c.fov}
+  return {view:this.side?'side':this.showcase?'showcase':'chase',orbit:{yaw,pitch,weight,locked:this.orbit.locked},drop:this.drop.value,arc:this.sweep.value,landing:this.touchdown,position:c.position.toArray(),rotation:c.quaternion.toArray(),fov:c.fov}
  }
  track(t:Track){
   const view=typeof location==='undefined'?null:new URLSearchParams(location.search).get('camera')
@@ -102,7 +103,7 @@ export class Chase{
   const film=view==='cinematic'||(t.cinematic===true&&view!=='chase'&&!this.side)
   this.showcase=t.mode==='yard'&&t.showcase===true&&film?new Showcase(t):undefined
   this.runwaySide=t.mode==='yard'&&t.showcase?(Math.sign(t.solids.find(s=>s.id==='catch')?.p.x??1)||1):0
-  this.endless=!!t.endless;this.district=-1;this.theme=t.theme
+  this.endless=!!t.endless;this.district=-1;this.theme=t.theme;this.plateauSeed=t.plateau?t.seed:undefined
   this.replayArc=!!t.endless&&film
   if(this.endless)this.stream((t as Track&{startStage?:number}).startStage??0,t.spawn.p.x)
   else this.walls(t.solids)
@@ -120,8 +121,8 @@ export class Chase{
  /** Keep camera clearance in step with district retirement without resetting the chase springs. */
  stream(index:number,x=0){
   if(!this.endless||index===this.district&&x===this.stageX)return
-  const solids=[...stage(index,x,this.theme).solids]
-  if(index===this.district+1&&this.district>=0)solids.push(...stage(this.district,this.stageX,this.theme).solids)
+  const solids=[...stage(index,x,this.theme,this.plateauSeed).solids]
+  if(index===this.district+1&&this.district>=0)solids.push(...stage(this.district,this.stageX,this.theme,this.plateauSeed).solids)
   this.walls(solids)
   this.district=index;this.stageX=x
  }
@@ -281,7 +282,7 @@ export class Chase{
    // Steering rack input can reverse in one frame. Look through the turn using measured yaw and lateral travel.
    const bias=this.bias.step((-yawRate*1.11-signedSlide*.86)*speedBias,dt,11.5,snap,5.3)
    const pathSlope=flatSpeed>5?-car.v.y/flatSpeed:0
-   const gradeGoal=tumbling||car.airborne?0:clamp(-face.y*.62+pathSlope*.38,-.20,.20)
+   const gradeGoal=tumbling||car.airborne?0:clamp(-face.y*.62+pathSlope*.38,-.20,.37)
    const grade=this.grade.step(gradeGoal,dt,13-air*6,snap,.59)
    const accel=this.acceleration.step(clamp(this.speed.velocity,-15,15),dt,11,snap)
    // Squat on throttle and see further up the road at speed. There is
@@ -300,7 +301,7 @@ export class Chase{
    // choice in view without moving the controls over the wheels.
    const portrait=1-smoothstep(aspect,.48,.91)
    const length=s.distance+this.distance.step(-.36*surge*load+slide*.32+push*.43+pull*.32+air*.95,dt,12,snap)+narrow*1.9+portrait*2.9
-   const height=s.height+this.height.step(-surge*.38-.19*pull*load+slide*.24+air*.68+Math.max(0,-accel)*.013,dt,13,snap)+portrait*1.45
+   const height=s.height+.42+.4*smoothstep(grade,.04,.35)+this.height.step(-surge*.22-.19*pull*load+slide*.24+air*.68+Math.max(0,-accel)*.013,dt,13,snap)+portrait*1.45
    const sin=Math.sin(bearing),cos=Math.cos(bearing)
    // On the tall yard jump the car would hide the landing block all the way
    // down. Ease up and across the opposite shoulder as the climb slows.
@@ -309,7 +310,7 @@ export class Chase{
    const shift=shoulder-2.18*runway*this.runwaySide
    const elevation=height+length*grade*.89+2.35*runway+fall*(this.replayArc?3.36:2.47)
    ideal.set(-Math.sin(bearing-orbit)*length+cos*shift,elevation,Math.cos(bearing-orbit)*length+sin*shift).add(actor)
-   const lead=2.2+surge*4.3
+   const lead=2.2+surge*4.3+smoothstep(grade,.07,.32)*1.9
    look.set(sin*lead+cos*bias,.42-grade*lead+surge*.46-air*.34-runway*.78,sin*bias-cos*lead).add(actor)
    // Frame the body against a moving background while crossing the lip.
    look.lerp(actor,Math.abs(orbit)*.72)

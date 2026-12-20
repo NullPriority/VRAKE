@@ -212,6 +212,9 @@ export class Simulation implements Physics {
       const a=this.actors.get(plan.id)
       if(!a) continue
       const b=a.body
+      // A released vehicle keeps the solved momentum and road contacts.
+      // This latch is stored in Rapier's own checkpoint, including rebases.
+      if(b.gravityScale()!==0)continue
       const targetV=scale(sub(plan.p,a.target.p),HZ)
       const targetW=scale(mul(plan.q,invert(a.target.q)),2*HZ)
       const delta=mul(plan.q,invert(b.rotation()))
@@ -222,6 +225,30 @@ export class Simulation implements Physics {
       b.applyImpulse(scale(limit(accel,plan.family?14:8),1450*dt),true)
       b.applyTorqueImpulse(scale(limit(alpha,12),950*dt),true)
       if(step===profile.substeps-1)a.target=plan
+    }
+  }
+
+  private releaseTraffic(before:Map<R.RigidBody,ReturnType<typeof state>>){
+    const tune=profile.trafficCrash
+    for(const {body} of this.actors.values()){
+      if(body.gravityScale()!==0)continue
+      const prior=before.get(body)!
+      // Only a solved hit counts. A speculative contact or overlap with
+      // street furniture cannot switch the driver off. Include a side clip
+      // carrying mostly angular impulse, and car-to-car chain reactions.
+      if(norm(sub(body.linvel(),prior.v))<tune.linearDelta&&norm(sub(body.angvel(),prior.w))<tune.angularDelta)continue
+      let hit=false
+      const shape=body.collider(0)
+      this.world.contactPairsWith(shape,other=>{
+        if(!other.parent()?.isDynamic())return
+        this.world.contactPair(shape,other,m=>{
+          for(let i=0;i<m.numContacts();i++)if(m.contactImpulse(i)>0)hit=true
+        })
+      })
+      if(!hit)continue
+      body.setGravityScale(1,true)
+      body.setAngularDamping(tune.angularDamping)
+      shape.setFriction(tune.friction)
     }
   }
 
@@ -610,6 +637,7 @@ export class Simulation implements Physics {
     const start=before.get(this.cell)!.v
     let strike:{id:string;n:V;closing:number}|undefined
     this.world.step()
+    this.releaseTraffic(before)
     this.hull=this.roof=false; this.blocked=undefined
     for(const r of this.rails)r.integrate()
     for(const part of this.parts){

@@ -87,6 +87,7 @@ export function scoreBoard(opt:BoardOptions){
  async function refresh(){
   const n=++token
   lines=[]
+  b.plateau=b.mode==='fare'&&(initial.mode==='descent'||initial.plateau)||undefined
   b.theme=b.mode==='descent'?'city':map
   btn('map').textContent=labels[map]+'  ›'
   btn('map').hidden=b.mode==='descent'
@@ -95,6 +96,7 @@ export function scoreBoard(opt:BoardOptions){
   status.textContent=''
   confirm=false;btn('share').hidden=true;btn('share').textContent='Share my best'
   info.textContent=b.drive.toUpperCase()+'  /  Seed '+b.seed+'  /  '+(b.mode==='fare'?'Highest score':'Fastest finish')+'  ·  Unranked'
+  if(b.mode==='fare')info.textContent+=b.plateau?' · Plateau':' · Classic'
   if(b.tune)info.textContent+=' · Tuned / device only'
   list.textContent='Reading saved runs…'
   const grid={...b}

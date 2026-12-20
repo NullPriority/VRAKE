@@ -15,6 +15,8 @@ import {createGarage} from './garage'
 import {loadBuild,normalizeBuild,normalizeTune,isStockTune,type Build} from './garage/build'
 import {createDriver,DRIVERS} from './drivers'
 import {createDriverSelector} from './drivers/selector'
+import {sidewalks} from './plateau/streets'
+import {stage} from './world/endless'
 import {streetProps} from './chaos/layout'
 import {Scatter} from './chaos/scatter'
 import {Trail,bracket} from './score/runline'
@@ -77,7 +79,7 @@ export async function game(setup:Setup){
  let lane=0,chosen:RunLine|undefined
  const times:number[]=[],cost:number[]=[]
  const slowImpact=params.has('slow')
- const setupOptions:SetupOptions={...defaultSetup,tune:build.tune}
+ const setupOptions:SetupOptions={...defaultSetup,tune:build.tune,plateau:true}
  function rebuild(next:Build){
   if(JSON.stringify(next)===JSON.stringify(shown))return
   passengers?.dispose();passengers=undefined
@@ -93,6 +95,7 @@ export async function game(setup:Setup){
  }
  try{
   const saved=JSON.parse(localStorage.getItem('vrake.setup')||'{}')
+  setupOptions.plateau=params.has('layout')?params.get('layout')!=='classic':saved.plateau!==false
   const seed=Number(params.get('seed')??saved.seed)
   if(Number.isInteger(seed)&&seed>=0&&seed<=999999)setupOptions.seed=seed
   if((params.get('class')??saved.drivetrain)==='rwd')setupOptions.drivetrain='rwd'
@@ -175,7 +178,7 @@ export async function game(setup:Setup){
   const cinematic=(!!options.showcase||endless)&&!!sequence
   const switching=track?.mode!==next||!!track.endless!==endless||!!track.cinematic!==cinematic||currentSetup.seed!==options.seed||
    currentSetup.drivetrain!==options.drivetrain||!!currentSetup.showcase!==!!options.showcase||
-   currentSetup.theme!==options.theme||!!currentSetup.sandbox!==!!options.sandbox
+   !!currentSetup.plateau!==!!options.plateau||currentSetup.theme!==options.theme||!!currentSetup.sandbox!==!!options.sandbox
   const turn=currentSetup.guidance!==options.guidance
   currentSetup={...options,tune:normalizeTune(options.tune)}
   rebuild({...build,tune:currentSetup.tune!})
@@ -251,7 +254,7 @@ export async function game(setup:Setup){
    close:closeBoard,
    race(line){
     closeBoard();audio.unlock()
-    const profile={...setupOptions,tune:line.tune,seed:line.seed,theme:line.theme,drivetrain:line.drive,sandbox:false}
+    const profile={...setupOptions,plateau:line.plateau,tune:line.tune,seed:line.seed,theme:line.theme,drivetrain:line.drive,sandbox:false}
     open(line.mode,false,null,0,line.mode==='fare',profile,line)
    },
    watch(lines){
@@ -292,20 +295,21 @@ export async function game(setup:Setup){
   },
   guidance(){setupOptions.guidance=setupOptions.guidance==='full'?'street':'full';saveSetup()},
   setup:setupOptions,
-  configure(drivetrain,seed,theme='city',sandbox=false){
+  configure(drivetrain,seed,theme='city',sandbox=false,plateau=true){
+   setupOptions.plateau=plateau
    setupOptions.theme=theme;setupOptions.sandbox=sandbox
    setupOptions.drivetrain=drivetrain;setupOptions.seed=Math.max(0,Math.min(999999,Math.floor(seed)))
    try{localStorage.setItem('vrake.setup',JSON.stringify(setupOptions))}catch{}
   },
   crash(play){audio.unlock();if(play||!specials['./recordings/special-crash.json'])open('yard',false,null,0,false,{...setupOptions,showcase:true});else void demo('crash')},
   voices(){return audio.riders.toggle()},
-  watch(mode='descent'){audio.unlock();void demo(mode==='fare'?(setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:'crossover'):mode)},
+  watch(mode='descent'){audio.unlock();void demo(mode==='fare'?(setupOptions.plateau?'hairpins':setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:'crossover'):mode)},
   practice(){demoRequest++;audio.unlock();open('fare')},
   start(next){demoRequest++;audio.unlock();const ramp=next==='yard'&&screen!=='home'&&!!track?.showcase;open(next,false,null,next==='yard'&&!ramp?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless),{...(screen==='home'?setupOptions:currentSetup),guidance:setupOptions.guidance,showcase:ramp},screen!=='home'&&chosen?.mode===next?chosen:undefined)},
   home(){open('descent',true)},
   pause(){if(screen==='driving')show('pause')},
   resume(){if(screen==='pause')show('driving')},
-  graphics(v){panel=v;edge=neutral();accumulator=0;if(v)audio.stop();if(frame)motion.reset(frame)},
+  graphics(v){panel=v;edge=neutral();accumulator=0;if(v){audio.stop();audio.unlock()}if(frame)motion.reset(frame)},
   mute(v){audio.mute(v)},horn(){audio.horn()}
  }
  const flat=new T.Vector3()
@@ -328,7 +332,7 @@ export async function game(setup:Setup){
   if(scatter){
    const h=visible.hud,index=h.stage??0,ids=h.smashed??[]
    if(index!==district){
-    scatter.sync(streetProps(index,h.stageX??0,currentSetup.theme??'city',currentSetup.seed,h.prev),ids)
+    scatter.sync(currentSetup.plateau?sidewalks(stage(index,h.stageX??0,currentSetup.theme,currentSetup.seed)):streetProps(index,h.stageX??0,currentSetup.theme??'city',currentSetup.seed,h.prev),ids)
     district=index
    }
    scatter.update(screen==='driving'&&!panel?dt:0,car,ids,h.tick)
