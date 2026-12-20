@@ -6,7 +6,7 @@ An original single-player driving game set in Tidebreak City. [Play VRAKE](https
 
 [Play Plateau](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=42) · [Try seed 74](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=74) · [Watch Mara complete two fares](https://nullpriority.com/VRAKE/?watch=tour)
 
-The default shift starts with 90 seconds. The first five deliveries add 40 seconds each. From fare six the award drops by two seconds per delivery until it reaches 20. Door sequences pause the timer. Each passenger has a common drop-off plaza. Read the entire leg on the map while the passenger boards. The colored lines show the main roads. Read the roadside openings and landing markers to find the cuts. Their paths appear once you enter. Judge the turns, length and payout before committing. After the fork, the local map zooms back in. D-pad up and down or + and − adjust map scale.
+The default shift starts with 90 seconds. The first five deliveries add 40 seconds each. From fare six the award drops by two seconds per delivery until it reaches 20. Door sequences pause the timer. Each passenger has a common drop-off plaza. Read the entire leg on the map while the passenger boards. The colored lines show the main roads. Read the roadside openings and landing markers to find the cuts. The overview shows faint hints, and the close map reveals each cut after entry. Judge the turns, length and payout before committing. After the fork, the local map zooms back in. D-pad up and down or + and − adjust map scale.
 
 | Color | What to look for |
 |---|---|
