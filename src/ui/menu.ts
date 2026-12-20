@@ -2,6 +2,7 @@ import type {Screen,Callbacks} from '../presentation'
 import {HZ,type Mode,type Snapshot,type DistrictTheme} from '../contracts'
 import type {Adapter,Nav} from '../input'
 import './menu.css'
+import {racingEnabled,setRacingEnabled} from '../plateau/racing'
 import {DRIVERS} from '../drivers/roster'
 import type {Haptics} from '../input/haptics'
 import {padConsole,calibrator,showPad} from './inputs'
@@ -67,6 +68,8 @@ const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-con
 <p>In Descent and endless Fare, clean landings, controlled drift exits and clean driving at speed charge Boost. Hold T or D-pad down after a tumble to right the car or push away from a wall at low speed.</p>
 <p>Open Garage on the title screen to change bodywork, paint and handling. Custom suspension or tires use a separate device-only board. A rider boards at the start. Plateau sends all three roads to a shared stop. Red usually favors traffic and direct lines, Yellow technical corners, and Blue jumps or alternate lines. Check the distance and dotted cuts each leg. A shorter path may be slower. Dotted mint lines mark shortcuts and cross streets. Choose Classic for Sunset Parking and Skyline Flyover. Your fare reflects the risk of the streets you actually drive.</p>
 <p>Take the side road to skip a jump. Ease off the throttle in a stop zone below 14 mph and the brakes help you settle. Stop straight near the center for a tip. Your shift starts at 90 seconds. Each delivery adds 40 seconds. Door animations pause the clock. The speed tip shrinks separately. Even a late fare can still pay. Sandbox removes the shift limit.</p>
+<p>On Plateau, follow the racing line. Brake on red while the car is still straight. Ease off as you turn and feed in power as the line opens.</p>
+<p>360 stop · Above 40 mph, lift off the gas, steer hard and hold the handbrake through the turn. Release the handbrake on the prompt, center the steering and brake. Finish facing forward for +360 once per fare. A centered delivery also earns the precision tip.</p>
 <p>Drifts, aerial tricks and close passes earn tips. The first clean landing adds up to 1.25 seconds to the speed tip. Break market stalls and street furniture for extra tips. Cash out from Pause after a delivery. F2 opens Options for graphics and individual sound levels. Stop at your drop-off, then follow the orange pickup marker. Every third delivery repairs up to two sections. Pause to inspect all 19.</p>
 <p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Click the right stick or press C to hold the current angle. Press again to reset. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost. Use Leaderboard to race a recorded drive or follow the group in Air Cam. Sharing your best is optional on seed 42 for runs up to 10 minutes.</p>
 <p>Press P in a menu to save a replay or L to open one.</p>
@@ -124,6 +127,7 @@ export class GameMenu{
     case 'drivers': this.calls.drivers?.();break
     case 'board': this.calls.board?.();break
     case 'bank': this.calls.bank?.();break
+    case 'line': setRacingEnabled(!racingEnabled());this.options();break
     case 'guidance': this.calls.guidance?.();this.options();break
     case 'haptics':
      if(this.haptics){
@@ -196,6 +200,7 @@ export class GameMenu{
    <button data-go="inverse">Invert pitch · ${this.input.inverse?'Yes':'No'}</button>
    <button data-go="dedicated">Pitch · ${this.input.dedicated?'I / K':'W / S'}</button>
    <button data-go="haptics">Vibration · ${this.haptics?.enabled?'On':'Off'}</button>
+   <button data-go="line">Racing line · ${racingEnabled()?'On':'Off'}</button>
    <button data-go="guidance">Next drive · ${this.calls.setup?.guidance==='full'?'Full arrows':'Street signs'}</button>
    <button data-go="glyphs">Glyphs · ${this.input.glyphs}</button>`
   if(old)this.select(parent.querySelector('[data-go="'+old+'"]'))

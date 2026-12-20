@@ -155,7 +155,38 @@ export function forks(leg:EndlessStage,root:T.Group,palette:Streetscape){
   if(f.type==='cut'){
    const jump=f.kind==='jump'&&f.launch
    const bg={safe:'#125694',stunt:'#93541c',fast:'#a42c29',shared:'#175765'}[f.branch]
-   gantry(f,12,[[0,jump?'JUMP  •  '+f.name:f.name+'  •  CUT',bg,15]])
+   const spur=f.id.endsWith('-spur')
+   if(spur){
+    const main=roads.find(m=>m.type==='main'&&m.branch===f.branch)!
+    const mouth=f.sections[0]
+    const approach=main.sections.find(q=>Math.abs(q.p.z-mouth.p.z)<.01)!
+    const direction=Math.sign(mouth.p.x-approach.p.x)
+    const lane=direction*(approach.width+mouth.width)/2
+    const title=direction>0?f.name+'   ↗':'↖   '+f.name
+    gantry(main,approach.s-31,[[direction*3,title,bg,10.9]],6.9)
+    // A dashed mint line follows a smooth lane change over 43 m.
+    // Delay its tip until both road beds have reached the same height.
+    const path=(s:number,x:number)=>{
+     const u=Math.min(1,Math.max(0,(s+11)/43)),l=lane*u*u*(3-2*u)
+     return offset(point(main,approach.s+s),x+l,.136)
+    }
+    for(let j=-10;j<29;j+=5)strip.grid(1,2,(u,v)=>{
+     const p=path(j+v*2.6,(u-.5)*.42)
+     return [p,p.x,-p.z,0x5ff4c5]
+    })
+    for(const k of [-1,1])strip.tri(path(32,0),path(27,k*1.84),path(28.7,0),0x88ffda)
+    const join=main.sections.find(q=>Math.abs(q.p.z-leg.pickup.z+408)<.01)!
+    const back=(s:number,x:number)=>{
+     const u=Math.min(1,Math.max(0,s/41))
+     return offset(point(main,join.s+s),x+lane*(1-u*u*(3-2*u)),.139)
+    }
+    for(let j=0;j<34;j+=5)strip.grid(1,2,(u,w)=>{
+     const p=back(j+w*2.5,(u-.5)*.42)
+     return [p,p.x,-p.z,0x5ff4c5]
+    })
+    for(const k of [-1,1])strip.tri(back(41,0),back(36,k*1.84),back(37.7,0),0x88ffda)
+   }
+   gantry(f,spur?47:12,[[0,jump?'JUMP  •  '+f.name:f.name+'  •  CUT',bg,spur?11:15]],spur?6.4:8.8)
    if(jump){
     const lip=f.sections.reduce((a,b)=>Math.hypot(a.p.x-jump.x,a.p.z-jump.z)<Math.hypot(b.p.x-jump.x,b.p.z-jump.z)?a:b)
     for(let i=0;i<6;i++){

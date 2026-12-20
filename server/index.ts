@@ -78,10 +78,10 @@ export class Scoreboard extends DurableObject<Env>{
   // The input path identifies a run. Swapping drivers cannot duplicate a score.
   const bytes=new TextEncoder().encode(tape.inputs)
   const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
-  // Deployment probes only accept the three shipped input logs. They use
+  // Deployment probes only accept specific shipped input logs. They use
   // isolated tables and cannot place a synthetic result on a player's grid.
   if(reference){
-   const fixtures=tape.options?.plateau?['001a5bdf83fb12bbfe361eda9baa23b4101fc67faf644312b38cc0eaac21b868','1f325616e9657ed66597d9ccf4578ec5e9d8af961797f321c5a7b5d4be22fcc6']:tape.mode==='fare'?['fa5d8dda60317a007aaaa397202109da5b0866b73b64a64686fee69e5375c155','c04ab56405a1b7080e252434eadf3e3964757a13653158f27458e3bec4552fc3']:['bb0b054979a64762fb93432eec6d9400026ca6b278abb4dc8caa9eba5f3797e3']
+   const fixtures=tape.options?.plateau?['001a5bdf83fb12bbfe361eda9baa23b4101fc67faf644312b38cc0eaac21b868','1f325616e9657ed66597d9ccf4578ec5e9d8af961797f321c5a7b5d4be22fcc6','c75dea909c0712eb35f9e098a41e4666b251124880cb3132b40872086e31f100']:tape.mode==='fare'?['fa5d8dda60317a007aaaa397202109da5b0866b73b64a64686fee69e5375c155','c04ab56405a1b7080e252434eadf3e3964757a13653158f27458e3bec4552fc3']:['bb0b054979a64762fb93432eec6d9400026ca6b278abb4dc8caa9eba5f3797e3']
    if(!fixtures.includes(id))return {status:'wrong-fixture'}
   }
   const now=Date.now(),s=this.sql

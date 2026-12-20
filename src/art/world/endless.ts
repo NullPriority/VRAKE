@@ -7,6 +7,7 @@ import {boroughJobs} from '../../urban/boroughs'
 import {streets,underneath} from '../../urban/render'
 import {stage,spacing,stageFall} from '../../world/endless'
 import {point} from '../../world/streets'
+import {racingPaint} from '../../plateau/racingArt'
 import {createEndlessWayfinding} from '../../trackside/endless'
 import {sceneryJobs,skyline} from '../../scenery/endless'
 import {gardenJobs} from '../../scenery/flora'
@@ -43,6 +44,7 @@ function discard(group:T.Group,keep:Set<T.Material>){
 export function createDownhill(track:Track):Environment{
  const root=new T.Group(),guide=createEndlessWayfinding(track)
  root.name='Tidebreak · downhill dispatch'
+ const line=track.plateau?racingPaint(root):undefined
  const peaks=skyline()
  root.add(guide.root,peaks)
  const palette=surfaces(),coast=ground(),buildings=frontageMaterial()
@@ -129,6 +131,7 @@ export function createDownhill(track:Track):Environment{
    }
    fleet.apply(traffic,hud.tick)
    guide.apply(car,hud)
+   line?.apply(frame)
    for(const {id,district,props,leg} of parts.values()){
     if(!district.visible)continue
     const center=-car.p.z-id*spacing

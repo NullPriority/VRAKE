@@ -203,18 +203,27 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   const branch=f.branch as Road
   const entrance=f.sections.find(q=>q.p.z===origin-214&&Math.abs(q.p.x-x-edge)<.01)!
   const exit=f.sections.find(q=>q.p.z===origin-408&&Math.abs(q.p.x-x-edge)<.01)!
-  // Flatten the mouths and bank out over the adjacent 20m of centerline.
+  // The shared paved apron starts 35–42 m before the split. At 60 mph
+  // this gives 1.29–1.57 s to change lines. End the barrier *after* the
+  // straight, rather than putting a post in the mouth of the chute.
+  const throat=14
+  // Yellow's final curved sample is angled. Begin at the first
+  // parallel socket, one third of its seven-metre alignment section in.
+  const entry=branch==='fast'?172:177+7/3
+  const start=entrance.s-(214-entry)-.001
   for(const q of f.sections){
-   const range=Math.min(Math.abs(q.s-entrance.s+15),Math.abs(q.s-exit.s-15))
-   q.right.y*=smooth((range-15)/20)
-   if(range>15.01)continue
+   const first=q.s>=start&&q.s<=entrance.s
+   const last=q.s>=exit.s&&q.s<=exit.s+30.01
+   const range=Math.max(0,Math.min(Math.abs(q.s-entrance.s+(214-entry)/2)-(214-entry)/2,Math.abs(q.s-exit.s-15)-15))
+   q.right.y*=smooth(range/20)
+   if(!first&&!last)continue
    q.shop=false
    if(q.s===entrance.s||Math.abs(q.s-exit.s-30)<.001)continue
    if(side===1)q.leftWall=false
    else q.rightWall=false
   }
-  const lane=edge-side*(f.width*.5+5)
-  const path=new Path(lane,184).line(lane,214)
+  const lane=edge-side*(f.width*.5+throat/2)
+  const path=new Path(lane,entry).line(lane,184).line(lane,214)
   const x1=choice(slot,3)
   if(x1===0)weave(path,408,lane)
   else if(x1===1)bends(path,408,[lane-7*side,lane,lane-8*side,lane])
@@ -229,14 +238,49 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   const linear=(b-a)/194,blend=steepest<.485?1:(.485-linear)/(steepest-linear)
   const fall=(t:number)=>lerp(lerp(a,b,t),grade(t),blend)
   const shortcut=mk(branch+'-spur',branch==='fast'?'Service chute':'Market steps','cut',branch,path,10,8,
-   t=>t>=214&&t<=408?fall((t-214)/194):base-f.sections.find(q=>q.p.z===origin-t&&Math.abs(q.p.x-x-edge)<.01)!.p.y,0)
+   t=>t>=214&&t<=408?fall((t-214)/194):base-f.sections.find(q=>Math.abs(q.p.z-(origin-t))<1e-5&&Math.abs(q.p.x-x-edge)<.01)!.p.y,0)
   shortcut.kind='cut';shortcut.points=235
   for(const q of shortcut.sections){
    q.shop=false
    const t=origin-q.p.z
+   // A long funnel takes the entry from 14 m to 10 m. Keep the
+   // inside edge flush with the main road through the shared section.
+   const u=Math.min(t-214,408-t)
+   q.width=lerp(throat,10,smooth(u/34))
+   q.drive=q.width-2
+   // The first and last samples of a bend have a small residual yaw.
+   // Weld the transverse vertices to the corresponding main-road edge.
+   if(t<=214||t>=408){
+    const main=f.sections.find(m=>Math.abs(m.p.z-q.p.z)<1e-5&&Math.abs(m.p.x-x-edge)<.01)!
+    main.right=v(1,0,0)
+    q.right=v(1,0,0)
+   }
    if(t>=214&&t<408)continue
    if(side===1)q.rightWall=false
    else q.leftWall=false
+  }
+  // Feed a late return onto the parent ribbon instead of terminating
+  // the lane over a grass void. Match every edge vertex including the
+  // changing crossfall, then squeeze the outside parapet in smoothly.
+  const initial=f.sections.findIndex(q=>Math.abs(q.s-exit.s-30)<.001)
+  const fork=f.sections[initial]
+  const last=f.sections.findIndex(q=>q.s>=fork.s+42)
+  for(let i=initial;i<=last;i++){
+   const m=f.sections[i]
+   if(i<last){
+    if(side===1)m.leftWall=false
+    else m.rightWall=false
+   }
+   m.shop=false
+   if(i===initial)continue
+   const u=(m.s-fork.s)/(f.sections[last].s-fork.s)
+   const width=lerp(throat,.42,smooth(u))
+   const d=-(m.width+width)*side/2
+   const p=v(m.p.x+d*m.right.x,m.p.y+d*m.right.y,m.p.z+d*m.right.z)
+   const prior=shortcut.sections.at(-1)!
+   shortcut.sections.push({p,width,drive:width*.83,s:prior.s+Math.hypot(prior.p.x-p.x,prior.p.z-p.z),right:{...m.right},
+    leftWall:side===1,rightWall:side===-1,shop:false})
+   shortcut.guide.push(p)
   }
  }
  const red=new Path(0,90).line(0,108)

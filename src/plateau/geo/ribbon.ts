@@ -63,7 +63,8 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
    f.boxes!.push({p:center,size,yaw,pitch,color:p.shop?0x968478:0xb2a391})
    if(!p.shop)f.boxes!.push({p:{...center,y:center.y+.77},size:v(.57,.135,size.z),yaw,pitch,color:i%5?0xe6dac5:color[f.branch]})
   }
-  if(f.type==='main'||f.type==='cut'||f.type==='out'){
+  const merge=f.id.endsWith('-spur')&&p.s>f.sections.at(-1)!.s-65
+  if(!merge&&(f.type==='main'||f.type==='cut'||f.type==='out')){
    if(Math.floor(p.s/5)%2===0)lines(stripe,i,0,0,.15)
    if(p.drive>=15)for(const sign of [-1,1])if(i%3===0)lines(paint,i,p.drive*sign*.25,q.drive*sign*.25,.1)
   }

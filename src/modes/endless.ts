@@ -370,7 +370,7 @@ export class Endless implements Rules {
     if(!rider)this.approach(c)
     const goal=rider?this.drop:s.pickup
     const inside=(!rider||this.locked)&&inDispatch(c.p,goal,!!rider,this.docking?1.6:0)
-    this.docking=inside&&!heavy&&canCoast(c,a)
+    this.docking=inside&&!heavy&&(!c.spinStop||c.spinStop.phase==='stopped')&&canCoast(c,a)
     this.dwell=this.docking&&c.speed<1.4?this.dwell+1:0
     this.precision=this.dwell&&precise(c,goal)?(rider?125:75):0
     let refill=false
@@ -386,7 +386,8 @@ export class Endless implements Rules {
         }
         const {pending}=this.earnings(rider.style)
         if(this.precision){
-          this.credit={tick:this.tick+1,label:this.lines.valet?'Valet express + precision':'Precision stop',points:this.precision+this.lines.valet}
+          const spin=this.credit?.label==='360 stop'&&this.tick-this.credit.tick<HZ*1.5?360:0
+          this.credit={tick:this.tick+1,label:spin?'360 stop + precision':this.lines.valet?'Valet express + precision':'Precision stop',points:this.precision+this.lines.valet+spin}
           this.event('precision stop',this.precision)
         }
         if(!this.track.sandbox){this.shift+=deliveryTime;this.event('shift time',deliveryTime)}

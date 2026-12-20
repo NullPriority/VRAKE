@@ -25,7 +25,7 @@ export function snapshot(s:Simulation):Uint8Array{
     schema:'vrake-physics-state-v1',profile,tick:s.tick,origin:s.origin,
     track:{tune:isStockTune(s.tune)?undefined:s.tune,mode:s.track.mode,seed:s.track.seed??42,drivetrain:s.track.drivetrain??'awd',theme:s.track.theme,sandbox:s.track.sandbox,showcase:!!s.track.showcase,spawn:s.track.spawn,solids:[...s.solids.values()]},
     controller:{
-      steer:s.steer,qualification:s.qualification,reverse:s.reverse,tools:s.tools,timer:s.timer,
+      spin:s.spin,trail:s.trail,steer:s.steer,qualification:s.qualification,reverse:s.reverse,tools:s.tools,timer:s.timer,
       air:s.air,grounded:s.grounded,loss:s.loss,hull:s.hull,roof:s.roof,blocked:s.blocked??null,
       wreck:s.wreck,rally:s.rally,response:s.response,flight:s.flight,righting:s.righting,boxed:s.boxed,skin:s.skin,rebound:s.rebound,
     },

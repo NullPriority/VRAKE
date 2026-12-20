@@ -240,6 +240,14 @@ export class Skills {
    this.pressed=this.boosted=-Infinity
    return []
   }
+  // Only the solver can certify a grounded, aligned full spin and catch.
+  // Count the stop once per passenger, irrespective of where it happened.
+  const stop=c.spinStop
+  if(stop?.phase==='stopped'&&stop.tick===tick+1&&stance(c)&&Math.abs(stop.degrees-360)<9&&
+    stop.entry>=18&&speed(c)<.65&&!this.paid.has('360 stop')){
+   this.paid.add('360 stop')
+   this.pay('360 stop',360)
+  }
   if(previous){
    this.flight(c,previous)
    this.drift(c,a,previous)

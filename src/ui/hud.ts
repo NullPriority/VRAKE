@@ -1,3 +1,4 @@
+import {advice} from '../plateau/racing'
 import {decisionChart} from '../plateau/chart'
 import {roads as hillside} from '../plateau/streets'
 import {offset as sectionPoint} from '../plateau/geo/ribbon'
@@ -1013,6 +1014,26 @@ export class DrivingHud {
   private drift(s:Snapshot,keys:string[]){
     const {drift:d}=s.car
     const e=this.el
+    const spin=s.car.spinStop
+    const pace=spin?undefined:advice(s)
+    if(spin||pace?.visible&&!d?.active&&!d?.boost){
+      const call=spin?spin.phase==='release'?'Release now':spin.phase==='catch'?'Catch':spin.phase==='stopped'?'Stopped':'Hold spin':pace!.call
+      const ink=spin?(spin.phase==='turn'?'#ffbd54':'#85ffdb'):
+        pace!.call==='Brake'?'#ff765c':pace!.call==='Lift'?'#ffbd54':'#85ffdb'
+      e.drift.hidden=false
+      e.drift.style.cssText='background:#061e2ded;padding:.45em .65em;border-left:3px solid '+ink+';font-size:.92em'
+      e.drift.classList.remove('vr-boost','vr-charged')
+      e.slide.style.cssText='color:'+ink+';font-size:1.35em'
+      this.text('slide',call)
+      this.text('slip',spin?Math.round(spin.degrees)+'°':pace!.mph+' MPH')
+      this.text('exit',spin?(spin.phase==='turn'?'Release at 230° – 321°':spin.phase==='release'?'Let go of handbrake':spin.phase==='catch'?'Center steering':'360° stop'):
+        pace!.call==='Brake'?'Slow before turning':pace!.call==='Lift'?'Ease off throttle':pace!.call==='Release'?'Ease off brake':'Roll on throttle')
+      const amount=spin?clamp01(spin.degrees/360):clamp01(pace!.speed/Math.max(1,pace!.mph*.44704))
+      e.charge.style.cssText='background:'+ink+';transform:scaleX('+amount+')'
+      e.charge.parentElement!.style.background=spin?'linear-gradient(90deg,#365060 63.89%,#eaff98 63.89% 89.17%,#692c30 89.17%)':''
+      return
+    }
+    e.drift.style.cssText=e.slide.style.cssText=e.charge.style.cssText=e.charge.parentElement!.style.background=''
     const show=!!d&&(d.active||d.boost>0||d.charge>0)
     e.drift.hidden=!show
     if(!d||!show)return
@@ -1256,6 +1277,11 @@ export class DrivingHud {
       }
       if(h.endless&&!h.service&&target&&distance<26){
         caution=h.stopHint??(c.speed<=coastSpeed?(near?'Release gas · Auto brake':'Center for extra tips'):keys[8]+'   Slow below 14 mph')
+      }
+      if(c.spinStop&&!h.service){
+        const phase=c.spinStop.phase
+        if(phase!=='stopped')sub='360° stop'
+        caution=phase==='turn'?'Hold handbrake · Watch the arc':phase==='release'?'Release handbrake now':phase==='catch'?'Center steering':''
       }
       if(h.qualified||activeRecovery){
         cat='Road service';title=h.qualified?'Hold '+keys[7]+' to recover':h.message

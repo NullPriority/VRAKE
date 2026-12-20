@@ -84,6 +84,19 @@ function sign(b:Batch,p:ReturnType<typeof v>,h:number,k:number){
  piece(0,1.12,0,.46,.13,.15,0xea4c15)
 }
 
+export function lotClear(s:EndlessStage,x:number,z:number,span:number,depth:number){
+ const reach=Math.hypot(span*.5+1,depth*.5+2.4)
+ for(const f of s.features as PlateauRoad[]){
+  if(f.type!=='cut'&&f.type!=='cross')continue
+  for(const q of f.sections){
+   // Cross sections are sampled at most 3 m apart. Reserve the full
+   // end cap too so the next row cannot mask the advance sightline.
+   if((x-q.p.x)**2+(z-q.p.z)**2<(reach+q.width*.5+1.5)**2)return false
+  }
+ }
+ return true
+}
+
 export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Streetscape,buildings:T.Material,field:Field){
  const t=f.sections,rng=generator((s.index*32533+73*f.guide.length)^91)
  const next=[0,0],until=[0,0],jobs:Array<()=>void>=[]
@@ -157,6 +170,24 @@ export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Stre
     const isolated=!t[j-1]?.shop&&!t[last]?.shop
     const depth=6.74,high=(isolated?6.82:last-j<2?7.2:10.2)+Math.floor((isolated?2:3)*rng())*3.14
     const x=p.x+k*Math.cos(h)*(depth/2+.22),z=p.z+k*Math.sin(h)*(depth/2+.22)
+    // A folded return, especially the retaining foot of a tall row,
+    // can extend through a parallel shortcut even if its street face is
+    // behind a legal barrier. Test the complete lot including eaves,
+    // sill, planting and arcade piers before emitting any of its meshes.
+    if(!lotClear(s,x,z,frontage,depth)){
+     // The physical jamb still deflects contact along the street side.
+     // Show a slim stone parapet instead of an invisible shop collider.
+     for(let i=j;i<last;i++){
+      const a=edge(t[i],k),b=edge(t[i+1],k)
+      const h=Math.atan2(b.x-a.x,a.z-b.z),span=Math.hypot(b.x-a.x,b.z-a.z)
+      const pitch=Math.atan2(b.y-a.y,span),len=Math.hypot(span,b.y-a.y)+.09
+      const at=(height:number)=>v((a.x+b.x)/2,(a.y+b.y)/2+height,(a.z+b.z)/2)
+      hardware.piece(at(1.55),.38,3.88,len,0x947766,h,pitch)
+      hardware.piece(at(3.61),.47,.24,len,0xe0c297,h,pitch)
+     }
+     any=true
+     continue
+    }
     const lots=Math.max(1,Math.round(span/6))
     for(let i=0;i<lots;i++){
      const offset=((i+.5)/lots-.5)*span

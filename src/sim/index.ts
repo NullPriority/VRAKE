@@ -2,6 +2,7 @@ import R from '@dimforge/rapier3d-deterministic-compat'
 import type {Actions,Car,CreatePhysics,Impact,Physics,POSE,Solid,Tool,Track,V} from '../contracts'
 import { HZ } from '../contracts'
 import {vec,clamp,cross,dot,identity,invert,limit,mul,norm,rotate,scale,sub,sum,unit} from './math'
+import {SpinStop} from './spin'
 import {profile,dt} from './profile'
 import {Rail,dynamic,coreOffset,environment,group,shell} from './rail'
 import {Contacts} from './contacts'
@@ -70,6 +71,8 @@ export class Simulation implements Physics {
   readonly rideOffset:number
   readonly timer={kick:0,trim:0,clamp:0}
   readonly air={work:0,impulse:0}
+  readonly spin=new SpinStop()
+  readonly trail={braking:0,reserve:0,weight:0}
   readonly response={throttle:0,brake:0,yawWait:0}
   tools=inventory()
   impacts:Impact[]=[]
@@ -257,6 +260,7 @@ export class Simulation implements Physics {
       if(!Number.isFinite(a[key])||Math.abs(a[key])>1||((key==='brake'||key==='throttle')&&a[key]<0))throw Error('Bad input '+key)
     }
     const speed=norm(this.cell.linvel())
+    if(this.track.endless)this.spin.prepare(this,a,speed)
     const rescue=this.righting,localUp=rotate(invert(this.cell.rotation()),UP)
     if(rescue.cooldown>0)rescue.cooldown--
     const tipped=localUp.y<.44&&speed<7.5&&(this.hull||this.roof||this.rails.some(r=>r.wheel.contact))
@@ -283,7 +287,24 @@ export class Simulation implements Physics {
     if(rescue.remaining>0)rescue.remaining--
     const turn=this.track.mode==='descent'?-a.steer*this.rally!.prepare(a,this.rails,speed):-a.steer*.58/(1+.0058*speed*speed)
     const yard=this.track.mode==='yard'
-    const target=this.airborne?0:turn
+    let target=this.airborne?0:turn
+    if(this.track.plateau&&this.track.endless){
+      // Set up before steering. Once speed is reduced, limit only excess
+      // rack travel beyond the tire's useful slip range. No path following.
+      const m=this.trail,amount=Math.abs(a.steer)
+      if(this.airborne||this.reverse||a.handbrake||this.hull||this.roof||speed<6){
+        m.braking=m.reserve=m.weight=0
+      }else{
+        m.braking=a.brake>.65&&amount<.4&&speed>11?Math.min(24,m.braking+1):0
+        m.reserve=m.braking>=18?60:Math.max(0,m.reserve-1)
+        if(m.reserve&&a.brake<.6&&amount>.74&&speed<22)m.weight=Math.min(1,m.weight+.12)
+        else m.weight=Math.max(0,m.weight-.016)
+        if(m.weight){
+          const bound=Math.atan(30.5/(speed*speed))+.048
+          target+=(clamp(target,bound)-target)*m.weight
+        }
+      }
+    }
     this.steer+=yard?clamp(turn-this.steer,2.4/HZ):clamp((target-this.steer)*.185,2.8/HZ)
     // Pressure and torque rise/fall in physical time. The raw controls
     // remain authoritative for edges, qualification and neutralization.
@@ -387,6 +408,12 @@ export class Simulation implements Physics {
       ?this.rally!.forces(wheel,wheel.surface,rear,this.response,long,lateral,lock,rwd)
       :roadForces(load,long,lateral,rear,rwd,lock,this.reverse,a,this.track.mode==='fare'?this.response:undefined,
         this.track.endless?wheel.surface:undefined)
+    if(this.trail.weight&&rear&&!lock&&wheel.surface!=='grass'){
+      // A small rear brake bias correction saves part of the rear friction
+      // circle for catching a slide after the driver eases off the pedal.
+      if(long>0&&tire.longitudinal<0)tire.longitudinal*=1-.29*this.trail.weight
+      tire.side*=1+.14*this.trail.weight
+    }
     // The last part of the pedal requests the performance map. Reserve
     // grip for the turn, and do not amplify reverse, braking or a slide.
     if(this.rally&&!lock&&!a.handbrake&&!this.reverse&&tire.longitudinal>0&&long>=0&&wheel.surface!=='grass'){
@@ -446,6 +473,7 @@ export class Simulation implements Physics {
       if(left&&this.tireForces(l,a,left))support=true
       if(right&&this.tireForces(r,a,right))support=true
     }
+    if(this.track.endless&&support)this.spin.drive(this)
     const help=this.righting
     if(help.remaining>0){
       const y=rotate(q,UP).y
@@ -739,6 +767,7 @@ export class Simulation implements Physics {
       this.tools.kick=this.flight.charge===1
     }
     for(const key of Object.keys(this.timer) as Tool[]) if(this.timer[key])this.timer[key]--
+    if(this.track.endless)this.spin.finish(this)
     this.tick++
     return this.read()
   }
@@ -803,7 +832,7 @@ export class Simulation implements Physics {
     const {p,q}=pose(this.cell),v=this.cell.linvel()
     const damage=this.rails.map(r=>Math.min(1,r.rest/profile.rail.intrusion))
     if(!Number.isFinite(p.x+p.y+p.z+q.w+norm(v)+damage.reduce((a,b)=>a+b)))throw Error('Non-finite simulation')
-    return {carrier:this.carrier?.pose(),p:this.absolute(sub(p,rotate(q,coreOffset))),q,v,omega:this.cell.angvel(),speed:norm(v),
+    return {spinStop:this.spin.read(),carrier:this.carrier?.pose(),p:this.absolute(sub(p,rotate(q,coreOffset))),q,v,omega:this.cell.angvel(),speed:norm(v),
       ...(!isStockTune(this.tune)?{tune:this.tune}:{}),
       seed:this.track.seed??42,drivetrain:this.track.drivetrain??'awd',theme:this.track.theme,sandbox:this.track.sandbox,showcase:!!this.track.showcase,
       sections:this.skin.sections.slice(),dents:this.skin.dents.slice(),repaired:this.skin.repaired.slice(),repairTick:this.skin.repairTick,
@@ -833,6 +862,8 @@ export class Simulation implements Physics {
       b.setLinvel(zero,true);b.setAngvel(zero,true)
     }
     this.qualification=0;this.reverse=false;this.steer=0
+    Object.assign(this.spin,new SpinStop())
+    this.trail.braking=this.trail.weight=this.trail.reserve=0
     this.response.throttle=this.response.brake=this.response.yawWait=0
     this.impacts=[];this.grounded=this.loss=0;this.hull=this.roof=false
     this.blocked=undefined
