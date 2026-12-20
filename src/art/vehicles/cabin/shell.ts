@@ -6,7 +6,7 @@ const ramp=(a:number,b:number,t:number,m0:number,m1:number)=>
 
 // One continuous longitudinal guide. Stations 0,1,2,3 are the cowl,
 // front header, rear header and parcel shelf. Distances are in metres.
-const eaveX=(z:number,y:number)=>{
+export const eaveX=(z:number,y:number)=>{
  const t=(y-.985)/.422
  return .75-.09*t-.035*t*t-.027*t**3-.031*(z-.205)**2
 }
@@ -53,11 +53,23 @@ function windshield(add:Add,frame:Part,trim:Part,front:boolean){
  const perimeter=(v:number)=>edge(v)-.03*(1-smooth(.02,.18,v))-.022*smooth(.88,1,v)
  const {fore,aft,corners,stations}=glazing(front)
  const t=(v:number)=>stations[Math.round(v*(stations.length-1))]
- const nx=20
+ const nx=28
  glass.grid('glass',nx,corners.length-1,(u,v)=>{
   const q=corners[Math.round(v*(corners.length-1))]
   return at((u*2-1)*perimeter(q),q,-.004)
  })
+ if(!front){
+  // Baked-in copper demister. Use glass vertices at the same longitudinal
+  // stations to avoid floating wires after the header caves in.
+  for(let i=1;i<corners.length-1;i++){
+   const q=corners[i]
+   trim.grid('copper',nx,1,(u,v)=>at((u*2-1)*perimeter(q),q+.0028*(v-.5),-.005))
+  }
+  for(const k of [-1,1])trim.grid('copper',1,10,(u,v)=>at(k*(perimeter(lerp(fore,aft,v))-.01*u),lerp(fore,aft,v),-.005))
+  // Raised third stop lens below the rear glass.
+  trim.grid('black',12,2,(u,v)=>at((u-.5)*.56,.103+.064*v,-.026))
+  trim.grid('signal',12,1,(u,v)=>at((u-.5)*.51,.116+.032*v,-.021))
+ }
  for(const [a,b] of [[0,fore],[aft,1]]){
   trim.grid('black',nx,2,(u,v)=>{
    const q=lerp(a,b,v)
@@ -223,7 +235,7 @@ function sideWindow(s:number,add:Add,frame:Part,trim:Part,door:Part,quarter:Part
  }
 }
 export function shell(add:Add,frame:Part,trim:Part,doors:Part[]){
- frame.grid('cream',32,16,(u,v)=>canopy(1+v,2*u-1))
+ frame.grid('cream',40,24,(u,v)=>canopy(1+v,2*u-1))
  const quarter=windshield(add,frame,trim,false)
  windshield(add,frame,trim,true)
  for(const k of [-1,1]){

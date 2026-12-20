@@ -1,11 +1,12 @@
 import {encode,decode,FRAME_BYTES} from './codec'
-import type {Actions,Mode,Snapshot} from './contracts'
+import type {Actions,Mode,Snapshot,SetupOptions} from './contracts'
 import {HZ} from './contracts'
 import {profile} from './sim/profile'
-export const ruleId='tidebreak-05.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
-const key=(m:Mode,endless=false)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId
+export const ruleId='tidebreak-06.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
+export const defaultSetup:SetupOptions={seed:42,drivetrain:'awd'}
+const key=(m:Mode,endless=false,opts=defaultSetup)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId+'/'+opts.seed+'/'+opts.drivetrain
 type PoseSample=[number,number,number,number,number,number,number,number]
-export type Recording={rules:string; mode:Mode; endless?:boolean;lane:number; scope:'personal/local';ticks:number;score:number;status:string;inputs:string;poses:PoseSample[]}
+export type Recording={rules:string; mode:Mode; options?:SetupOptions;endless?:boolean;lane:number; scope:'personal/local';ticks:number;score:number;status:string;inputs:string;poses:PoseSample[]}
 function to64(data:Uint8Array){
  let str=''
  for(let at=0;at<data.length;at+=4096)str+=String.fromCharCode(...data.subarray(at,at+4096))
@@ -13,22 +14,28 @@ function to64(data:Uint8Array){
 }
 const maxTicks=(mode:Mode,endless=false)=>(mode==='fare'?(endless?600:90):180)*HZ
 export function unpack(r:Recording){
+ if(r.options!==undefined){
+  const o=r.options
+  if(!o||!Number.isInteger(o.seed)||o.seed<0||o.seed>999999||!['awd','rwd'].includes(o.drivetrain)||
+    (o.showcase!==undefined&&(typeof o.showcase!=='boolean'||o.showcase&&r.mode!=='yard')))throw Error('Invalid drive profile')
+ }
  if(!['yard','descent','fare'].includes(r.mode)||r.rules!==ruleId||r.scope!=='personal/local'||!Number.isInteger(r.ticks)||r.ticks<1||r.ticks>maxTicks(r.mode,r.endless)||typeof r.inputs!=='string'||r.inputs.length>1056000||r.endless!==undefined&&typeof r.endless!=='boolean')throw Error('Incompatible VRAKE replay')
  const raw=Uint8Array.from(atob(r.inputs),c=>c.charCodeAt(0))
  if(raw.length!==r.ticks*FRAME_BYTES)throw Error('Incomplete input log')
  return Array.from({length:r.ticks},(_,i)=>decode(new DataView(raw.buffer,i*FRAME_BYTES,FRAME_BYTES)))
 }
 const memory=new Map<string,Recording>()
-export function personal(mode:Mode,endless=false){
- const cached=memory.get(key(mode,endless))
+export function personal(mode:Mode,endless=false,opts=defaultSetup){
+ const cached=memory.get(key(mode,endless,opts))
  if(cached)return cached
  try{
-  const str=localStorage.getItem(key(mode,endless))
+  const str=localStorage.getItem(key(mode,endless,opts))
   if(!str||str.length>1_600_000)return null
   const data=JSON.parse(str) as Recording
   if(data.mode!==mode||!Array.isArray(data.poses)||data.poses.length>5402||data.poses.some((p,i)=>!Array.isArray(p)||p.length!==8||!p.every(Number.isFinite)||p[0]<0||p[0]>data.ticks||(i>0&&p[0]<=data.poses[i-1][0])))return null
   unpack(data)
-  memory.set(key(mode,endless),data)
+  if(key(mode,endless,data.options)!==key(mode,endless,opts))return null
+  memory.set(key(mode,endless,opts),data)
   return data
  }catch{return null}
 }
@@ -36,7 +43,7 @@ export class Tape{
  private ticks=0
  private bytes:Uint8Array
  private poses:PoseSample[]=[]
- constructor(readonly mode:Mode,readonly lane:number,readonly endless=false){
+ constructor(readonly mode:Mode,readonly lane:number,readonly endless=false,readonly options=defaultSetup){
   this.bytes=new Uint8Array(maxTicks(mode,endless)*FRAME_BYTES)
  }
  append(sequence:Actions[],s:Snapshot){
@@ -55,10 +62,11 @@ export class Tape{
   const {ticks,mode,lane,poses}=this
   const r:Recording={mode,lane,scope:'personal/local',ticks,score:s.hud.score,status:s.hud.status,rules:ruleId,inputs:to64(this.bytes.slice(0,ticks*FRAME_BYTES)),poses}
   if(this.endless)r.endless=true
-  const old=personal(mode,this.endless)
+  r.options={...this.options}
+  const old=personal(mode,this.endless,this.options)
   if(save&&(mode==='descent'?r.status==='finished'&&(!old||ticks<old.ticks):mode==='fare'&&r.status!=='driving'&&(!old||r.score>old.score))){
-   memory.set(key(mode,this.endless),r)
-   try{localStorage.setItem(key(mode,this.endless),JSON.stringify(r))}catch{/* Session PB remains usable. */}
+   memory.set(key(mode,this.endless,this.options),r)
+   try{localStorage.setItem(key(mode,this.endless,this.options),JSON.stringify(r))}catch{/* Session PB remains usable. */}
   }
   return r
  }

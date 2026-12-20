@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import { attribute, materialMetalness, materialRoughness, materialClearcoat } from 'three/tsl'
+import { attribute, materialMetalness, materialRoughness } from 'three/tsl'
+import {bindFinish,enamel} from './enamel'
 
 export type P = [number,number,number]
 export type UV = [number,number]
@@ -19,32 +20,31 @@ export function profile(x:number,points:UV[]){
 // RGB base color (sRGB), perceptual roughness, metallic, radiance multiplier.
 // Finish travels with the vertices, leaving one draw per movable panel.
 const finishes={
- petrol:[0x254e61,.275,.42,0],cream:[0xffdfb4,.271,.17,0],tangerine:[0xff6407,.325,.19,0],
+ petrol:[0x294d60,.235,.52,0],cream:[0xffdfb4,.248,.22,0],tangerine:[0xff670b,.298,.27,0],
  trim:[0x434047,.55,.19,0], graphite:[0x21232c,.39,.33,0], black:[0x0b0c12,.55,.02,0],
  lens:[0x1c141b,.12,.38,0], amber:[0xff9e04,.2,.12,2],white:[0xffedd7,.17,.06,2.2],
- ruby:[0xff2012,.19,.11,1.75], glass:[0x2c333e,.135,.23,0], aluminum:[0xefddc8,.29,.65,0],
+ ruby:[0xff2012,.19,.11,1.75], glass:[0x363b43,.107,.25,0], aluminum:[0xf0dfca,.254,.67,0],
+ crystal:[0xa5bcbe,.38,.08,.105], copper:[0x754938,.57,.16,0], signal:[0x981509,.24,.17,.4],
  rubber:[0x1b1920,.74,0,0], tread:[0x100e16,.8,0,0], steel:[0x92897e,.42,.55,0],
  seat:[0x352e31,.74,0,0], belt:[0xc44e1a,.63,.08,0],soft:[0x363035,.71,0,0]
 }
 export type Finish=keyof typeof finishes
 export function paint(category:string){
   const material = category==='paint'?new T.MeshPhysicalNodeMaterial({
-   vertexColors:true, side:T.DoubleSide,clearcoat:.52,clearcoatRoughness:.21,
+   vertexColors:true, side:T.DoubleSide,clearcoat:.65,clearcoatRoughness:.16,
   }):new T.MeshStandardNodeMaterial({vertexColors:true, side:T.DoubleSide})
  const properties=attribute('finish','vec3')
- if(material instanceof T.MeshPhysicalNodeMaterial){
-  material.clearcoatNode=properties.x.greaterThan(.255).and(properties.x.lessThan(.33)).select(materialClearcoat,0)
- }
  material.roughness=.35
  material.metalness=.35
  material.roughnessNode=properties.x.mul(materialRoughness).div(.35).clamp(.055,1)
  material.metalnessNode=properties.y.mul(materialMetalness).div(.35).clamp(0,1)
  material.emissiveNode=properties.z.mul(attribute('color','vec3'))
+ if(material instanceof T.MeshPhysicalNodeMaterial)enamel(material)
  material.userData.vrake=category
  material.name='strake.'+category
  if(category==='glass'){
   material.transparent=true
-  material.opacity=.68
+  material.opacity=.61
   material.depthWrite=false
   material.forceSinglePass=true
  }
@@ -62,6 +62,15 @@ export class Part{
  vertex([x,y,z]:P,finish:Finish){
   const [hex,r,m,e]=finishes[finish]
   const c=new T.Color(hex)
+  // Soft contact occlusion along rocker returns, under the shoulder crest
+  // and behind the lip. The tint follows the metal when it buckles.
+  if(finish==='petrol'){
+   const side=smooth(.64,.831,Math.abs(x))
+   const belt=1-smooth(.02,.18,Math.abs(y-.77))
+   const boot=smooth(2.1,2.235,z)*(1-smooth(.45,.7,Math.abs(x)))
+   c.multiplyScalar(.69+.47*smooth(.34,.905,y)-.18*side*belt-.27*boot)
+  }
+  if(finish==='glass')c.multiplyScalar(1.31-.94*smooth(1.18,1.39,y))
   this.positions.push(x-this.pivot[0],y-this.pivot[1],z-this.pivot[2])
   this.colors.push(c.r,c.g,c.b)
   this.finish.push(r,m,e)
@@ -131,6 +140,7 @@ export class Part{
   for(const [name,data] of Object.entries({position:this.positions,color:this.colors,finish:this.finish}))
    geometry.setAttribute(name,new T.Float32BufferAttribute(data,3))
   geometry.computeVertexNormals()
+  if(this.category==='paint')bindFinish(geometry,this.pivot)
   const normal=geometry.attributes.normal
   for(const [i,[x,y,z]] of this.normals){
    const sign=(x*normal.getX(i)+y*normal.getY(i)+z*normal.getZ(i))<0?-1:1

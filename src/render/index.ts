@@ -2,6 +2,7 @@ import {Adapter,type Nav} from '../input'
 import {GameMenu} from '../ui/menu'
 import {DrivingHud} from '../ui/hud'
 import {Chase} from '../camera'
+import {bindOrbit} from '../camera/orbit'
 import {Workbench} from '../dev/graphics'
 import type {Setup} from '../presentation'
 import {setScene} from './scene'
@@ -18,8 +19,10 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
  const menu=new GameMenu(app,callbacks,input,()=>toggle(true))
  const hud=new DrivingHud(app)
  const panel=new Workbench(app,gfx.hardware.backend,()=>toggle(false))
+ const releaseCamera=bindOrbit(canvas,chase.orbit,()=>menu.state==='driving'&&!panel.open)
  let best:number|null=null
  function toggle(open:boolean){
+  releaseCamera()
   input.clear()
   menu.root.inert=open
   menu.root.hidden=open||menu.state==='driving'
@@ -53,6 +56,7 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
  return {
   track(track){chase.track(track);hud.track(track);gfx.track(track)},
   screen(state,mode,bestTicks){
+   releaseCamera()
    input.clear();best=bestTicks
    menu.screen(state,mode,bestTicks)
    hud.visible(!panel.open&&state==='driving')
@@ -64,8 +68,8 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
    if(f){
     const frozen=panel.open||menu.state==='pause'||menu.state==='result'
     chase.stream(f.hud.stage??0)
-    chase.show(f.car,frozen?0:dt,panel.settings,menu.state==='home',f.hud.tick,f.hud.service)
-    if(menu.state==='driving'&&!panel.open)hud.update(f,input.pad?input.family:'Keyboard',best,motor)
+    chase.show(f.car,frozen?0:dt,panel.settings,menu.state==='home',f.hud.tick,f.hud.service,input.look)
+    if(menu.state==='driving'&&!panel.open)hud.update(f,input.pad?input.family:'Keyboard',best,motor,input)
    }
    menu.update(f)
    if(lastStatus!==input.feedback){
@@ -74,6 +78,6 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
    linger-=dt;toast.hidden=panel.open||menu.state!=='driving'||linger<=0
    gfx.draw(f,menu.state==='home',chase.lens,panel.open||menu.state==='pause'||menu.state==='result'?0:dt)
   },
-  info:()=>({...gfx.info(),preset:panel.name,modified:panel.modified,input:input.pad?input.family:'Keyboard',controller:input.feedback,pad:input.diagnostics()})
+  info:()=>({...gfx.info(),camera:chase.info(),preset:panel.name,modified:panel.modified,input:input.pad?input.family:'Keyboard',controller:input.feedback,pad:input.diagnostics()})
  }
 }

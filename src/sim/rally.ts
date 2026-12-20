@@ -2,6 +2,7 @@ import type {Actions,Quat,Surface,V,Wheel} from '../contracts'
 import { HZ } from '../contracts'
 import {vec,sub,dot,norm,rotate,invert,clamp} from './math'
 import {profile} from './profile'
+import {lockedTire} from './drive'
 import type {Rail} from './rail'
 
 const tune=profile.rally
@@ -53,26 +54,26 @@ export class Rally {
 
   // Friction circle with a load-sensitive coefficient. Weight transfer
   // enters through the actual spring load, not a wheel-independent scalar.
-  forces(wheel:Wheel,surface:Surface,rear:boolean,a:Pick<Actions,'throttle'|'brake'>,long:number,lateral:number,lock:boolean){
+  forces(wheel:Wheel,surface:Surface,rear:boolean,a:Pick<Actions,'throttle'|'brake'>,long:number,lateral:number,lock:boolean,rwd:boolean){
     const material=tune.surfaces[surface]
     const transfer=clamp(wheel.load/3065-1,1.45)
     const release=Math.max(.475*this.flick,.32*this.rearLock)*(1-.9*this.catch)
     const slip=sat(Math.abs(lateral)/(.36*Math.abs(long)+2))
     const frontGrip=1-.14*slip*slip
-    const rearGrip=1.025+.055*this.catch-release
-    const force=wheel.load*material.grip*(1-.11*transfer)*(rear?rearGrip:frontGrip)
-    const grip=lock?force*.63:force
+    const rearGrip=(rwd?1.07:1.025)+.055*this.catch-release
+    const grip=wheel.load*material.grip*(1-.11*transfer)*(rear?rearGrip:frontGrip)
+    if(lock)return lockedTire(grip*.63,long,lateral)
     const forwardSpeed=Math.abs(long)
     const slipScale=(.91+.067*forwardSpeed)*material.relaxation
     const slide=rear?1+.23*this.flick:1
     const side=-grip*Math.tanh(lateral/(slipScale*slide))
     // Accelerator keeps its share of the traction envelope at the rear.
     // Countersteer gives priority back to rear lateral grip to catch a slide.
-    const demand=(rear?3810:2650)*a.throttle
+    const demand=(rwd?(rear?5300:0):(rear?3810:2650))*a.throttle
     const drag=clamp(long*160,115-80*a.throttle+material.drag)
     const drive=rear?demand:clamp(demand,Math.sqrt(Math.max(0,grip*grip-.79*side*side)))
     const decel=clamp(long*19500,(rear?3850:4910)*a.brake)
-    const thrust=lock?-clamp(long*19500,4350):(drive-drag)*(1-a.brake)-decel
+    const thrust=(drive-drag)*(1-a.brake)-decel
     return {grip,side,longitudinal:thrust}
   }
 

@@ -26,10 +26,14 @@ export function floor(add:Add){
   pan.box('black',[0,.475,(a+b)/2],[.898,.54,b-a])
   pan.box('graphite',[0,.765,(a+b)/2],[.88,.17,b-a])
  }
- pan.box('graphite',[0,.559,-.447],[1.59,.614,.898])
- pan.box('trim',[0,.227,0],[1.59,.078,1.808])
+ // Keep the shear tunnel inboard of the collapsing front door. A full
+ // width solid here pierces the outer door skin under a lateral blow.
+ pan.box('graphite',[0,.559,-.447],[1.079,.614,.898])
+ pan.box('trim',[0,.227,0],[1.139,.078,1.808])
  for(const k of [-1,1]){
-  pan.box('black',[0,.466,k*1.89],[1.497,.514,.194])
+  // Leave crush space between the bumper and rigid crossmember. Its
+  // outer ends stay behind the wheelhouse.
+  pan.box('black',[0,.466,k*1.824],[1.196,.514,.064])
   pan.box('graphite',[0,.171,k*1.892],[1.54,.046,.204])
   // Fold the visible floor edge down so the tire no longer exposes a raw slab.
   for(const side of [-1,1]){
@@ -54,12 +58,15 @@ export function floor(add:Add){
  }
  // Ribbed floor trays and carrier rails leave a narrow tunnel for the shaft.
  for(const s of [-1,1]){
-  const tray:UV[]=[[.225,-.751],[.321,-.918],[.654,-.91],[.788,-.757],[.788,.753],[.632,.891],[.316,.891],[.225,.736]]
+  // Inboard tray edges leave room for a buckled rocker. The additional
+  // stations on the long side follow a localized blow below the doors.
+  const tray:UV[]=[[.225,-.751],[.321,-.918],[.58,-.91],[.68,-.757],[.68,-.5],[.68,-.25],
+   [.68,0],[.68,.25],[.68,.5],[.68,.753],[.58,.891],[.316,.891],[.225,.736]]
   shield('graphite',tray.map(([x,z])=>[s*x,z]),.145,.058)
   for(const a of [-1,1]){
-   const inset:UV[]=[[.46,.025],[.743,.053],[.745,.627],[.592,.772],[.46,.647]]
+   const inset:UV[]=[[.46,.025],[.648,.053],[.648,.627],[.592,.772],[.46,.647]]
    shield('trim',inset.map(([x,z])=>[x*s,z*a]),.131,.017)
-   for(let n=0;n<3;n++)pan.tube('graphite',[[s*.557,.131,(.2+n*.05)*a],[s*.697,.131,(.304+n*.05)*a]],.008,4)
+   for(let n=0;n<3;n++)pan.tube('graphite',[[s*.528,.131,(.2+n*.05)*a],[s*.626,.131,(.304+n*.05)*a]],.008,4)
   }
   shield('steel',rect(.346*s,0,.085,1.983,.031),.136,.028,.96)
   for(const z of [-.91,-.61,-.305,0,.305,.61,.91])bolt(.346*s,z,.132)

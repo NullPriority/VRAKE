@@ -42,6 +42,8 @@ export class Endless implements Rules {
   private remaining:number
   private total:number
   private mistakes=0
+  private paidLanding=false
+  private landingCredit?:{tick:number;seconds:number}
   private lastImpact=-Infinity
   private priorDamage=0
   private dwell=0
@@ -66,6 +68,8 @@ export class Endless implements Rules {
   }
   private say(text:string){this.note=text;this.expires=this.tick+2*HZ}
   private begin(seconds:number){
+    this.paidLanding=false
+    this.landingCredit=undefined
     this.remaining=this.total=legBudget(seconds,!!this.ride)
     this.mistakes=0;this.dwell=0;this.lastImpact=-Infinity
     this.service=undefined
@@ -99,7 +103,7 @@ export class Endless implements Rules {
       service?.phase==='alighting'?'Delivered · '+s.title:
       this.dwell?'Hold still':this.tick<this.expires?this.note:
       a?'Drive to '+s.title:'Pick up '+this.name
-    return {status,tick:this.tick,limit:0,endless:true,stage:s.index,legTicks:this.remaining,legTotal:this.total,
+    return {status,tick:this.tick,limit:0,endless:true,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
       mistakes:this.mistakes,score:this.score,deliveries:this.deliveries,...earnings,
       passenger:a?this.name:undefined,rider:a?this.rider:undefined,riderSide:a?.side,
       fareTicks:rideTicks,fareTotal:a?this.total:0,variety:a?.style.last.size,
@@ -170,6 +174,14 @@ export class Endless implements Rules {
     }
     const rider=this.ride
     if(rider){
+      if(!this.paidLanding&&c.landing?.tick===this.tick+1&&c.landing.grade==='Clean'&&!serious){
+        const gained=Math.min(this.total-this.remaining,Math.round(HZ*1.25))
+        this.remaining+=gained
+        this.paidLanding=true
+        this.landingCredit={tick:c.landing.tick,seconds:gained/HZ}
+        this.event('clean landing',gained)
+        this.say('Clean landing · +'+(gained/HZ).toFixed(2)+'s')
+      }
       const props:string[]=[]
       for(const id of this.spent)if(!prior.has(id)&&c.impacts.some(i=>i.id===id&&i.direct)){
         const prop=this.track.solids.find(o=>o.id===id&&o.kind==='prop')

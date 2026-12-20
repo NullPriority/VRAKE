@@ -2,6 +2,28 @@ import {TAU,arc,mix,type P} from '../builder'
 import {palette,ink,ivory,brass,marina} from '../style'
 import {Form,soft,sides,hide,stitch,wheat,berry} from './pattern'
 
+function garageMark(f:Form){
+ // Crossed open-ended spanners on Nori's race-shop patch. The passenger
+ // turns their back to the camera while pulling the door open.
+ const at=(x:number,y:number,d=.012):P=>f.at(Math.PI+x/.149,.233+y,d)
+ const circle=(color:number,r:number,d:number)=>f.b.grid(color,36,6,(u,v)=>
+  at(v*r*Math.cos(TAU*u),v*r*Math.sin(TAU*u),d),(_,v)=>1-.17*v,undefined,true)
+ circle(0x933d19,.079,.006)
+ circle(0xffb340,.075,.008)
+ circle(0x123744,.07,.01)
+ const ring=(x:number,y:number,r:number,span:number,s:number)=>f.b.tube(ivory,arc(15,t=>{
+  const angle=TAU*(.25+s*.123+span*(t-.5))
+  return at(x+r*Math.cos(angle),y+r*Math.sin(angle),.017)
+ }),.0054,5)
+ for(const s of sides){
+  const pt=(t:number)=>at(s*t*.032,-t*.035,s===1?.021:.016)
+  f.b.tube(ivory,arc(12,t=>pt(1.52*t-.767)),.0064,7)
+  ring(s*.032,-.035,.009,1,s)
+  ring(-s*.032,.035,.013,.71,s)
+ }
+ for(const sign of sides)f.b.tube(wheat,arc(7,t=>at(sign*(.079+.026*t),.029-.014*t,.01)),.004,6)
+}
+
 function breast(f:Form,s:number){
  const mechanic=f.who===0
  const cloth=mechanic?0xd94a16:0x155877
@@ -61,12 +83,12 @@ export function mechanic(f:Form){
  const {b}=f
  const panel=0x163f49
  shirt(f,.221,0xece4cf)
+ garageMark(f)
  for(const s of sides){
-  f.fabric(panel,7,16,(u,v)=>[s*mix(1.02-.16*v+.13*Math.sin(v*5),2.17,u),mix(-.008,.376,v),.006])
-  f.seam(0xff9431,t=>[s*(1.013-.16*t+.13*Math.sin(t*5)),mix(.008,.372,t),.007],.0023,16)
+  f.fabric(panel,12,25,(u,v)=>[s*mix(.965+.081*Math.sin(v*5),2.184,u),mix(-.004,.256,v),.007])
+  f.seam(0xff9431,t=>[s*(.965+.081*Math.sin(t*5)),mix(.008,.256,t),.007],.0023,16)
   breast(f,s)
   fly(f,s,.312)
-  f.seam(0x8c331c,t=>[s*mix(.747,1.481,t),.37+.049*t,.006],.002,8)
   const opening=(t:number)=>.023+soft((t-.53)/.47)*.372
   f.seam(ink,t=>[s*opening(t),mix(.017,.427,t),.013],.0052,20)
   b.finish(.32,.48,.11)
@@ -74,7 +96,7 @@ export function mechanic(f:Form){
   b.finish()
  }
  // Rear pit-crew yoke, edged in high-visibility thread.
- f.fabric(panel,12,5,(u,v)=>[mix(2.12,TAU-2.12,u),.31+.052*Math.abs(u-.5)+.098*v,.007])
+ f.fabric(panel,16,7,(u,v)=>[mix(2.206,TAU-2.206,u),.31+.052*Math.abs(u-.5)+.098*v,.007])
  for(const s of sides){
   f.fabric(wheat,5,1,(u,v)=>[Math.PI+s*(.054+.657*u),.334+.021*u+v*.012,.012])
   f.fabric(stitch,5,1,(u,v)=>[Math.PI+s*(.054+.453*u),.357+.019*u+v*.007,.012])
@@ -96,10 +118,12 @@ export function courier(f:Form){
   f.edge(c,.092,TAU-.092,y0,y1,y0===.114?.005:.009,40)
  }
  b.finish()
- f.edge(sea,1.79,TAU-1.79,.347,.396,.007,19)
+ f.edge(sea,2.207,TAU-2.207,.347,.396,.007,19)
+ for(let n=0;n<3;n++)f.fabric(n===1?0x8ec4c8:ivory,27,2,(u,v)=>[
+   Math.PI+1.46*(u-.5),.29+n*.017+.008*Math.cos(18.85*u)+v*.007,.006])
  for(const s of sides){
-  f.fabric(0xbadc41,5,6,(u,v)=>[s*(.91+.33*u),.314+.114*v,.006])
-  f.fabric(0xa8bdbe,5,6,(u,v)=>[s*(.98+.19*u),.314+.114*v,.009])
+  f.fabric(0xbadc41,5,6,(u,v)=>[s*(.756+.181*u),.318+.11*v,.006])
+  f.fabric(0xa8bdbe,5,6,(u,v)=>[s*(.794+.102*u),.318+.11*v,.009])
   breast(f,s)
   petal(f,s*.525,.356,.036,ivory)
   petal(f,s*.755,.382,.022,0xbeebe2)
@@ -119,8 +143,8 @@ export function chef(f:Form){
  f.seam(dark,t=>[.655+.136*t**4,mix(.09,.386,t),.014],.0036,15)
  f.seam(dark,t=>[mix(-.665,.79,t),.382+.006*Math.cos(t*Math.PI*2),.015],.0035,15)
  for(const s of sides){
-  for(let j=0;j<4;j++)f.stud(0x83512e,s*(.39+.021*j),.127+j*.071,.011,.016)
-  f.seam(0xd3a88c,t=>[s*(.843+.142*Math.sin(Math.PI*t)),mix(.09,.366,t),.005],.0012,14)
+  for(let j=0;j<4;j++)f.stud(0x83512e,s*(.39+.021*j),.127+j*.071,.011,.011)
+  f.seam(0xd3a88c,t=>[s*(.785+.12*Math.sin(Math.PI*t)),mix(.09,.366,t),.005],.0012,14)
  }
  f.collar(ivory,dark,.574,.014)
  for(const s of sides){
@@ -131,13 +155,36 @@ export function chef(f:Form){
  f.fabric(berry,34,6,(u,v)=>[u*TAU,.018+v*.079+.004*Math.sin(TAU*u*3),
   .012+.005*Math.sin(v*11+u*5)])
  for(const i of [.03,.082])f.seam(0x741427,t=>[t*TAU,i+.012*Math.sin(t*TAU),.018],.003,30)
+ // The apron ties overlap across the back, covering the join at the hips.
+ f.fabric(berry,32,7,(u,v)=>[mix(1.85,TAU-1.85,u),.018+.079*v,.021-.012*v])
+ f.seam(0x7c1923,t=>[mix(1.85,TAU-1.85,t),.028,.022],.003,30)
  b.finish()
 }
 
 export function student(f:Form){
  const {b}=f,navy=0x421540,gold=0xfacd68
+ const rear=(u:number,v:number):P=>f.at(Math.PI+.67*u,.245+.101*v,.008)
+ for(let j=0;j<8;j++){
+  const y=-.872+j*.196
+  b.grid(j<3?0xff874a:gold,14,2,(u,v)=>{
+   const h=y+v*(j<3?.093:.148)
+   return rear((2*u-1)*Math.sqrt(1-h*h),h)
+  })
+ }
+ for(const [offset,r] of [[-.38,.87],[.19,.59]]){
+  const pt=(x:number,y:number):P=>{
+   const p=rear(offset+x*r,-.91+y*r)
+   p[2]+=.009
+   return p
+  }
+  b.tube(navy,arc(9,t=>pt(.17*t*t,1.31*t)),.007,7)
+  for(let j=0;j<6;j++){
+   const a=j*.78-.26
+   b.tube(navy,arc(7,t=>pt(.17-.62*t*Math.cos(a),1.31+.66*t*Math.sin(a)-.413*t*t)),[.004,.009,.012,.012,.01,.007,.004,.0001],5)
+  }
+ }
  // The ochre jersey fills a slightly flared opening between two canvas plackets.
- f.fabric(0xe6a032,12,22,(u,v)=>[(u*2-1)*(.394+.075*Math.sin(4.5*v)),mix(-.016,.437,v),.007])
+ f.fabric(0xe6a032,12,28,(u,v)=>[(u*2-1)*(.394+.075*Math.sin(4.5*v)),mix(-.016,.437,v),.004])
  f.fabric(0xbd6819,9,2,(u,v)=>[(2*u-1)*.311,.384+.019*(u-.5)**2+v*.013,.009])
  f.fabric(palette[3].skin,9,4,(u,v)=>[(2*u-1)*.284,.397+.019*(u-.5)**2+v*.06,.01])
  for(const [y0,y1,c] of [[-.021,.047,navy],[-.009,.002,gold],[.022,.033,gold]]){
@@ -145,11 +192,12 @@ export function student(f:Form){
  }
  for(const s of sides){
   const cut=(v:number)=>.385+.078*Math.sin(4.5*v)
-  f.fabric(0x531b58,3,19,(u,v)=>[s*(cut(v)+u*.127),mix(-.017,.437,v),.014])
-  f.seam(0x9c6296,t=>[s*cut(t),mix(-.017,.437,t),.017],.0025,20)
+  f.fabric(0x531b58,3,27,(u,v)=>[s*(cut(v)+u*.127),mix(-.017,.437,v),.01])
+  for(const border of [0,.127])f.fabric(navy,1,27,(u,v)=>[s*(cut(v)+border),mix(-.017,.437,v),u*.01])
+  f.seam(0x9c6296,t=>[s*cut(t),mix(-.017,.437,t),.012],.0025,27)
   for(let k=0;k<6;k++){
    const q=(k+.23)/6
-   f.stud(stitch,s*(cut(q)+.071),mix(-.017,.437,q),.0062,.017)
+   f.stud(stitch,s*(cut(q)+.071),mix(-.017,.437,q),.0062,.012)
   }
   f.fabric(gold,2,8,(u,v)=>[s*(.824+.33*v+.071*u),.087+.106*v,.01])
   f.seam(navy,t=>[s*(.797+.33*t),.087+.106*t,.012],.0035,11)

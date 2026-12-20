@@ -2,6 +2,14 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) on desktop in a recent WebGPU browser. All results are unranked and local.
 
+**New for this playtest** · [Compare 12 directional hits](https://nullpriority.com/VRAKE/?workshop&hits) · [Watch the ramp crash at ⅓ speed](https://nullpriority.com/VRAKE/?watch=crash&slow=1) · [Drive the ramp](https://nullpriority.com/VRAKE/?mode=yard&ramp=1) · [RWD 180](https://nullpriority.com/VRAKE/?watch=turn) · [AWD 180](https://nullpriority.com/VRAKE/?watch=awd)
+
+Use Car & traffic to choose rear-wheel drive or all-wheel drive and set a traffic seed. The default is AWD and seed 42. A seed repeats the traffic plan. Cars can change their line in response to the player, so repeating a run also requires the same inputs. For a handbrake turn, reach about 34 mph, release the throttle, hold full steering with the handbrake for roughly 0.8 seconds, release the brake, countersteer briefly and drive out.
+
+Pause to inspect 19 body sections. The strongest contacts can cave in the shell, damage suspension mounts or tear off a wheel. Every third drop-off repairs up to two sections to full health, prioritizing failed mounts and then the worst damage. When tipped at low speed, hold T or D-pad down to rock the car upright. Damage stays with you. Total axle loss or extreme structural damage ends the run.
+
+On a yellow Fare jump, steer in the air and adjust the pitch to match the downhill bank. A clean touchdown with a passenger can add up to 1.25 seconds once per leg. Use the mouse or right stick to look around. The view swings back when released.
+
 Choose **Watch descent** on the title screen to play the recorded driver through the live simulation. Direct links open the [downhill race](https://nullpriority.com/VRAKE/?watch=descent), [four-delivery shift](https://nullpriority.com/VRAKE/?watch=fare) or [wheel loss from the side](https://nullpriority.com/VRAKE/?watch=wheel&camera=side). A browser may require a click to activate sound. The scripts supply inputs only. Esc pauses, R starts a new manual drive, and replays never replace the personal best.
 
 **Daily Descent** follows the 1,477 m Needle Point rallycross stage through ten bends and a 102 m drop. The mph speedometer, pace notes, tire indicators and drift meter show how the car is responding. Watch for a merging pickup, a shuttle, an uphill hatchback and pinch points marked by drums, concrete or tire stacks. The left line at Launch Deck is a jump. The right line stays on the road. A finish saves your personal ghost for the next attempt. A wreck ends the run.
@@ -19,6 +27,7 @@ Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) 
 | Action | Keyboard | Xbox | PlayStation |
 | --- | --- | --- | --- |
 | Steer on road, roll in air | A / D or arrows | Left stick X | Left stick X |
+| Orbit camera | Left mouse drag | Right stick | Right stick |
 | Throttle / brake | W / S | RT / LT | R2 / L2 |
 | Handbrake | Space | X | Square |
 | Air pitch | Release then press W / S | Left stick | Left stick |
@@ -74,6 +83,8 @@ node --import tsx tools/wheel.ts docs/work/evidence/integration
 node tools/film.mjs docs/work/evidence/integration/descent.vrake scratch/race
 ```
 
-The drive under tests/world/drive.ts steers from observed heading, lane position and upcoming bends. The three traffic actors have distinct meshes, trajectories, and rigid collision bodies. A safe line, an aggressive run and a centerline control are checked separately. To regenerate the bundled demonstrations after a rules change, run tools/package-replays.mjs with Node after generating the three recordings and rebuild the preview.
+The driver in tests/world/drive.ts steers from observed heading, lane position and upcoming bends. Twelve cars move in opposing convoys on Descent. Each downhill fare stage has three moving cars. Lowerworks retains three actors on its circuit. Five traffic families share geometry across color variants.
+
+Run the first three commands in the film recipe then `node tools/package-replays.mjs` to update race, shift and wheel-loss inputs. `node --import tsx tools/turns.ts` regenerates the handbrake demonstrations. `node --import tsx tools/crash.ts` verifies the blocked and unblocked landings and writes crash.vrake for the recorder. The replay viewer accepts `?slow=1` for the ramp impact. The [impact lab](https://nullpriority.com/VRAKE/?workshop&hits) solves a fresh 1,450 kg test carriage strike for each selection and centers only the damaged vehicle in the studio. Drag the camera or use Before, After, Play and the timeline to compare results.
 
 The browser mixes seventeen ElevenLabs sound effects against speed, engine load, turbo pressure, slip, road surface and impacts. Four riders have 25 recorded responses each. Use the Audio button to mute, or choose Controls → Riders for text only. Code is [MIT licensed](LICENSE). See [art and sound attribution](ART.md), [Barlow OFL](public/Barlow-OFL.txt) and [third-party notices](public/THIRD-PARTY.txt).

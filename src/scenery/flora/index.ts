@@ -13,7 +13,7 @@ export {foliage} from './atlas'
 export function stagePlant(m:EndlessPiece,k:number,f:number,offset:number){
  const anchor=(i:number,t:number)=>{
   const a=streetPoint(m,t,k*(m.widthA+(m.widthB-m.widthA)*t)*.5,-.165)
-  const d=(96-Math.abs(a.x))*(i*.1)**2
+  const d=(96-k*a.x)*(i*.1)**2
   a.x+=k*d
   a.y+=Math.min(1,d/10)*(.69+.42*Math.cos(.136*a.z+d*.24)+.21*Math.sin(.35*a.z))
   a.y-=Math.max(0,d-38)*.113
@@ -21,7 +21,7 @@ export function stagePlant(m:EndlessPiece,k:number,f:number,offset:number){
  }
  const row=f<.5?0:.5,t=(f-row)*2
  const start=anchor(0,row),end=anchor(0,row+.5)
- const width=96-Math.abs(start.x+(end.x-start.x)*t)
+ const width=96-k*(start.x+(end.x-start.x)*t)
  const i=Math.min(9,Math.floor(Math.sqrt(offset/width)*10))
  const a=anchor(i,row),b=anchor(i+1,row),c=anchor(i+1,row+.5),d=anchor(i,row+.5)
  const u=(100*offset/width-i*i)/(2*i+1)
@@ -35,11 +35,14 @@ export function stagePlant(m:EndlessPiece,k:number,f:number,offset:number){
 export function corridorGardens(stage:EndlessStage,root:T.Group){
  const plants=new Ribbon()
  const r=generator(0x6f41+stage.index*12489)
+ const centres=new Map(stage.pieces.filter(m=>m.branch==='fast').map(m=>[m.station,m.a.x]))
  for(const m of stage.pieces){
   if(m.kind==='launch'||m.branch==='fast')continue
   if(m.station<12||m.endStation>277)continue
-  const outside=Math.sign(m.a.x+m.b.x)
-  const sides=outside?[outside]:[-1,1]
+  // The valley centre is no longer the road centre. A whole fork can
+  // start on the same side, with only its two outside verges plantable.
+  const axis=centres.get(m.station)
+  const sides=axis===undefined?[-1,1]:[Math.sign(m.a.x-axis)]
   for(const k of sides){
    const plant=(u:number,offset:number)=>stagePlant(m,k,u,offset)
    if(r()<.26){

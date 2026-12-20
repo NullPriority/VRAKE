@@ -5,8 +5,7 @@
 <canvas></canvas><footer>BROWSER_ASSET　/　STATIC TRAFFIC INSPECTION</footer>
 <script type="module">
 import * as T from 'three/webgpu'
-import {createTraffic} from '../../src/traffic/index.ts'
-import {createTrack} from '../../src/world/index.ts'
+import {createTraffic,disposeTraffic,spinTraffic,trafficCatalog,trafficFamilies} from '../../src/traffic/index.ts'
 import {lightBox,contactPatch} from '../../src/lighting.ts'
 const renderer=new T.WebGPURenderer({antialias:true,canvas:document.querySelector('canvas')})
 await renderer.init()
@@ -30,22 +29,79 @@ scene.add(key,fill,new T.HemisphereLight(0xe6f4ff,0xbab1a7,.62),floor)
 const camera=new T.PerspectiveCamera(26,innerWidth/innerHeight,.01,120)
 const contact=contactPatch()
 scene.add(contact)
-const fleet=createTrack('descent').solids.filter(s=>s.kind==='traffic').map(s=>{
+const start=performance.now()
+const specs=trafficFamilies.map((family,i)=>({family,id:'traffic'+i,kind:'traffic',size:trafficCatalog[family].size}))
+const fleet=specs.map(s=>{
  const o=createTraffic(s)
  o.position.y=s.size.y/2+.06
  scene.add(o)
  return o
 })
+const buildMs=performance.now()-start
 window.show=(i,end)=>{
  fleet.forEach((o,k)=>o.visible=i===k)
- const scale=i===1?1.21:1
- contact.scale.set(i===1?1.1:1,i===1?1.16:i===0?.912:.843,1)
+ const scale=i===1?1.21:i===4?1.1:i===3?1.044:1
+ contact.scale.set(i===1?1.1:1,i===1?1.16:i===0?.912:i===2?.843:1,1)
  camera.position.set(-5.93*scale,(i===1?2.98:2.44)*scale,end*4.68*scale)
  camera.lookAt(0,.9*scale,0)
  const model=fleet[i].userData.model
  document.querySelector('output').textContent=model
  renderer.render(scene,camera)
  return {model,backend:renderer.backend.constructor.name,camera:camera.position.toArray(),end,meshCount:fleet[i].children.length}
+}
+window.loadFleet=async()=>{
+ const all=[...fleet]
+ const extraStart=performance.now()
+ for(let i=0;i<10;i++){
+  const spec=specs[i%5]
+  const actor=createTraffic({...spec,id:'model/'+(100+3*(i%5)+Math.floor(i/5))})
+  actor.position.y=spec.size.y/2+.06
+  scene.add(actor)
+  all.push(actor)
+ }
+ const cloneMs=performance.now()-extraStart
+ all.forEach((actor,i)=>{
+  actor.visible=true
+  actor.position.x=(i%5-2)*2.85
+  actor.rotation.y=-.47
+ })
+ document.querySelector('output').textContent='Harbour traffic · 15 vehicles'
+ document.querySelector('footer').textContent='BROWSER_ASSET　/　SHARED GEOMETRY TEST'
+ contact.visible=false
+ camera.position.set(0,14,-26)
+ camera.lookAt(0,1,0)
+ key.shadow.camera.left=key.shadow.camera.bottom=-10
+ key.shadow.camera.right=key.shadow.camera.top=10
+ key.shadow.camera.updateProjectionMatrix()
+ const geometry=new Set(all.flatMap(o=>o.children.map(c=>c.geometry)))
+ const samples=[],submit=[]
+ let previous
+ for(let i=0;i<111;i++){
+  const time=await new Promise(requestAnimationFrame)
+  const before=performance.now()
+  for(const [j,actor] of all.entries()){
+   const t=(i-110)*.005
+   actor.position.z=(Math.floor(j/5)-1)*5.6-t
+   spinTraffic(actor,.005)
+  }
+  renderer.render(scene,camera)
+  if(i>20){submit.push(performance.now()-before);samples.push(time-previous)}
+  previous=time
+ }
+ const timing=arr=>{
+  arr.sort((a,b)=>a-b)
+  return {n:arr.length,medianMs:arr[Math.floor(arr.length/2)],p95Ms:arr[Math.floor(.95*arr.length)]}
+ }
+ window.retire=()=>{
+  const before=renderer.info.memory.geometries
+  for(const o of all)disposeTraffic(o)
+  renderer.render(scene,camera)
+  return {before,after:renderer.info.memory.geometries}
+ }
+ return {actors:all.length,buildMs,cloneMs,geometryCount:geometry.size,
+  geometryBytes:[...geometry].reduce((n,g)=>n+Object.values(g.attributes).reduce((m,a)=>m+a.array.byteLength,g.index.array.byteLength),0),
+  submit:timing(submit),frames:timing(samples),render:{...renderer.info.render},memory:{...renderer.info.memory},
+  models:fleet.map(o=>({model:o.userData.model,colors:all.filter(c=>c.userData.model===o.userData.model).map(c=>c.userData.color.toString(16)),triangles:o.children.reduce((n,c)=>n+c.geometry.index.count/3,0)}))}
 }
 window.show(0,-1)
 </script></html>

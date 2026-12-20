@@ -42,24 +42,39 @@ export type Pose={
  hip:Point; yaw:number; lean:number; twist:number; tilt:number
  look:number; nod:number; weight:number; wave:number; swing:number
  reach:number; entry:number; side:DoorSide
+ blink:number; call:number; bob:number
 }
 export function basePose(hip:Point,yaw:number):Pose{
- return {hip,yaw,lean:.035,twist:0,tilt:0,look:0,nod:0,weight:0,wave:0,swing:0,reach:0,entry:0,side:1}
+ return {hip,yaw,lean:.035,twist:0,tilt:0,look:0,nod:0,weight:0,wave:0,swing:0,reach:0,entry:0,side:1,blink:0,call:0,bob:0}
+}
+/** Deterministic eyelid and lip timing, sampled directly from the same clock
+ * as the body. A quick close and longer release give the lids some weight. */
+export function acting(p:Pose,rider:number,seconds:number,greeting=0){
+ const t=seconds+[.41,1.77,.12,2.36][rider]
+ const blink=(q:number)=>ease(q,0,.059)*(1-ease(q,.075,.177))
+ const phase=t%6.51
+ p.blink=blink(phase-.78)+blink(phase-3.96)+(rider%2===0?blink(phase-4.219):0)
+ const beat=t*[19,12,16,22][rider]
+ p.call=greeting*(.21+.79*(.5+.5*Math.sin(beat+Math.sin(.67*beat))))
 }
 export type Basis={p:Point;q:Rotation}
 export const unit:Basis={p:vec(),q:turn()}
 
 export function articulate(r:PassengerRig,basis:Basis,pose:Pose,feet:Contact[]){
  const {hip,yaw,lean,twist,tilt,look,nod,weight,wave,swing:step,entry:t,side:s}=pose
+ const i=r.rider
+ r.expression(pose.blink,pose.call)
  r.root.position.copy(add(basis.p,basis.q,vec(hip.x,0,hip.z)))
  r.root.quaternion.copy(basis.q)
  r.hips.position.set(0,hip.y,0)
  r.hips.rotation.set(0,yaw,weight,'YXZ')
  r.spine.rotation.set(-lean,twist,tilt-weight*.65,'YXZ')
- r.neck.rotation.set(lean*.48+nod*.36,look*.62,-tilt*.48,'YXZ')
- r.head.rotation.set(nod*.64,look*.38,-tilt*.15,'YXZ')
+ const attitude=[-.072,.029,.082,-.057][i]*(1-ease(t,.35,.57))
+ r.neck.rotation.set(lean*.48+nod*.36,look*.62,-tilt*.37+attitude*.38,'YXZ')
+ r.head.rotation.set(nod*.64+.032*pose.call,look*.38,attitude*.62,'YXZ')
  r.gear.visible=t<.56
  r.gear.position.set(0,.055*ease(t,.49,.56),0)
+ r.gear.rotation.set(.038*pose.bob,0,(i===0?.017:.045)*step)
  const body={p:hip,q:r.hips.quaternion}
  const torso=forward(body,r.spine)
  for(const k of [-1,1]){
@@ -70,13 +85,20 @@ export function articulate(r:PassengerRig,basis:Basis,pose:Pose,feet:Contact[]){
   const pole=vec(k*.036,seated*.55,-1).applyAxisAngle(T.Object3D.DEFAULT_UP,yaw*(1-seated*.8))
   solve(body,limb.thigh,limb.shin,limb.foot,foot,pole)
   // Bend the elbow before advancing the hand, allowing the cuff to trail.
-  const salute=k<0?wave:0
-  arm.rotation.set(-.16+lean+k*step*.52+salute*1.07,0,k*(.16+.25*salute),'YXZ')
-  forearm.rotation.set(.29+Math.abs(step)*.68+salute*1.62,-k*.09,0)
-  hand.rotation.set(-.06,0,salute*.31)
+  const salute=k===(i===2?1:-1)?wave:0
+  const balance=k===s?0:ease(t,.38,.504)*(1-ease(t,.504,.614))
+  const relaxed=[.24,.42,.36,.29][i]
+  const drive=step*k,spread=[.173,.22,.241,.143][i]
+  const arc=[.62,.41,.48,.57][i]*drive
+  arm.rotation.set(-relaxed*.7+lean*.54+arc+salute*[1.35,.92,1.12,1.21][i]-.39*balance,
+   -k*.075,k*(spread+salute*[.48,.71,.66,.38][i]+.28*balance+.045*drive),'YXZ')
+  forearm.rotation.set(relaxed+.55*pose.bob+.21*drive+salute*[1.48,1.08,1.32,1.15][i],
+   -k*(.19+.24*pose.bob),-k*.087)
+  hand.rotation.set(-.085-.051*drive,-k*(.24+salute*.56),-.06*k-salute*.35*k)
   const leftHanded=s===k
   const grip=leftHanded?pose.reach:0
-  r.grip?.(k as DoorSide,grip)
+  const curl=(1-salute)*(.121+.17*pose.bob+.065*k*step)
+  r.grip?.(k as DoorSide,T.MathUtils.lerp(curl,1,grip))
   const sit=ease(t,.52,.80)
   if(!sit&&!grip)continue
   const wrist=forward(forward(forward(torso,arm),forearm),hand)
@@ -84,7 +106,7 @@ export function articulate(r:PassengerRig,basis:Basis,pose:Pose,feet:Contact[]){
   const lapPitch=1.35
   // Fold the free arm close against the chest before passing through the jamb.
   const fold=ease(t,.52,.61)*(1-ease(t,.696,.80))
-  const pocket=add(torso.p,torso.q,vec(k*.13,.18,-.208))
+  const pocket=add(torso.p,torso.q,vec(k*.122,k===s?.135:.206,k===s?-.23:-.217))
   wrist.p.lerp(lap,sit).lerp(pocket,fold)
   wrist.q.slerp(turn(lapPitch),sit).slerp(torso.q.clone().multiply(turn(1.7)),fold)
   if(grip){
@@ -123,9 +145,9 @@ const transfer:Knot[]=[
  [.40,1.31,.774,.973,1.08,.50,0,0,0,-.13],
  [.46,1.354,.788,.947,.758,.392,-.028,0,-.14,-.10],
  [.53,1.304,.733,.875,.344,.505,-.085,0,-.23,-.1],
- [.59,1.209,.709,.818,-.375,.384,-.016,.051,.37,-.12],
- [.63,1.074,.657,.746,-.806,.518,-.124,.027,.466,-.21],
- [.69,.791,.556,.687,-.931,.74,-.215,-.06,.25,-.34],
+ [.59,1.209,.709,.818,-.375,.384,-.016,.051,-.48,.02],
+ [.63,1.074,.657,.746,-.806,.518,-.124,.027,-.566,-.032],
+ [.69,.791,.556,.687,-.931,.74,-.215,-.06,.25,-.29],
  [.74,.532,.525,.668,-.608,.759,-.19,-.134,-.21,-.366],
  [.795,.407,.523,.677,-.214,.585,-.354,-.241,-.314,-.26],
  [.85,.400,.522,.677,-.095,.322,-.514,-.308,-.612,-.23],

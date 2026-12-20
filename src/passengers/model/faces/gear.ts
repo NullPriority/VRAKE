@@ -13,9 +13,10 @@ function workshop(h:Head){
  h.grid(warm,32,4,headband,(_,v)=>.71+.28*Math.sin(v*Math.PI),true)
  for(const v of [0,1])h.trace(strap,23,t=>headband(t,v),()=>1.41,4)
  // Tied bow and paired tapered silk ends above one temple.
- lock(h,[[85,171,8],[111,195,6],[115,215,17],[122,229,30]],[5,11,8,.21],warm,.76)
- lock(h,[[91,167,11],[110,147,35],[119,138,52],[132,123,62]],[7,13,8,.12],warm)
- h.ball(strap,[105,172,15],[11,12,12])
+ lock(h,[[88,171,-18],[112,192,-31],[119,215,-14],[136,235,14]],[7,19,13,.21],warm,.76)
+ lock(h,[[91,167,-14],[118,147,-21],[129,118,-21],[150,109,7]],[7,18,13,.12],warm)
+ h.ball(strap,[111,174,-29],[17,16,14])
+ lock(h,[[112,158,-34],[124,174,-38],[114,189,-36]],[4,7,4],warm)
  h.b.finish(.39,.44,.16)
  for(const s of sides){
   // Tilt each individual brass barrel along the forehead and outward.

@@ -3,11 +3,89 @@ import {cut,dress,ribbon,type Surface} from './sleeve'
 import {palette,build,ivory,brass} from './style'
 import type {Side} from './index'
 import type {Group} from 'three/webgpu'
+/** The upper edge of each leg follows half of one waistband. The two sides
+ * turn into a tube at the inseam, where the two halves share a curved saddle.
+ * The midline stays on the pelvis when one knee comes up to cross the sill. */
+function trousers(b:Builder,i:number,k:number,rows:Row[],leg:Side){
+ const pelvic=leg.thigh.parent!.userData.joint,t=leg.thigh.userData.joint,n=leg.shin.userData.joint
+ const cloth=cut(b,k,rows,i<2?1.6:1)
+ const w=[.183,.193,.2,.165][i],d=[.112,.119,.124,.107][i]
+ const pivot=build[i].pelvis
+ const clamp=(x:number)=>Math.min(1,Math.max(0,x))
+ const ramp=(x:number)=>clamp(x)**2*(3-2*clamp(x))
+ const local=(a:number)=>((a+TAU*1.125)%TAU)/TAU-.125
+ const seam=(a:number)=>clamp((local(a)+.125)/.75)
+ const upper:Surface=(y,a,lift=0)=>{
+  const p=cloth(y,a,lift)
+  if(y<-.128)return p
+  const u=seam(a),inside=local(a)>.625
+  const q=Math.PI*u,edge=Math.sin(q)
+  const fold=.005*Math.sin(12*a-59*y)*Math.sin(q)
+  const power=(v:number)=>Math.sign(v)*Math.abs(v)**.86
+  const shape=1-.11*ramp((y-.016)/.077)
+  const halfWidth=power(edge)*(w*shape+fold+lift)
+  const depth=(d*shape+fold+lift)*(Math.cos(q)>0?.954:1.072)
+  const front=-power(Math.cos(q))*depth
+  const center=clamp((local(a)-.625)*4)
+  const under=inside?Math.sin(center*Math.PI):0
+  const saddle=inside?Math.cos(center*Math.PI)*.078:front*(.7+.29*edge)
+  const down=ramp((.035-y)/.091)
+  const separate=ramp((-.056-y)/.072)
+  const fullness=down*ramp(edge/.62)
+  const x=inside?0:mix(halfWidth,pivot+k*p[0],fullness)
+  const z=mix(front,mix(saddle,p[2],fullness),down)
+  return [mix(k*(x-pivot),p[0],separate),y-.042*under*down*(1-separate),mix(z,p[2],separate)]
+ }
+ const bind=(y:number,a:number):Binding=>{
+  if(y>-.129){
+   const side=ramp(Math.sin(seam(a)*Math.PI)/.68)
+   const factor=mix(ramp((-.056-y)/.072),ramp((.061-y)/.143),side)
+   return [pelvic,t,factor]
+  }
+  const ankle=ramp((-y-.657)/.127)
+  if(ankle)return [n,leg.foot.userData.joint,ankle]
+  return y>-.334?t:y<-.507?n:[t,n,ramp((-y-.334)/.173)]
+ }
+ const pant=palette[i].pant
+ const split=rows.findIndex(r=>r[0]===-.056)
+ const count=rows.length-1
+ const y=(v:number)=>rows[Math.round(v*count)][0]
+ const start=b.index.length
+ b.finish(.79)
+ b.grid(pant,32,count,(u,v)=>upper(y(v),TAU*(u-.125)),
+  (u,v)=>.85+.095*Math.sin(TAU*u*6-v*5)+.065*Math.cos(11*TAU*u+v*11)
+   -.28*Math.exp(-((y(v)+.056)**2)/.006)*Math.max(0,-Math.sin(TAU*(u-.125))),
+  (u,v)=>bind(y(v),TAU*(u-.125)),true)
+ // No internal wall above the fork.
+ for(let row=split-1;row>=0;row--)b.index.splice(start+(row*32+24)*6,48)
+ const detail=(color:number,fn:(u:number,v:number)=>P)=>{
+  b.grid(color,10,8,(u,v)=>upper(...fn(u,v)),(_,v)=>.82+.16*v,(u,v)=>{
+   const [height,a]=fn(u,v)
+   return bind(height,a)
+  })
+ }
+ if(i!==2){
+  const seamColor=[0xef8333,0xb98049,0x54454a,0xbe7f49][i]
+  const shade=[0xc54517,0x272635,0x29252a,0x292b3e][i]
+  // Welted back pockets and the folded fly lie on the same weighted cloth.
+  const welt=(u:number,v:number,lift:number):P=>[-.122+.117*v+.022*Math.abs(2*u-1)**3*(1-v),2.353+1.175*u,lift]
+  detail(shade,(u,v)=>welt(u,v,.005+.005*Math.sin(Math.PI*u)*v))
+  detail(pant,(u,v)=>welt(.024+u*.952,.044+v*.956,.006+.005*Math.sin(Math.PI*u)*v))
+  detail(seamColor,(u,v)=>welt(.044+u*.912,.727+.032*v+.042*Math.cos(TAU*u),.013))
+  detail(shade,(u,v)=>welt(u,.819+.181*v,.014))
+  if(k>0){
+   detail(shade,(u,v)=>[.064-.105*v,-.657+.045*u-.116*v**4,.0027])
+   detail(seamColor,(u,v)=>[.058-.098*v,-.574+.014*u-.118*v**4,.0037])
+  }
+ }
+ return {surface:upper,bind}
+}
 export function legs(b:Builder,i:number,leg:Side,k:number,bind:(g:Group)=>void){
  bind(leg.thigh)
- const t=build[i].thigh,c=build[i].calf,a=leg.thigh.userData.joint,n=leg.shin.userData.joint
+ const t=build[i].thigh,c=build[i].calf,n=leg.shin.userData.joint
  const thigh:Row[]=[
-  [.07,t*.84,t*.877,.006],[.028,t,t*1.03,.006],[0,t*1.04,t*1.123,.006],[-.057,t*1.025,t*1.154,.008],
+  [.105,t*.84,t*.877,.006],[.064,t*.92,t,.008],[.028,t,t*1.03,.006],[0,t*1.04,t*1.123,.006],
+  [-.024,t*1.036,t*1.132,.007],[-.056,t*1.025,t*1.154,.008],[-.087,t*1.022,t*1.129,.003],
   [-.128,t*1.01,t*1.111,-.003,.004],[-.201,t*.925,t*1.078,-.009,.004],
   [-.274,t*.838,t*.989,-.006,.003],[-.324,t*.806,t*.894,-.007,-.002],
   [-.342,t*.749,t*.884,-.002,-.004],[-.355,t*.783,t*.875,-.002,-.006],
@@ -23,18 +101,17 @@ export function legs(b:Builder,i:number,leg:Side,k:number,bind:(g:Group)=>void){
  if(i===2)for(const row of thigh)if(row[0]>-.244)row[2]-=.008
  // Work trousers and cuffed denim tuck into the high tops. Keep the ankle
  // post covered as the shoe pivots without burying the upper eyelets.
- if(i===0||i===3)for(const row of thigh){
-  const u=Math.min(1,Math.max(0,(-row[0]-(i===0?.683:.709))/.032))
-  row[1]=mix(row[1],.041,u);row[2]=mix(row[2],.046,u)
+ for(const row of thigh){
+  const u=Math.min(1,Math.max(0,(-row[0]-[.653,.694,.732,.681][i])/.031))
+  row[1]=mix(row[1],.044,u);row[2]=mix(row[2],.045,u)
+  row[3]=mix(row[3]??0,.004,u)
  }
  const pant=palette[i].pant
- const surface=cut(b,k,thigh,i<2?1.39:1.06)
- const skin=(y:number):Binding=>y>-.362?a:y<-.472?n:[a,n,(-y-.362)/.11]
- b.finish(.815)
- dress(b,surface,pant,thigh,20,skin)
+ const {surface,bind:weight}=trousers(b,i,k,thigh,leg)
+ const skin=(y:number)=>weight(y,Math.PI/2)
  const stitch=[0xfea234,0xc08a4b,0x70675b,0xad7744][i]
  const y=(v:number)=>thigh[Math.round(v*(thigh.length-1))][0]
- const line=(start:number,end:number,color:number,d=.002)=>b.grid(color,3,thigh.length-1,(u,v)=>surface(y(v),mix(start,end,u),d),undefined,(_,v)=>skin(y(v)))
+ const line=(start:number,end:number,color:number,d=.002)=>b.grid(color,4,thigh.length-1,(u,v)=>surface(Math.min(.055,y(v)),mix(start,end,u),d),undefined,(_,v)=>skin(Math.min(.055,y(v))))
  line(1.497,1.529,stitch)
  if(!i){
   line(1.063,1.604,0x273d41)
@@ -67,9 +144,18 @@ export function legs(b:Builder,i:number,leg:Side,k:number,bind:(g:Group)=>void){
  }
  if(i>=2){
   b.finish(.79)
-  const top=i===3?-.674:-.738
-  ribbon(b,i===3?0xb3a697:0x29252a,surface,top,top-.047,.008)
-  ribbon(b,stitch,surface,top-.016,top-.019,.0098)
+  const top=i===3?-.663:-.709
+  const start=top+.006
+  const cuff:Surface=(y,a,d=0)=>{
+   const p=surface(start,a,d)
+   p[1]=y
+   return p
+  }
+  for(const [color,offset,length,lift] of [[i===3?0xb3a697:0x29252a,0,.047,.008],[stitch,.016,.003,.0098]]){
+   b.grid(color,28,4,(u,v)=>cuff(top-offset-length*v,TAU*u,lift),undefined,
+    (_,v)=>skin(top-offset-length*v),true)
+  }
+  b.grid(i===3?0x8a7666:0x29252a,28,2,(u,v)=>cuff(top-.047,TAU*u,.008-.037*v),undefined,()=>skin(top-.047),true)
  }
  bind(leg.foot)
  footwear(b,i,k)
@@ -80,10 +166,10 @@ function footwear(b:Builder,i:number,k:number){
  const bottom=trainer?ivory:0x281e1a,edge=trainer?0x9d4d21:0x955635
  const shaft=chef?.068:trainer?.099:i===0?.126:.101
  const sole:Row[]=[[-.026,.066,.135,-.052],[-.031,.068,.141,-.052],[-.048,.069,.14,-.051],[-.053,.065,.137,-.051],[-.053,.0001,.0001,-.051]]
- const shoe:Row[]=[[shaft,.05,.053,.007],[shaft-.007,.059,.06,.006],[shaft-.017,.058,.06,.001],
+ const shoe:Row[]=[[shaft+.002,.029,.03,.004],[shaft,.05,.053,.007],[shaft-.007,.059,.06,.006],[shaft-.017,.058,.06,.001],
   [shaft*.51,.056,.071,-.003],[.037,.06,.088,-.018],[.027,.062,.117,-.038],
   [.019,.063,.13,-.045],[.006,.063,.137,-.05],[-.019,.066,.139,-.051],[-.034,.065,.136,-.052]]
- if(chef)shoe.splice(3,1)
+ if(chef)shoe.splice(4,1)
  for(const rows of [sole,shoe])for(const row of rows){row[1]*=scale;row[2]*=scale}
  const side=cut(b,k,shoe,.112)
  b.finish(.82);b.oval(bottom,sole,18,.695)

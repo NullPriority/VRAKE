@@ -14,13 +14,22 @@ export type EndlessStage={
   connections:Connection[]
 }
 export const spacing=336
+// A junction is three equal openings, growing into full-width streets.
+const opening=8
+const widths={safe:20,fast:15,stunt:20,shared:3*opening}
+const shoulder=(widths.safe+widths.fast)/2
 const pi=Math.PI
 const v=(x:number,y:number,z:number):V=>({x,y,z})
 function ease(u:number){u=Math.min(1,Math.max(0,u));return u*u*(3-2*u)}
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 export function streetPoint(m:EndlessPiece,fraction:number,offset=0,up=0):V{
-  const slope=mix(Math.tan(m.bankA),Math.tan(m.bankB),fraction)
-  return v(mix(m.a.x,m.b.x,fraction)+offset,mix(m.a.y,m.b.y,fraction)+slope*offset+up,mix(m.a.z,m.b.z,fraction))
+  // Each half of a banked street is two triangles. At the diagonal
+  // switch from the entry slope to the exit slope, just as the tires do.
+  // All widening sections are level across the road.
+  const slope=Math.tan(m.bankA),w=m.width*.5
+  const exit=offset>=0?Math.min(offset,fraction*w):Math.min(0,offset+(1-fraction)*w)
+  const height=offset*slope+exit*(Math.tan(m.bankB)-slope)
+  return v(mix(m.a.x,m.b.x,fraction)+offset,mix(m.a.y,m.b.y,fraction)+height+up,mix(m.a.z,m.b.z,fraction))
 }
 
 function hash(i:number,salt:number){
@@ -52,8 +61,8 @@ function connect(pieces:EndlessPiece[]){
   for(const risk of routes){
     const lane=pieces.filter(m=>m.branch===risk&&m.kind!=='launch')
     link(lane)
-    const start={id:exit.id+'/'+risk,p:lane[0].a,width:6,heading:0}
-    const end={id:entry.id+'/'+risk,p:lane.at(-1)!.b,width:6,heading:pi}
+    const start={id:exit.id+'/'+risk,p:lane[0].a,width:opening,heading:0}
+    const end={id:entry.id+'/'+risk,p:lane.at(-1)!.b,width:opening,heading:pi}
     exit.ports.push(start);entry.ports.push(end)
     result.push({from:start.id,to:lane[0].ports[0].id},{from:lane.at(-1)!.ports[1].id,to:end.id})
   }
@@ -65,66 +74,80 @@ function connect(pieces:EndlessPiece[]){
   result.push({from:lip.id,to:jump[0].ports[0].id})
   return result
 }
+// The same address anchors the previous drop and the next pickup. Mix
+// cross-town trips with turns that stay on one side of the valley.
+function stopX(i:number){
+  if(i===0)return 0
+  return [6,23,-9,-24,10,25,-6,-22][i%8]+Math.round(8*hash(i,73))-4
+}
 // Every stage can be built directly, independently of the number of jobs
 // already completed. Both terminal cuts are 24 m beyond the service centers.
 function build(index:number):EndlessStage{
   if(!Number.isSafeInteger(index)||index<0)throw Error('Invalid downhill stage')
   const root='endless/'+index+'/'
-  const pickup=v(0,90-26*index,-spacing*index),drop=v(0,pickup.y-24,pickup.z-288)
-  const curb=v(4.65,pickup.y+.14,pickup.z+.7)
+  const pickup=v(stopX(index),90-26*index,-spacing*index),drop=v(stopX(index+1),pickup.y-24,pickup.z-288)
+  const curb=v(pickup.x+4.65,pickup.y+.14,pickup.z+.7)
   const pieces:EndlessPiece[]=[],solids:Solid[]=[]
   const deck:V[]=[]
   const side=(index+Math.floor(index/3))%2===0?-1:1
   const zone:Zone=(['market','canal','harbor'] as const)[index%3]
   const spread=35+hash(index,7)*13,offset=hash(index,45)*10-5
-  const launch=15+hash(index,13)*5
+  const launch=15+hash(index,13)*4
   const bend=hash(index,19)*2+5
   const sweep=([3,4,3.5,4.5] as const)[index%4]
   const sign=hash(index,5)>.5?1:-1
-  // Keep the opening run intact. Subsequent jobs mix long sweepers,
-  // repeated reversals and a launch aligned with the final avenue.
-  const variant=index<4?3:index%4
-  const late=variant===0||variant===2
-  function chute(s:number){
-    // Constant bearing from 144 to 204. Ease onto this line before the
-    // ramp, then flare into the receiving apron without changing its cut.
-    const d=Math.max(0,Math.min(96,222-s))
-    const t=d<18?d*d/36:d<=78?d-9:78-(96-d)**2/36
-    return (launch+2)*ease((s-66)/54)*t/78
+  const variant=index%4
+  const steep=variant===0||variant===2
+  // The district turns onto a constant bearing across the launch. The
+  // two approaches straighten out before the flat service pads.
+  function spine(s:number){
+    if(s<=22)return pickup.x
+    if(s>=266)return drop.x
+    const d=Math.min(s-22,266-s)
+    const f=(d<72?d*d/144:d-36)/172
+    return mix(pickup.x,drop.x,s<144?f:1-f)
   }
+  const turnIn=[174,168,174,162][variant]
+  const camber=[.17,.21,.19,.14][variant]
+  const plunge=[11,14,13,6][variant]+hash(index,8)
   function center(s:number,branch:Branch){
     if(branch==='shared')return 0
     const u=Math.max(0,Math.min(1,(s-66)/156))
-    if(branch==='stunt'&&late)return -side*(13+chute(s))
     if(branch==='safe'&&variant===0){
-      return side*(13+(spread*.54)*Math.sin(pi*u)**2+(14+.25*offset)*Math.sin(2*pi*u)**2)
+      return side*(shoulder+(spread*.54)*Math.sin(pi*u)**2+(14+.25*offset)*Math.sin(2*pi*u)**2)
     }
     if(branch==='safe'&&variant===2){
       const weighted=u+.15*Math.sin(pi*u)
-      return side*(13+spread*Math.sin(pi*weighted)**2)
+      return side*(shoulder+spread*Math.sin(pi*weighted)**2)
     }
     if(branch==='fast'&&variant===1)return sign*(10+(.5*bend))*Math.sin(pi*u)**2*Math.sin(2*pi*u)
-    if(branch==='fast'&&late)return sign*(bend+1.15)*Math.sin(pi*u)**2*Math.sin(4*pi*u+variant*.64)
-    if(branch==='safe')return side*(13+(spread+offset*Math.sin(2*pi*u))*Math.sin(pi*u)**2)
+    if(branch==='fast'&&steep)return sign*(bend+1.15)*Math.sin(pi*u)**2*Math.sin(4*pi*u+variant*.64)
+    if(branch==='safe')return side*(shoulder+(spread+offset*Math.sin(2*pi*u))*Math.sin(pi*u)**2)
     if(branch==='fast')return sign*bend*Math.sin(pi*u)**2*Math.sin(sweep*pi*u)
-    return -side*(13+launch*ease((s-66)/48)*ease((222-s)/42))
+    return -side*(shoulder+launch*ease((s-66)/42)*ease((222-s)/(222-turnIn)))
   }
-  function altitude(s:number){
+  function altitude(s:number,branch:Branch){
     if(s<=8)return pickup.y+Math.max(0,(-s-12)/12)
     if(s>=280)return drop.y-Math.max(0,(s-300)/12)
     const d=Math.min(s-8,280-s)
-    const y=(d<12?d*d/24:d-6)*(24/260)
-    const u=(s-8)/272
-    return pickup.y-(s<144?y:24-y)+(.7+hash(index,8))*Math.sin(2*pi*u)**3
+    const f=(d<12?d*d/24:d-6)/260
+    // Concentrate the descent on the cliff face. The deepest landing
+    // pitches down into the flight path. Ease the bypasses over a longer
+    // crest to keep the tires loaded, rejoining before the shared plaza.
+    const length=variant===2&&branch==='stunt'?60:76
+    const t=Math.max(0,Math.min(1,.5+(s-180)/length))
+    const fall=steep?t**3*(10-15*t+6*t*t):ease((s-126)/104)
+    return pickup.y-(24-plunge)*(s<144?f:1-f)-plunge*fall
   }
-  function point(s:number,x:number){return v(x,altitude(s),pickup.z-s)}
+  function point(s:number,x:number,branch:Branch='shared'){return v(spine(s)+x,altitude(s,branch),pickup.z-s)}
   function width(branch:Branch,s:number){
-    if(branch==='shared')return 18
+    if(branch==='shared')return widths.shared
     const flare=ease((s-22)/44)*ease((266-s)/44)
-    return 6+flare*(branch==='fast'?4:10)
+    return opening+flare*(widths[branch]-opening)
   }
   function bank(s:number,branch:Branch){
-    if(s<=66||s>=222||branch==='shared'||branch==='stunt')return 0
+    if(s<=66||s>=222||branch==='shared')return 0
+    if(branch==='stunt')return -side*camber*ease((s-144)/30)*ease((222-s)/24)
     const k=(center(s+2,branch)-2*center(s,branch)+center(s-2,branch))/4
     return Math.max(-.09,Math.min(.09,-k*3))*ease((s-66)/18)*ease((222-s)/18)
   }
@@ -142,7 +165,7 @@ function build(index:number):EndlessStage{
     const split=s>=66&&end<=222
     const outside=branch==='safe'?side:branch==='stunt'?-side:0
     const x=(d:number)=>split?center(d,branch):outside*(width(branch,d)+width('fast',d))/2
-    const a=point(s,x(s)),b=point(end,x(end))
+    const a=point(s,x(s),branch),b=point(end,x(end),branch)
     a.y+=shift;b.y+=finish
     const h=Math.atan2(b.x-a.x,end-s)
     const widthA=width(branch,s),widthB=width(branch,end)
@@ -173,25 +196,23 @@ function build(index:number):EndlessStage{
       const end=s+(s<66||s>=222?4:6)
       const m=piece(s,end,risk)
       const d=Math.min(s,288-s)
-      via.push(point(s,center(s,risk)*ease((d-12)/54)))
+      via.push(point(s,center(s,risk)*ease((d-12)/54),risk))
       if(s===150&&risk!=='stunt')block(root+risk+'/crate','crate','prop',streetPoint(m,.5,m.width/2-1,.49),v(1,.98,1),m.h)
       s=end
     }
     via.push(point(266,center(266,risk)*ease(10/54)),point(276,0),drop)
     const distance=via.slice(1).reduce((d,p,i)=>d+Math.hypot(p.x-via[i].x,p.z-via[i].z,p.y-via[i].y),0)
     let name=names[risk][(index+i)%4]
-    if(risk==='stunt'&&late)name=variant===0?'Quay Plunge':'Bell Tower Drop'
-    if(risk==='safe'&&late)name=variant===0?'Twin Bluffs':'Cliff Bend'
+    if(risk==='stunt'&&steep)name=variant===0?'Quay Plunge':'Bell Tower Drop'
+    if(risk==='safe'&&steep)name=variant===0?'Twin Bluffs':'Cliff Bend'
     if(risk==='fast'&&variant===1)name='Fishhook Cut'
     return {id:risk,name,risk,distance:Math.round(distance),seconds:[19,16,17][i],via}
   })
   let height=0
-  // The earlier jump has a bend after the landing. Use a shallower lip
-  // on later jobs so the suspension can settle before turn-in.
-  const grades=late?[-.025,.035,.115,.17]:index>3?[-.045,.025,.089,.105]:[-.045,.04,.135,.20]
+  const grades=[-.015,.045,.12,[.185,.16,.205,.115][variant]]
   for(const [i,g] of grades.entries()){
-    const s=(late?162:114)+i*6
-    const rise=height+altitude(s)-altitude(s+6)+6*g
+    const s=114+i*6
+    const rise=height+altitude(s,'stunt')-altitude(s+6,'stunt')+6*g
     piece(s,s+6,'stunt',height,rise,true)
     height=rise
   }

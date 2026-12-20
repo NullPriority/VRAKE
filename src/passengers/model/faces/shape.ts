@@ -52,14 +52,14 @@ export class Head{
   const t=clamp(a/w),side=t*t
   const plane=-f+(r+f)*.5*(1-Math.sqrt(1-side))*(.72+.28*side)
   const eye=a-this.eyeX,h=y-this.eyeY
-  const blush=[9,6,14,7][i]
-  const nose=[18,19,17,21][i]
-  const bridge=[10,13,11,9][i]
+  const blush=[10,8,15,8][i]
+  const nose=[22,25,21,27][i]
+  const bridge=[11,14.5,12.5,10][i]
   const wings=[12,16,14,11][i]
   const tip=[71,72,74,78][i]
   const fold=gaussian((a-(30+.52*(67-y)))/6,(y-55)/17)
   const detail=
-   6.8*gaussian(eye/24,h/14)
+   8.1*gaussian(eye/24,h/14)
    -(i===1?9:5.2)*gaussian((eye+6)/31,(h-19)/10)
    -blush*gaussian((eye-12)/22,(h+21)/17)
    -4.1*gaussian(a/34,(y-43)/21)
@@ -67,7 +67,7 @@ export class Head{
    +2.35*gaussian((a-38)/6,(y-50)/7)
    +[1.5,2.4,3.8,2][i]*fold
    +1.8*gaussian(a/4,(y-54)/7)
-   -(nose*.58)*gaussian(a/bridge,(y-tip-16)/25)
+   -(nose*.65)*gaussian(a/bridge,(y-tip-16)/25)
    -(nose*.89)*gaussian(a/(bridge+4.2),(y-tip)/10.55)
    -(i===1?12:8.1)*gaussian((a-wings)/7.6,(y-tip+3)/7.1)
    -4.9*gaussian(a/4,(y-tip+7)/5.8)
@@ -85,20 +85,20 @@ export class Head{
  sculpt(){
   const {b,i}=this
   const start=b.pos.length
-  b.finish(.63,.01,.036)
-  const n=62
+  b.finish(.54,.01,.064)
+  const n=80
   const rows=[...rings,64,70.5,76,82].sort((a,b)=>a-b)
   // Give the eyelids, cheeks and nose most of the radial samples.
   this.grid(this.skin,n,rows.length-1,(u,t)=>{
    const j=Math.round(t*(rows.length-1))
    const y=rows[j],{w,f,r}=this.section(y)
    const k=u*n
-   if(k<=46){
-    const phase=(k-23)/23
+   if(k<=64){
+    const phase=(k-32)/32
     const x=w*Math.sin(Math.PI*.5*(.57*phase+.43*phase**3))
     return this.face(x,y)
    }
-   const angle=Math.PI*(k-46)/16
+   const angle=Math.PI*(k-64)/16
    return [w*Math.cos(angle),y,(r-f)*.5+(r+f)*.5*Math.sin(angle)]
   },undefined,true)
   for(let j=start;j<b.pos.length;j+=3){

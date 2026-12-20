@@ -6,8 +6,8 @@ export const palette=[
 ]
 export const ink=0x211824,ivory=0xffeed2,brass=0xe59f3d,marina=0x253544
 export const build=[
- {head:0,shoulder:.172,pelvis:.091,thigh:.091,calf:.057,upper:.066,wrist:.028,hand:.93,boot:.97},
+ {head:-.009,shoulder:.172,pelvis:.091,thigh:.092,calf:.061,upper:.062,wrist:.029,hand:.98,boot:1.01},
  {head:.012,shoulder:.215,pelvis:.105,thigh:.106,calf:.075,upper:.085,wrist:.039,hand:1.12,boot:1.07},
- {head:-.024,shoulder:.18,pelvis:.101,thigh:.103,calf:.066,upper:.075,wrist:.032,hand:.96,boot:.97},
+ {head:-.031,shoulder:.18,pelvis:.101,thigh:.103,calf:.068,upper:.075,wrist:.032,hand:1.02,boot:.97},
  {head:.005,shoulder:.18,pelvis:.086,thigh:.082,calf:.055,upper:.068,wrist:.026,hand:1,boot:1.01}
 ]

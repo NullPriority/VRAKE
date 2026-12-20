@@ -2,10 +2,11 @@ import * as T from 'three/webgpu'
 import type {Environment} from './assets'
 import type {Track,Solid} from './contracts'
 import {Batch,paving,generator} from './art/world/kit'
-import {v} from './world/streets'
 import {city} from './surfaces'
 import {facilities} from './proving-art/facilities'
 import {Stencils} from './proving-art/stencils'
+import {takeoff} from './proving-art/takeoff'
+import {apron,offset} from './proving-art/apron'
 
 const hot=0xff5e18,shell=0xc9c1af,white=0xfff1ce,steel=0x859094,ink=0x17232e,black=0x171a20
 const H=Math.PI/2
@@ -47,18 +48,19 @@ function crashCell(s:Solid,b:Batch,art:Stencils){
  }
 }
 function boundary(s:Solid,b:Batch,art:Stencils){
- const side=s.id.startsWith('edge'),dir=side?s.p.x>0?1:-1:s.p.z<0?1:-1
- const count=side?55:17,length=side?s.size.z:s.size.x,step=length/count
+ const side=/^(edge|upper|lower)/.test(s.id),dir=side?s.p.x>0?1:-1:s.p.z<0?1:-1
+ const length=side?s.size.z:s.size.x,count=Math.round(length/6),step=length/count
  const yaw=side?-H*dir:dir>0?Math.PI:0
  const {piece:p,at}=b.local(s.p,yaw)
  const half=(side?s.size.x:s.size.z)/2
- p(0,0,-.04,length,2,2*half-.09,ink)
+ const h=s.size.y*.5
+ p(0,0,-.04,length,2*h,2*half-.09,ink)
  for(let i=0;i<count;i++){
   const x=(i+.5)*step-length*.5
   const surface=at(x,.14,half+.014)
-  p(x,-.06,.02,step-.038,1.8,2*half-.06,i%3===0?0xbfb9ac:shell)
-  p(x,-.83,half-.038,step-.03,.31,.08,ink)
-  p(x,.88,half-.07,step-.036,.23,.135,i%4<2?hot:white)
+  p(x,-.06,.02,step-.038,2*h-.2,2*half-.06,i%3===0?0xbfb9ac:shell)
+  p(x,-h+.17,half-.038,step-.03,.31,.08,ink)
+  p(x,h-.12,half-.07,step-.036,.23,.135,i%4<2?hot:white)
   if(i%4===2)art.wall('#TIDEBREAK',surface.x,surface.y,surface.z,step-.15,.92,-yaw+Math.PI)
   if(!side&&i%4!==2)art.wall('stripe',surface.x,surface.y,surface.z,step-.15,.92,-yaw+Math.PI)
   p(x+step*.5,.13,0,.12,1.71,half*1.82,steel)
@@ -131,32 +133,30 @@ export function proving(track:Track):Environment{
   plane.position.copy(s.p);plane.quaternion.copy(s.q)
   plane.name='Yard / '+s.id;plane.receiveShadow=true
   root.add(plane)
-  if(s.id==='testbed')return
+  if(s.id==='testbed'||s.id==='landing')return
   const pitch=2*Math.atan2(s.q.x,s.q.w)
   const {piece:p,at}=b.local(s.p,0,pitch)
   p(0,-.009,0,w,h-.018,d,ink)
-  const launch=s.id.startsWith('launch')
   for(const dir of [-1,1]){
    p(dir*(w/2-.13),top+.005,0,.26,.01,d,hot)
    p(dir*(w/2-.39),top+.006,0,.11,.012,d,white)
-   if(!launch)continue
-   p(dir*(w/2-.03),-.03,0,.1,.12,d,hot)
-   for(let i=-2;i<=2;i++){
-    const from=at(dir*(w/2+.023),-.11,i*d/5-.43)
-    const to=at(dir*(w/2+.023),.079,i*d/5+.43)
-    b.beam(from,to,.067,white)
-   }
   }
-  if(launch)art.face('!arrow',(u,f)=>at(u*6.67,top+.011,f*3.61))
-  else if(s.id!=='curb')art.face('+arrow',(u,f)=>at(u*2.92,top+.011,f*1.49))
+  if(s.id!=='curb')art.face('+arrow',(u,f)=>at(u*2.92,top+.011,f*1.49))
  }
+ const launch=track.solids.filter(s=>s.id.startsWith('launch'))
+ const landing=track.solids.find(s=>s.id==='landing')
+ const block=track.solids.find(s=>s.id==='catch')
+ takeoff(root,launch,art,block,landing)
  for(const s of track.solids){
+  if(s.id.startsWith('launch'))continue
   if(s.kind==='road')deck(s)
+  else if(s.id==='catch')offset(s,b,art,root)
   else if(s.id==='crash'||s.id==='pole')crashCell(s,b,art)
   else boundary(s,b,art)
  }
- markings(art)
- facilities(root,b,art)
+ if(track.showcase&&landing&&block)apron(track.solids.find(s=>s.id==='testbed')!,landing,block,b,art)
+ else markings(art)
+ facilities(root,b,art,landing)
  art.add(root)
  const hardware=new T.MeshStandardNodeMaterial({map:paving(),vertexColors:true,roughness:.64,metalness:.19})
  root.add(b.mesh('Proving ground / structures',hardware,true))
@@ -165,7 +165,7 @@ export function proving(track:Track):Environment{
   const materials=new Set<T.MeshStandardNodeMaterial>()
   root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();materials.add(o.material)}})
   for(const m of materials){
-   m.map?.dispose();m.normalMap?.dispose();m.roughnessMap?.dispose();m.dispose()
+   m.map?.dispose();m.alphaMap?.dispose();m.normalMap?.dispose();m.roughnessMap?.dispose();m.dispose()
   }
  }}
 }

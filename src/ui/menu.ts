@@ -3,6 +3,7 @@ import {HZ,type Mode,type Snapshot} from '../contracts'
 import type {Adapter,Nav} from '../input'
 import './menu.css'
 import {padConsole,calibrator,showPad} from './inputs'
+import {bodyReport} from './hud'
 
 const logo=`<svg viewBox="0 0 490 95" role="img" aria-label="VRAKE" class="vr-logo">
 <g transform="translate(22,4) skewX(-14)" fill="currentColor" fill-rule="evenodd">
@@ -18,6 +19,7 @@ const shapes={
  yard:'<path d="M3 19H21M6 19L10 4H14L18 19M8 11H16M7 15H17"/>',
  pad:'<path d="M8 6H16Q20 6 21 15T15 16H9Q1 23 3 15T8 6ZM6 11H10M8 9V13M17 10H18M15 12H16"/>',
  display:'<path d="M2 4H22V17H2ZM8 21H16M12 17V21M6 13L10 9 14 12 18 8"/>',
+ tune:'<path d="M2 7H7M12 7H22M2 17H13M18 17H22"/><circle cx="9" cy="7" r="2.6"/><circle cx="15" cy="17" r="2.6"/>',
  volume:'<path d="M4 9H8L13 5V19L8 15H4ZM16 8Q20 12 16 16M19 5Q25 12 19 19"/>',
  quiet:'<path d="M4 9H8L13 5V19L8 15H4ZM16 9L22 15M16 15L22 9"/>',
  arrow:'<path d="M4 12H20M13 5L20 12 13 19"/>',
@@ -26,13 +28,37 @@ const icon=(key:keyof typeof shapes)=>'<svg viewBox="0 0 24 24" aria-hidden="tru
 const modeNames={descent:'Daily Descent',fare:'Fare Frenzy',yard:'Driving Yard'}
 const tile=(mode:Mode,hint:string)=>`<button data-play="${mode}" class="vr-mode">${icon(mode)}<span>${modeNames[mode]}<small>${hint}</small></span>${icon('arrow')}</button>`
 const simple=(id:string,label:string)=>`<button data-go="${id}" class="vr-choice">${label}${icon('arrow')}</button>`
+type Drive='awd'|'rwd'
+const driveCard=(drive:Drive,caption:string)=>`<button data-drive="${drive}" aria-pressed="false">
+ <svg viewBox="0 0 32 46" aria-hidden="true">
+  <path d="M6 9H26M16 9V37M6 37H26" stroke="#91aeba"/>
+  <path d="M6 3V15M26 3V15" stroke-width="8" stroke="${drive==='awd'?'currentColor':'#648294'}"/>
+  <path d="M6 31V43M26 31V43" stroke-width="8"/>
+ </svg><span><b>${drive.toUpperCase()}</b>${caption}</span>
+</button>`
+const garage=`<div class="vr-sheet vr-garage"><section aria-labelledby="vr-setup">
+ <div class="vr-eyebrow"><i></i>04 <b>/</b> Strake S4</div>
+ <h2 id="vr-setup">Car &amp; traffic</h2>
+ <h3>Drive class</h3>
+ <div class="vr-drives">${driveCard('awd','All wheels · Grip')}${driveCard('rwd','Rear wheels · Slide')}</div>
+ <h3><label for="vr-seed">Traffic seed</label></h3>
+ <div class="vr-seeds">
+  <button data-go="less" aria-label="Decrease seed">−</button>
+  <input id="vr-seed" inputmode="numeric" type="text" pattern="[0-9]{1,6}" required maxlength="6" aria-describedby="vr-seed-help">
+  <button data-go="more" aria-label="Increase seed">+</button>
+  <button data-go="shuffle">Shuffle</button>
+ </div>
+ <p id="vr-seed-help">Use ← → or type 0–999999. Reuse a seed to repeat traffic.</p>
+ <div class="vr-confirm">${simple('apply','Apply')}<button data-go="back">Cancel</button></div>
+</section></div>`
 const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-controller></span>
 <table><thead><tr><th>Action<th>Keyboard<th>Xbox<th>PlayStation</tr></thead><tbody>`+
 [['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Kick','1','A','Cross'],['Clamp','2','B','Circle'],['Trim','3','Y','Triangle'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
-`</tbody></table><p>¹ Center or release at takeoff, then steer to roll. Give fresh pitch input in flight. Arrow keys also work for driving. R restarts. G changes the local ghost.</p>
-<p>Kick adds thrust. Clamp holds a grounded car to the road. Trim adds air control. A delivery refills all three.</p>
-<p>Stop in the pickup box and release the pedals. Pick a line downhill and stop at the violet gate. Each leg allows two serious mistakes. A third ends your shift. Hold recovery only in 90-second practice.</p>
-<p>Map zoom · Press + or − or tap D-pad up or down. Center the wheel on takeoff, then steer in the air to roll.</p>
+`</tbody></table><p>¹ Release at takeoff, then steer to roll. Press W or S again to pitch. Match both angles to the landing slope. Trim gives extra air control.</p>
+<p>Kick adds thrust. Clamp helps grip. After a tumble hold T or D-pad down to right the car. Damage stays.</p>
+<p>Stop in the pickup box, release both pedals and drive to the violet gate. Each delivery refills tools. Every third delivery repairs up to two sections. Pause to see hit directions and remaining HP for all 19 sections.</p>
+<p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost.</p>
+<p>A clean landing gives up to 1.25 extra seconds on each downhill fare. Enter the stunt line at 50–55 mph and match the receiving bank.</p>
 <p>Press P in a menu to save a replay. Press L to open a saved run.</p>
 <div data-options></div><button data-go="back" class="vr-choice">Back</button></div>`
 const time=(ticks:number)=>Math.floor(ticks/HZ/60)+':'+(ticks/HZ%60).toFixed(2).padStart(5,'0')
@@ -40,30 +66,44 @@ const time=(ticks:number)=>Math.floor(ticks/HZ/60)+':'+(ticks/HZ%60).toFixed(2).
 export class GameMenu{
  readonly root=document.createElement('section')
  state:Screen='home'
- help=false
+ private panel:'controls'|'setup'|null=null
+ get help(){return this.panel!==null}
+ private drive:Drive='awd'
+ private seed=42
  mute=false
  chatter=true
  mode:Mode='descent'
  private cursor:HTMLElement|null=null
  private latest:Snapshot|null=null
+ private reportTick=-1
  private best:number|null=null
  constructor(app:HTMLElement,private calls:Callbacks,private input:Adapter,private graphics:()=>void){
+  if(calls.setup){this.drive=calls.setup.drivetrain;this.seed=calls.setup.seed}
   this.root.className='vr-menu'
   app.append(this.root)
-  this.root.addEventListener('mouseover',e=>{
+  this.root.addEventListener('pointermove',e=>{
    const b=(e.target as Element).closest('button')
    if(b)this.select(b)
   })
-  this.root.addEventListener('focusin',e=>{if(e.target instanceof HTMLButtonElement)this.select(e.target)})
+  this.root.addEventListener('focusin',e=>{if(e.target instanceof HTMLButtonElement||e.target instanceof HTMLInputElement)this.select(e.target)})
+  this.root.addEventListener('keydown',e=>{
+   if(!(e.target instanceof HTMLInputElement)||e.target.id!=='vr-seed')return
+   if(e.key==='Enter'){e.preventDefault();if(!e.repeat)this.applySetup()}
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();this.changeSeed(e.key==='ArrowLeft'?-1:1)}
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();this.move(e.key==='ArrowDown'?'down':'up')}
+  })
   this.root.addEventListener('click',e=>{
    const b=(e.target as Element).closest('button')
    if(!b)return
+   if(b.dataset.drive){this.chooseDrive(b.dataset.drive as Drive);return}
    if(b.dataset.pad){calibrator(this.input,b.dataset.pad);return}
    const mode=b.dataset.play as Mode|undefined
    if(mode){this.calls.start(mode);return}
    switch(b.dataset.go){
     case 'watch': this.calls.watch();break
     case 'watch-fare': this.calls.watch('fare');break
+    case 'crash': this.calls.crash();break
+    case 'ramp': this.calls.crash(true);break
     case 'practice': this.calls.practice();break
     case 'voices': this.chatter=this.calls.voices();b.textContent='Riders · '+(this.chatter?'Voice + text':'Text only');break
     case 'kit': location.assign('?kit');break
@@ -72,8 +112,11 @@ export class GameMenu{
     case 'home': this.calls.home();break
     case 'graphics': this.graphics();break
     case 'sound': this.mute=!this.mute;this.calls.mute(this.mute);b.innerHTML=this.sound();break
-    case 'controls': this.input.clear();this.help=true;this.paint();break
-    case 'back': this.input.stopTest();this.help=false;this.paint();break
+    case 'controls': case 'setup': this.input.clear();this.panel=b.dataset.go;this.paint();break
+    case 'more': case 'less': this.changeSeed(b.dataset.go==='more'?1:-1);break
+    case 'shuffle': this.changeSeed(1+Math.floor(Math.random()*999999));break
+    case 'apply': this.applySetup();break
+    case 'back': this.screen(this.state,this.mode,this.best);break
     case 'inverse': this.input.inverse=!this.input.inverse;this.options();break
     case 'dedicated': this.input.dedicated=!this.input.dedicated;this.options();break
     case 'glyphs': {
@@ -84,9 +127,28 @@ export class GameMenu{
   })
  }
  screen(state:Screen,mode:Mode,best:number|null){
-  if(this.help)this.input.stopTest()
-  this.state=state;this.mode=mode;this.help=false;this.best=best
+  const from=this.panel
+  if(from==='controls')this.input.stopTest()
+  this.state=state;this.mode=mode;this.panel=null;this.best=best
   this.paint()
+  if(from)this.root.querySelector<HTMLButtonElement>('[data-go="'+from+'"]')?.focus()
+ }
+ private chooseDrive(drive:Drive){
+  for(const b of this.root.querySelectorAll<HTMLElement>('[data-drive]'))
+   b.setAttribute('aria-pressed',String(b.dataset.drive===drive))
+ }
+ private get seedInput(){return this.root.querySelector<HTMLInputElement>('#vr-seed')!}
+ private changeSeed(delta:number){
+  const field=this.seedInput
+  field.value=String(((field.validity.valid?Number(field.value):this.seed)+delta+1000000)%1000000)
+ }
+ private applySetup(){
+  const field=this.seedInput
+  if(!field.reportValidity())return
+  this.seed=Number(field.value)
+  this.drive=this.root.querySelector<HTMLElement>('[data-drive][aria-pressed=true]')!.dataset.drive as Drive
+  this.calls.configure(this.drive,this.seed)
+  this.screen(this.state,this.mode,this.best)
  }
  private sound(){return icon(this.mute?'quiet':'volume')+' Audio '+(this.mute?'off':'on')}
  private options(){
@@ -99,20 +161,35 @@ export class GameMenu{
   if(old)this.select(parent.querySelector('[data-go="'+old+'"]'))
  }
  private select(b:HTMLElement|null){
-  if(!b)return
+  if(!b||this.cursor===b)return
   this.cursor?.classList.remove('vr-hot')
   b.classList.add('vr-hot')
   this.cursor=b
  }
  move(n:Nav){
-  if(n==='ok'){this.cursor?.click();return}
+  if(n==='ok'){
+   if(this.cursor instanceof HTMLInputElement)this.applySetup()
+   else this.cursor?.click()
+   return
+  }
+  if(this.panel==='setup'&&(n==='left'||n==='right')){
+   if(this.cursor?.dataset.drive){
+    const drive=n==='left'?'awd':'rwd'
+    this.chooseDrive(drive)
+    this.root.querySelector<HTMLButtonElement>('[data-drive="'+drive+'"]')!.focus()
+    return
+   }
+   if(this.cursor?.closest('.vr-seeds')&&this.cursor.dataset.go!=='shuffle'){
+    this.changeSeed(n==='left'?-1:1);return
+   }
+  }
   const option=this.cursor?.dataset.pad
   if((n==='left'||n==='right')&&option&&['mode','deadzone','triggerZone'].includes(option)){
    calibrator(this.input,option,n==='left'?-1:1);return
   }
-  const list=Array.from(this.root.querySelectorAll('button'))
+  const list=Array.from(this.root.querySelectorAll<HTMLElement>('button,input'))
   if(!list.length)return
-  const i=list.indexOf(this.cursor as HTMLButtonElement),dir=n==='up'||n==='left'?-1:1
+  const i=this.cursor?list.indexOf(this.cursor):-1,dir=n==='up'||n==='left'?-1:1
   const next=list[(i+dir+list.length)%list.length]
   this.select(next)
   next.focus({preventScroll:true});next.scrollIntoView({block:'nearest'})
@@ -123,7 +200,13 @@ export class GameMenu{
   this.root.hidden=state==='driving'
   this.cursor=null
   if(this.root.hidden){this.root.replaceChildren();return}
-  if(this.help){
+  if(this.panel==='setup'){
+   this.root.innerHTML=garage
+   this.chooseDrive(this.drive)
+   this.seedInput.value=String(this.seed)
+   this.root.querySelector<HTMLButtonElement>('[data-drive][aria-pressed=true]')!.focus()
+   return
+  }else if(this.panel==='controls'){
    this.root.innerHTML='<div class="vr-sheet"><div class="vr-options-wrap">'+instructions+padConsole+'</div></div>';this.options()
   }else{
    const nav=`<nav><button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Graphics <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
@@ -133,10 +216,12 @@ export class GameMenu{
    ${front?logo:'<h2 data-title></h2><p data-detail></p>'}
    <div class="vr-selector">${front?tile('descent','Time trial · Local ghost')+tile('fare','Endless downhill · Two mistakes per leg')+tile('yard','Free drive · Stunt ramp'):
     (state==='pause'?simple('resume','Resume'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
-   ${nav}${front?'<button class="vr-practice" data-go="practice">Lowerworks · 90-second taxi practice '+icon('arrow')+'</button>':''}</div>
-   <div class="vr-footer"><span data-controller></span>${front?'<div class="vr-shows"><button data-go="watch"><i></i> Watch descent</button><button data-go="watch-fare"><i></i> Watch fares</button><button data-go="kit">Street kit ↗</button></div>':''}<span>Unranked practice</span></div>
-   ${front?'<div class="vr-badge"><b>04</b><div>Strake S4<small>Sport sedan</small></div></div>':''}`
+   ${front?`<button class="vr-setup" data-go="setup">${icon('tune')} Car &amp; traffic <b>${this.drive.toUpperCase()}</b><span>Seed ${this.seed}</span>${icon('arrow')}</button>`:''}
+   ${front?`<div class="vr-shortcuts"><button data-go="ramp">Drive ramp ${icon('arrow')}</button><button data-go="practice">Lowerworks · 90s taxi practice ${icon('arrow')}</button></div>`:''}${nav}</div>
+   <div class="vr-footer"><span data-controller></span>${front?'<div class="vr-shows"><button data-go="watch"><i></i> Watch descent</button><button data-go="watch-fare"><i></i> Watch fares</button><button data-go="crash"><i></i> Watch crash</button><button data-go="kit">Street kit ↗</button></div>':''}<span>Unranked practice</span></div>
+   ${front?'<div class="vr-badge"><b>04</b><div>Strake S4<small>Sport sedan</small></div></div>':'<aside class="vr-report"></aside>'}`
   }
+  this.reportTick=-1
   this.select(this.root.querySelector('button'))
   this.update(this.latest)
  }
@@ -148,11 +233,17 @@ export class GameMenu{
    if(el&&el.textContent!==text)el.textContent=text
   }
   set('controller',this.input.feedback)
-  if(this.help)showPad(this.root,this.input)
+  if(this.panel==='controls')showPad(this.root,this.input)
   if(this.help||this.state==='home'||!frame)return
   const {hud}=frame, loss=hud.status==='wrecked'||hud.status==='timeout'
+  if(this.reportTick!==hud.tick){
+   this.reportTick=hud.tick
+   this.root.querySelector('.vr-report')!.innerHTML=bodyReport(frame.car.sections,frame.car.dents)
+  }
   set('title',this.state==='pause'?'Paused':loss?(hud.status==='wrecked'?'Wrecked':'Time up'):this.mode==='fare'?'Shift over':'Finish')
-  set('detail',modeNames[this.mode]+'  /  '+(this.mode==='fare'?hud.score.toLocaleString()+' banked · '+(hud.deliveries??0)+' delivered'+(loss?' · '+hud.message:''):(loss?'DNF · ':'')+time(hud.tick)+(this.best!==null?' · Local best '+time(this.best):'')))
+  const config=frame.car.drivetrain?' · '+frame.car.drivetrain.toUpperCase()+(this.mode==='yard'||frame.car.seed===undefined?'':' · Seed '+frame.car.seed):''
+  const label=frame.car.showcase?'Launch ramp':modeNames[this.mode]
+  set('detail',label+config+'  /  '+(this.mode==='fare'?hud.score.toLocaleString()+' banked · '+(hud.deliveries??0)+' delivered'+(loss?' · '+hud.message:''):(loss?'DNF · ':'')+time(hud.tick)+(this.mode==='descent'&&this.best!==null?' · Local best '+time(this.best):'')))
  }
 }
 

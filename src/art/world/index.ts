@@ -4,7 +4,7 @@ import type {Track,V} from '../../contracts'
 import {bays,shelters,waiting as curbs,point,v,type Streets} from '../../world/streets'
 import {Batch,breakable,label,navy,red,amber,teal,ivory,concrete,iron,white} from './kit'
 import {fareGardens} from '../../scenery/flora'
-import {createTraffic,resetTraffic,spinTraffic} from '../../traffic'
+import {mountTraffic} from '../../flow/render'
 import {scenery,crane} from './harbor'
 import {court} from './court'
 import {barrier} from './roads'
@@ -118,26 +118,7 @@ export function createEnvironment(track:Track):Environment{
    fareGardens(track,root)
    root.add(city.root,facades.mesh('Market',material),guide.root)
   }
-  const actors=new Map(t.solids.filter(s=>s.kind==='traffic').map(s=>{
-    const group=createTraffic(s)
-    root.add(group)
-    return [s.id,group] as const
-  }))
-  let lastTick=-1
-  const heading=new T.Vector3(),travel=new T.Vector3()
-  function moveTraffic(plan:Track['solids'],tick:number){
-    for(const s of plan)if(s.kind==='traffic'){
-      const m=actors.get(s.id)!
-      if(tick<lastTick||lastTick<0)resetTraffic(m)
-      else if(tick>lastTick){
-        heading.set(0,0,-1).applyQuaternion(s.q)
-        spinTraffic(m,travel.copy(s.p).sub(m.position).dot(heading))
-      }
-      m.position.copy(s.p);m.quaternion.copy(s.q)
-    }
-    lastTick=tick
-  }
-  moveTraffic(t.solids,0)
+  const fleet=mountTraffic(root,t.solids)
   const props=t.solids.filter(s=>s.kind==='prop').map(s=>{
     const b=new Batch()
     breakable(b,s.family==='crate')
@@ -150,7 +131,7 @@ export function createEnvironment(track:Track):Environment{
     apply(frame){
       animate?.(frame)
       const {traffic,car,hud}=frame
-      moveTraffic(traffic,hud.tick)
+      fleet.apply(traffic,hud.tick)
       for(const p of props){
         if(car.broken.includes(p.s.id)){
           if(p.brokenAt<0)p.brokenAt=hud.tick
@@ -173,6 +154,7 @@ export function createEnvironment(track:Track):Environment{
       }
     },
     dispose(){
+      fleet.dispose()
       city?.dispose()
       root.removeFromParent()
       const disposed=new Set<T.BufferGeometry|T.Material|T.Texture>()

@@ -5,7 +5,7 @@ import {Head,sides,ease,clamp,gaussian} from './shape'
 /** A swept, tapered lock with a broad crest, darker roots, and a tiny
  * secondary ridge. Transport the section normal on the curl as it turns. */
 export function lock(h:Head,points:P[],radii:number[],tint=h.hair,shine=.83,fine=false){
- const n=fine?5:7,m=(points.length-1)*(fine?2:3)
+ const n=fine?6:9,m=(points.length-1)*(fine?3:4)
  const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
  let side=new T.Vector3(0,0,1)
  const rows:P[][]=[]
@@ -22,7 +22,7 @@ export function lock(h:Head,points:P[],radii:number[],tint=h.hair,shine=.83,fine
   }))
  }
  h.grid(tint,n,m,(u,v)=>rows[Math.round(v*m)][Math.round(u*n)],(u,v)=>
-  (.64+.43*Math.sin(Math.PI*v))*(1+shine*(gaussian((u-.375)/.083)+.47*gaussian((u-.78)/.091))),true)
+  (.65+.58*Math.sin(Math.PI*v))*(1+shine*(gaussian((u-.375)/.077)+.63*gaussian((u-.78)/.087))),true)
 }
 function scalp(h:Head){
  const w=[103,108,108,99][h.i]
@@ -44,6 +44,17 @@ function Nori(h:Head){
   const a=i*2.4,c=Math.cos(a),s=Math.sin(a)
   lock(h,[[4,181,92],[52*c,190+32*s,117],[83*c,182+64*s,142],[76*c+26*s,166+60*s,183],[46*c+34*s,148+43*s,199],[37*c+24*s,141+38*s,190]],
    [11,27,24,18,9,.71],i%4===1?0x44271e:dark,1.4,true)
+ }
+ // Loose spiral ends break up the mass of the ponytail from behind and
+ // carry the silhouette out over one ear from the front.
+ for(let i=0;i<11;i++){
+  const a=TAU*i/11,c=Math.cos(a),s=Math.sin(a),fall=i%3*9
+  const point=(across:number,up:number,z:number):P=>[17+across*c-up*s,163+across*s*.81+up*c-fall,z]
+  lock(h,[point(46,-9,109),point(92,-11,105),point(118,8,114),point(119,21,142),
+    point(101,26,169),point(96,12,186),point(117,8,198),point(129,13,199)],
+   [5,16,13,11,8,5,2,.21],i%3?dark:0x503025,1.98,true)
+  lock(h,[point(71,4,144),point(108,3,124),point(129,21,131),point(119,46,152),point(108,43,164)],
+   [2,3.2,2.3,1.6,.05],0x512e23,2.3,true)
  }
  for(const s of sides){
   for(let i=0;i<3;i++){
@@ -72,7 +83,7 @@ function Kei(h:Head){
  // Squared jaw with a fuller chin and a carved upper beard boundary.
  const shape=(x:number,u:number):P=>{
   const a=x*Math.PI*.5,c=Math.cos(a),s=Math.sin(a)
-  const y=mix(-15+51*(1-c)**1.44,20+7*gaussian(x/.121)+33*Math.abs(x)**1.65+32*Math.abs(x)**7,u)
+  const y=mix(-16+51*(1-c)**1.44,21+8*gaussian(x/.121)+33*Math.abs(x)**1.65+32*Math.abs(x)**7,u)
   const w=80+16*u+9*Math.sin(Math.PI*u)
   const z=-10-97*c**.78-7*Math.sin(Math.PI*u)+30*(1-Math.sin(Math.PI*u*.5))**2
   return [s*w,y,z]
@@ -87,7 +98,8 @@ function Kei(h:Head){
   const a=shape(x,1),b=shape(x,.53),c=shape(.97*x,.04)
   const col=i%5===1?0x413031:i%3===0?0x302426:hair
   const dx=2.1*Math.cos(2.413*i),drop=5*Math.sin(i*3.871)
-  lock(h,[[a[0],a[1]+drop,a[2]],[b[0]+dx,b[1]+1,b[2]-2],[c[0],c[1]+drop,c[2]+4],[c[0]+dx,c[1]+6+drop,c[2]+25]],[1.3,7.7,6.1,.2],col,1,true)
+  lock(h,[[a[0],a[1]+drop,a[2]],[b[0]+dx,b[1]+1,b[2]-2],[c[0],c[1]+drop,c[2]+4],[c[0]+dx,c[1]+6+drop,c[2]+25]],[1.3,6.7,3.6,.2],col,1,true)
+  if(i%2===1)lock(h,[[a[0],a[1],a[2]],[b[0]+dx-4,b[1]+3,b[2]-9],[b[0]+3,b[1]-9,b[2]-6],[c[0]+dx,c[1],c[2]]],[.5,1.4,1,.12],0x76564a,.8,true)
  }
  for(const s of sides){
   lock(h,[[s*96,105,-27],[s*96,78,-24],[s*94,57,-31],[s*87,39,-60],[s*69,24,-88],[s*48,17,-97]],
@@ -112,6 +124,12 @@ function Mina(h:Head){
   lock(h,[[16-a,192,0],[21-a,216,-41],[9-t,218,-78],[-42-t,195,-91+a],[-49-t,175,-76+a],[-73-t,168,-77+a],[-89-t,140,-73+a],[-69-t,122,-80+a],[-80-t,102,-80+a],[-99-t,92,-73+a],[-95-t,77,-76+a],[-83-t,71,-80+a]],
     [7,12,15,19,12,16,12,7.7,5.7,4,2.71,.19],i===1?h.light:h.hair,1.46)
  }
+ for(let j=0;j<3;j++){
+  const x=-j*15,z=16*j
+  lock(h,[[-23,197,-82],[-56,224,-91+z],[-91+x,192,-77+z],[-98+x,166,-69+z],[-88+x,147,-65+z],
+   [-101+x,123,-68+z],[-106+x,104,-63+z],[-93+x,89,-63+z],[-95+x,73-j*5,-54+z],[-109+x,76-j*8,-49+z]],
+   [8,16,21,14,11,10,8,6,3.5,.35],j===0?h.hair:0x4b2b1d,1.83,true)
+ }
  lock(h,[[32,199,-34],[41,220,-68],[15,204,-93],[22,179,-91],[43,175,-86],[62,156,-74],[57,145,-76]],
   [13,15,14,9,8,6,.29],0x603829)
  lock(h,[[28,183,-57],[22,226,-64],[-8,218,-86],[-27,185,-94],[-39,174,-83]],
@@ -120,6 +138,14 @@ function Mina(h:Head){
 
 function Sato(h:Head){
  for(const s of sides){
+  for(let j=0;j<5;j++){
+   const y=178-j*13+4*s,z=j*22,q=Math.cos(j*2+s)
+   const tip=s*(129+q*12)
+   lock(h,[[s*71,y+24,-27+z],[s*106,y-5,-33+z],[s*121,y-26,-19+z],[tip,y-22+11*q,2+z],[tip+8*s,y-5+21*q,19+z]],
+    [6,17,13,6,.19],j===1?0x422520:h.hair,1.97,true)
+   lock(h,[[s*74,y+32,-32+z],[s*103,y+9,-34+z],[s*124,y-13,-24+z],[tip+13*s,y+15*q,-13+z]],
+    [2,3,1.58,.11],0x47312c,2,true)
+  }
   for(let j=0;j<5;j++){
    const y=118+j*19
    const offset=7*Math.sin(s+j*4.62)

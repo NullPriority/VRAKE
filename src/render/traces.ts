@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import {attribute,mix,uv,vec3} from 'three/tsl'
-import {HZ,type Snapshot,type V} from '../contracts'
+import {HZ,type Snapshot,type V,type Car,type Impact} from '../contracts'
 import {turbulence} from './coast'
 import type {Settings} from '../dev/graphics/settings'
 const {clamp,smoothstep}=T.MathUtils
@@ -75,13 +75,14 @@ export function traces(scene:T.Scene,camera:T.Camera){
  smoke.setColorAt(0,new T.Color(1,1,1));chips.setColorAt(0,new T.Color(1,1,1))
  smoke.renderOrder=4;shadow.renderOrder=2;marks.renderOrder=1
  const exhaustFX=exhaust(scene)
- let next=0,puff=0,stones=0,last=-1,total=0,shed=0,boost=0
+ let next=0,puff=0,stones=0,last=-1,total=0,shed=0,boost=0,lastImpact=-100
  const history=Array.from({length:4},()=>({p:vec(),tick:-100,fumed:-100,ejected:-100}))
  const pool=Array.from({length:P},()=>({p:vec(),v:vec(),start:-1,radius:0,color:new T.Color(),angle:0,opacity:0,life:0}))
  const gravel=Array.from({length:C},()=>({p:vec(),v:vec(),start:-1,size:0,color:new T.Color()}))
  const delta=vec(),position=vec(),sx=vec(),normal=vec(),matrix=new T.Matrix4(),scale=vec(),up=vec(),rot=new T.Quaternion()
  const facing=new T.Quaternion(),turn=new T.Quaternion(),axis=new T.Vector3(0,0,1),right=vec(),forward=vec()
  const warm=new T.Color(0xd09a63),sand=new T.Color(0xe1bc90),white=new T.Color(0xd1d5da),charcoal=new T.Color(0x302a21)
+ const slate=new T.Color(0x4e5054),cement=new T.Color(0xc1b6a2)
  const emit=(p:V,tick:number,v:V,amount:number,side:number,soil:boolean,density:number)=>{
   const i=puff++%P,cloud=pool[i],j=Math.sin(i*1.37)
   cloud.p.copy(p);cloud.start=tick
@@ -93,6 +94,7 @@ export function traces(scene:T.Scene,camera:T.Camera){
   if(soil)cloud.color.lerp(sand,.5+.47*j)
   cloud.v.copy(v).multiplyScalar(.125+.045*j).addScaledVector(right,side*(.94+.48*j))
   cloud.v.y=.75+.25*Math.sin(i*3.2)+amount*.24
+  return cloud
  }
  const scatter=(p:V,tick:number,v:V,side:number,strength:number)=>{
   for(let j=0;j<3;j++){
@@ -105,11 +107,38 @@ export function traces(scene:T.Scene,camera:T.Camera){
    rock.color.copy(charcoal).lerp(sand,.48+.4*Math.cos(i*4.2))
   }
  }
+ // One low, outward fan per hard contact. Use the solver's point and time so
+ // an airborne rotation cannot create a dust cloud or carry one with the car.
+ function strike(car:Car,tick:number,dust:number){
+  if(dust<=0||tick-lastImpact<9)return
+  let hit:(Impact&{part?:string;tick?:number})|undefined
+  for(const h of car.impacts)if(h.direct&&h.speed>(hit?.speed??6.5))hit=h
+  if(!hit)return
+  const p=hit.point,rubber=hit.part?.startsWith('wheel')
+  const force=.48+.52*smoothstep(hit.speed,6.5,22)
+  lastImpact=hit.tick??tick
+  const direction=Math.atan2(p.z-car.p.z,p.x-car.p.x)
+  for(let j=0;j<5;j++){
+   const angle=direction+1.31*(j-2)
+   const x=Math.cos(angle),z=Math.sin(angle)
+   const cloud=emit(p,lastImpact,car.v,(1.02+.16*j)*force,0,false,.28*force*dust)
+   cloud.v.x+=x*force*3.6;cloud.v.z+=z*force*3.6
+   cloud.v.y*=.68;cloud.life=.86+.12*x
+   if(!rubber)cloud.color.lerp(cement,.66)
+   if(rubber)continue
+   const chip=gravel[stones++%C]
+   chip.p.copy(p);chip.start=lastImpact
+   chip.v.set(x*5,.9+1.8*Math.abs(z),z*5).multiplyScalar(force)
+   chip.v.x+=car.v.x*.19;chip.v.z+=car.v.z*.19
+   chip.color.copy(slate).lerp(cement,.33+.3*x)
+   chip.size=.019+.015*Math.abs(x)
+  }
+ }
  function reset(){
   for(const l of history)l.tick=l.fumed=l.ejected=-100
   for(const cloud of pool)cloud.start=-1
   for(const stone of gravel)stone.start=-1
-  last=-1
+  last=-1;lastImpact=-100
   marks.count=shadow.count=smoke.count=chips.count=next=puff=stones=total=shed=boost=0
   exhaustFX(null)
  }
@@ -158,6 +187,7 @@ export function traces(scene:T.Scene,camera:T.Camera){
    }
   }
   shadow.instanceMatrix.needsUpdate=true
+  if(car.impacts.length)strike(car,tick,s.dust)
   for(const w of car.detached??[]){
    if(shed&(1<<w.index))continue
    shed|=1<<w.index

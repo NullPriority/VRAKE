@@ -147,7 +147,7 @@ export async function workshop(model:Sedan){
   if(name==='detail')ctrl.target.set(-.61,.58,-1.92)
   if(name==='arch')ctrl.target.set(-.81,.4,-1.35)
   ctrl.update()
-  floor.visible=shade.visible=+get('travel').value>=0&&!['floor','front','rear','profile','right'].includes(name)
+  floor.visible=shade.visible=Number(get('travel')?.value??0)>=0&&!['floor','front','rear','profile','right'].includes(name)
   renderer.setSize(innerWidth,innerHeight)
   pipeline=new T.RenderPipeline(renderer)
   pipeline.outputNode=pass(scene,camera).getTextureNode()
@@ -170,13 +170,20 @@ export async function workshop(model:Sedan){
   }
  }
  Object.assign(window,{study})
- if(params.has('impact'))void timeline(ui,anchor,study.replay)
+ if(params.has('hits')){
+  const {inspection}=await import('./inspection')
+  inspection(ui,study)
+ }else if(params.has('impact'))void timeline(ui,anchor,study.replay)
  else{
   const link=document.createElement('a')
   link.href='?workshop&impact&view=impact'
   link.textContent='Impact ↗'
   link.style.cssText='font:700 13px system-ui;color:white;letter-spacing:0;border:none;padding:6px'
   ui.querySelector('aside')!.append(link)
+  const lab=link.cloneNode() as HTMLAnchorElement
+  lab.href='?workshop&hits'
+  lab.textContent='Compare hits ↗'
+  ui.querySelector('aside')!.append(lab)
  }
  renderer.setAnimationLoop(()=>{ctrl.update();pipeline.render();stamp++})
 }

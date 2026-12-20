@@ -6,21 +6,27 @@ import {Run} from '../../src/run'
 import {createEndlessTrack,createRules} from '../../src/world'
 import {stage} from '../../src/world/endless'
 import {createPhysics} from '../../src/sim'
+import {setupFlow} from '../../src/flow'
 import {HZ} from '../../src/contracts'
-import {endlessPilot} from './pilot'
+import {passingPilot} from './generation-lines'
 
 const rounded=(x:number)=>+x.toFixed(5)
 async function stream(start:number){
   const track=createEndlessTrack(start)
+  track.seed=42
+  track.drivetrain='awd'
+  setupFlow(track)
   const sim=await createPhysics(track)
   const run=new Run(track,sim,createRules(track))
-  const pilot=endlessPilot(['stunt','safe'],false)
+  const pilot=passingPilot(['stunt','safe'])
   let switchDistance=0, switchError=0, switchTick=0, maxStep=0, shiftDistance=0
   const drops=[]
+  const trafficContacts=new Set<string>()
   try{
     while(run.frame.hud.tick<70*HZ&&run.frame.hud.status==='driving'&&(run.frame.hud.deliveries??0)<2){
       const before=run.frame
       const {car,hud}=run.step(pilot(before))
+      for(const impact of car.impacts)if(impact.id.startsWith('traffic/'))trafficContacts.add(impact.id)
       const distance=Math.hypot(car.p.x-before.car.p.x,car.p.y-before.car.p.y,car.p.z-before.car.p.z)
       maxStep=Math.max(maxStep,distance)
       if(before.hud.stage!==hud.stage){
@@ -46,7 +52,7 @@ async function stream(start:number){
     assert.equal(drops.length,2)
     assert(switchTick>0&&switchDistance<.025&&switchError<.002&&maxStep<.4)
     return {start,switchTick,switchDistance_m:rounded(switchDistance),shiftDistance_m:rounded(shiftDistance),switchError_m:rounded(switchError),
-      maxStep_m:rounded(maxStep),drops,score:run.frame.hud.score,damage:rounded(run.frame.car.severity)}
+      maxStep_m:rounded(maxStep),drops,trafficContacts:[...trafficContacts],score:run.frame.hud.score,damage:rounded(run.frame.car.severity)}
   }finally{run.dispose()}
 }
 
@@ -56,6 +62,6 @@ for(const start of [7,55,999999]){
   console.log(JSON.stringify(row))
   rows.push(row)
 }
-const dir='docs/work/evidence/endless-geometry'
+const dir='docs/work/evidence/course-r10'
 mkdirSync(dir,{recursive:true})
-writeFileSync(dir+'/origin.json',JSON.stringify({hz:HZ,rows},null,2)+'\n')
+writeFileSync(dir+'/origin.json',JSON.stringify({hz:HZ,drivetrain:'awd',seed:42,rows},null,2)+'\n')

@@ -1,7 +1,7 @@
 import {mix,type P} from '../builder'
 import {Head,ash,clamp,gaussian,pearl,sides,wave} from './shape'
 
-function eye(h:Head,s:number){
+function eye(h:Head,s:number,blink:number,call:number){
  const {i,b,face}=h
  const x=h.eyeX,y=h.eyeY+(s>0?[1.6,-1.7,1.8,1.7][i]:0)
  const width=[20,19.4,19.6,20.9][i]
@@ -10,8 +10,11 @@ function eye(h:Head,s:number){
  const drop=[6.3,4.3,2.3,9.03][i]
  const slope=(t:number)=>Math.sqrt(Math.max(0,1-t*t))
  const center=(t:number)=>y+rise*t*.62
- const top=(t:number)=>center(t)+lift*slope(t)*(1-.19*t)
- const bottom=(t:number)=>center(t)-drop*slope(t)*(1+.08*t)
+ const relaxedTop=(t:number)=>center(t)+lift*slope(t)*(1-.19*t)
+ const relaxedBottom=(t:number)=>center(t)-drop*slope(t)*(1+.08*t)
+ const closed=(t:number)=>center(t)-drop*.65*slope(t)
+ const top=(t:number)=>mix(relaxedTop(t),closed(t),blink)
+ const bottom=(t:number)=>mix(relaxedBottom(t),closed(t),blink)
  // The outer corner follows the curvature of the skull. The corneal bulge
  // is strongest at the iris and falls off continuously into both canthi.
  const globe=(t:number,k:number,d=0)=>face(s*(x+t*width),k,d+1.2+7.7*Math.max(0,1-t*t)*(1-.45*((k-y)/16)**2))
@@ -31,15 +34,15 @@ function eye(h:Head,s:number){
    const phase=edge(u)
    const t=pupil+r*phase/width
    const m=center(pupil)+[1.4,.5,2.6,.6][i]+r*slope(phase)*(2*v-1)
-   return globe(t,Math.min(top(t),Math.max(bottom(t),m)),d)
+   return globe(t,Math.min(top(t),Math.max(bottom(t),m)),d-3*blink)
   },(_,v)=>1.25-.52*v)
  }
  iris(0x23131b,irisRadius+.78,.52)
  iris(tint,irisRadius,1)
  iris(0x15101c,irisRadius*.68,1.49)
  const shine=(t:number,delta:number,r:number)=>{
-  const k=clamp((y+delta-bottom(t))/(top(t)-bottom(t)))
-  h.ball(0xfffdf3,globe(t,mix(bottom(t),top(t),Math.min(.84,Math.max(.095,k))),2.05),[r,r*.94,.52],7,4)
+  const k=clamp((y+delta-bottom(t))/Math.max(.001,top(t)-bottom(t)))
+  h.ball(0xfffdf3,globe(t,mix(bottom(t),top(t),Math.min(.84,Math.max(.095,k))),2.05-4*blink),[r,r*.94*(1-blink),.52],7,4)
  }
  shine(pupil+.156*s,lift*.45,i===3?2.2:1.81)
  shine(pupil-.18*s,-drop*.45,.83)
@@ -48,7 +51,7 @@ function eye(h:Head,s:number){
   const border=upper?top:bottom,sign=upper?1:-1
   h.grid(upper?h.shade:h.skin,18,4,(u,v)=>{
    const t=edge(u)
-   const k=border(t),height=sign*(upper?7.1:5.8)*slope(t)
+   const k=border(t),height=sign*(upper?7.1:5.8)*slope(t)+(upper?relaxedTop(t):relaxedBottom(t))-k
    const p=globe(t,k,1)
    return [p[0],k+height*v,mix(p[2],face(p[0],k+height*v,.3)[2],v)-1.7*wave(1,v)]
   },(u,v)=>upper?.8+.27*v:.87+.14*v)
@@ -60,7 +63,7 @@ function eye(h:Head,s:number){
  const crease=[0x8a422c,0x672f21,0xb36b52,0xad5d35][i]
  h.trace(crease,11,u=>{
   const t=edge(u)*.92
-  return face(s*(x+t*width),top(t)+5.5*slope(t)+1,1.2)
+  return face(s*(x+t*width),relaxedTop(t)+5.5*slope(t)+1-2*blink,1.2)
  },u=>.12+.77*wave(1,u))
  if(i===2||i===1){
   h.trace(crease,9,u=>{
@@ -78,20 +81,20 @@ function eye(h:Head,s:number){
  const brow=(u:number,k:number,d:number):P=>{
   const x=s*mix([14,11,15,13][i],[72,76,74,67][i],u)
   const w=[6.4,9.1,6.75,8.62][i]*(1-.91*u*u)*(.26+.94*wave(.43,u))
-  return face(x,arch(u)+w*k,d)
+  return face(x,arch(u)+w*k-2.4*blink+call*(s>0?10:5)*(1-u*u),d)
  }
  b.finish(.73)
  h.grid(i===1?0x23181b:h.hair,14,7,(u,v)=>brow(u,2*v-1,1.14+3.74*wave(.77,v)),(u,v)=>.68+v*.31)
  for(let j=0;j<3;j++)h.trace(h.light,6,u=>brow(.025+.3*u+.14*j,-.56+.99*u,4.88),u=>.064+.38*wave(.84,u),4)
 }
 
-function mouth(h:Head){
+function mouth(h:Head,call:number){
  const {i,b,face}=h
- const width=[34,36,43,40.5][i]
- const y=[40.5,41.6,40,42.1][i]
- const rise=[8.4,4.2,13,10.8][i]
- const skew=[4.1,-3.05,1.71,-2.65][i]
- const gap=[4.71,3.2,17.8,13.6][i]
+ const width=[35,38,44,40.5][i]-6*call
+ const y=[41,42.6,40,42.1][i]-call*1.5
+ const rise=[7.8,6.8,13,10.8][i]*(1-call*.55)
+ const skew=[6.2,-5.05,2.71,-3.65][i]
+ const gap=[2.7,2.4,14,10.6][i]+call*[16,12,10,13][i]
  const arch=(u:number)=>Math.max(0,1-u*u)**.7
  const top=(u:number)=>y+skew*u+rise*u*u+.28*gap*arch(u)+.88*gaussian((Math.abs(u)-.24)/.16)
  const bottom=(u:number)=>top(u)-gap*arch(u)
@@ -117,7 +120,7 @@ function mouth(h:Head){
   const extent=[.773,.68,.837,.843][i],teeth=i===0?6:8
   for(let j=0;j<teeth;j++)h.grid(pearl,3,3,(u,v)=>{
    const x=extent*(2*(j+u)/teeth-1)
-   const height=gap*[.73,0,.47,.59][i]*(.89+.11*wave(.54,u))*arch(x)
+   const height=Math.min(7.8,gap*[.68,0,.51,.61][i])*(.89+.11*wave(.54,u))*arch(x)
    return face(x*width,top(x)-v*height,2.4+.39*wave(.68,u)+.11*v)
   },(u,v)=>.84+.13*wave(.47,u)+.06*v)
  }
@@ -129,7 +132,7 @@ function mouth(h:Head){
  }
 }
 
-export function expression(h:Head){
- for(const s of sides)eye(h,s)
- mouth(h)
+export function expression(h:Head,blink=0,call=0){
+ for(const s of sides)eye(h,s,blink,call)
+ mouth(h,call)
 }

@@ -1,4 +1,4 @@
-import { HZ, type Snapshot, type Track, type Tool, type V, type RouteOption } from '../contracts'
+import { HZ, type Snapshot, type Track, type Tool, type V, type RouteOption, type Dent } from '../contracts'
 import type {Streets} from '../world/streets'
 import {stage,streetPoint,type Branch,type EndlessPiece,type EndlessStage} from '../world/endless'
 import './hud.css'
@@ -58,15 +58,94 @@ const arrows={
 }
 
 type MotorDisplay={gear:number;rpm:number;state?:string}
+// Solver indices run in opposing pairs. Keep the car nose up even when
+// tumbling so damage and wheel-loss locations remain easy to read.
+const panels=[
+  ['FL fender','M11 11L20 9V26L10 28Z'],
+  ['FR fender','M49 11L40 9V26L50 28Z'],
+  ['RL fender','M10 56L20 55V73L11 71Z'],
+  ['RR fender','M50 56L40 55V73L49 71Z'],
+  ['Front bumper','M11 11Q11 3 18 2Q30 0 42 2Q49 3 49 11L40 9H20Z'],
+  ['Rear bumper','M11 71L20 73H40L49 71Q49 80 43 80H17Q11 80 11 71Z'],
+  ['Hood','M20 9H40V26Q30 24 20 26Z'],
+  ['Trunk','M20 62Q30 64 40 62V73H20Z'],
+  ['FL door','M13 27L17 26L18 35V42H13Z'],
+  ['FR door','M47 27L43 26L42 35V42H47Z'],
+  ['RL door','M13 42H18V55L13 56Z'],
+  ['RR door','M47 42H42V55L47 56Z'],
+  ['Roof','M22 35H38V53H22Z'],
+  ['Windshield','M17 26Q30 23 43 26L38 35H22Z'],
+  ['Rear glass','M22 53H38L40 62Q30 64 20 62Z'],
+  ['Left sill','M9 28L13 27V56H9Z'],
+  ['Right sill','M51 28L47 27V56H51Z'],
+  ['Left roof rail','M17 26L22 35V53L20 60L18 55V35Z'],
+  ['Right roof rail','M43 26L38 35V53L40 60L42 55V35Z'],
+]
+// Preserve even small nonzero hits and reserve 0 HP for a full loss.
+const percentDamage=(n=0)=>n<=0?0:n>=1?100:Math.max(1,Math.min(99,Math.round(n*100)))
+/** The driving instrument and the paused breakdown use the same thresholds. */
+const damageColor=(percent:number)=>percent>=65?'red':percent>=30?'orange':percent?'yellow':''
+// Inward normal in car coordinates. The diagram faces up, so +Z is down.
+function impactDirection({x,y,z}:V){
+  const vertical=Math.abs(y)>Math.hypot(x,z)
+  const bearing=(Math.round(Math.atan2(z,x)*4/Math.PI)+8)%8
+  const side=vertical?(y<0?'above':'below'):
+    ['left','front left','front','front right','right','rear right','rear','rear left'][bearing]
+  const arrow=vertical?(y<0?'⊗':'⊙'):['→','↘','↓','↙','←','↖','↑','↗'][bearing]
+  return {side,arrow,vertical}
+}
+function impactMarker({p,n}:Dent){
+  // Map the physical contact along the 4.5 m sedan to the 40 × 80 body plan.
+  const x=bound(30+p.x*40/1.82,10,50),y=bound(41+p.z*80/4.5,2,80)
+  const angle=Math.atan2(n.z,n.x)*180/Math.PI
+  const mark=impactDirection(n).vertical?
+    '<circle r="6"/>'+(n.y<0?'<path d="M-3 -3L3 3M3 -3L-3 3"/>':'<circle r="1.5" fill="#071e2a"/>'):
+    `<path transform="rotate(${angle})" d="M-17 -2H-8V-6L1 0L-8 6V2H-17Z"/>`
+  return `<g transform="translate(${x} ${y})" stroke="#071e2a" fill="#fff" stroke-width="1.5">${mark}</g>`
+}
+export function bodyReport(sections?:number[],dents:Dent[]=[]){
+  if(!sections?.some(n=>n>0))return ''
+  // Multiple blows to the same section share one HP readout. Keep its deepest
+  // retained strike, excluding marks from a section that has been repaired.
+  const hits=new Map<number,Dent>()
+  let deepest:Dent|undefined
+  for(const dent of dents){
+    if(!panels[dent.section]||!sections[dent.section]||!dent.depth)continue
+    if(dent.depth>(hits.get(dent.section)?.depth??0))hits.set(dent.section,dent)
+    if(!deepest||dent.depth>deepest.depth)deepest=dent
+  }
+  const order=panels.map((_,i)=>i).sort((a,b)=>(sections[b]??0)-(sections[a]??0))
+  const count=order.filter(i=>sections[i]>0).length
+  const rows=order.map(i=>{
+    const damage=percentDamage(sections[i]),hit=hits.get(i)
+    const impact=hit?impactDirection(hit.n):null
+    const icon=impact?`<i aria-label="Hit from ${impact.side}" title="Hit from ${impact.side}">${impact.arrow}</i>`:''
+    return `<li data-level="${damageColor(damage)}" data-panel="${i}"><span>${panels[i][0]}</span>${icon}<b>${100-damage}<small> HP</small></b></li>`
+  }).join('')
+  const diagram=panels.map(([,path],i)=>
+    `<path d="${path}" data-level="${damageColor(percentDamage(sections[i]))}"/>`
+  ).join('')
+  const headline=deepest?`Hit from ${impactDirection(deepest.n).side}`:'Lowest HP'
+  const focus=deepest?.section??order[0]
+  return `<div class="vr-impact">
+    <svg viewBox="-8 -16 76 114" aria-label="Impact map, car points up" role="img" stroke="#041d2b" stroke-linejoin="round" fill="#7e9aa9">
+     ${diagram}${deepest?impactMarker(deepest):''}
+    </svg>
+    <div><h3>Body damage</h3>
+     <strong>${count} of ${panels.length} hit</strong>
+     <p>${headline} · ${panels[focus][0]}</p>
+    </div>
+   </div><ul>${rows}</ul>`
+}
 /** Match the audio gearbox. With audio unavailable the strip indicates 0–120 mph. */
 function instrument(){
   return `<div class="vr-readout">
     <div class="vr-wheel-info">
-      <svg viewBox="0 0 40 42" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M6 11H34M20 11V31M6 31H34"/>
-        ${Array.from({length:4},(_,i)=>`<g transform="translate(${i%2?33:7} ${i<2?11:31})" class="vr-hub" data-v="hub${i}">
-          <rect x="-4.5" y="-7" width="9" height="14" rx="1.5" stroke="none" data-v="wheel${i}"/>
-          <path d="M-5 -6L5 6M5 -6L-5 6" stroke="#ff7044" stroke-width="3.5"/>
+      <svg viewBox="-2 0 64 82" data-v="body" role="img" aria-label="Body condition" stroke="#041d2b" stroke-width="1.5" stroke-linejoin="round">
+        ${panels.map(([label,path],i)=>`<path d="${path}" class="vr-section" data-v="section${i}"><title>${label}</title></path>`).join('')}
+        ${Array.from({length:4},(_,i)=>`<g transform="translate(${i%2?55:5} ${i<2?18:64})" class="vr-hub" data-v="hub${i}">
+          <rect x="-4.5" y="-8" width="9" height="16" rx="1.5" data-v="wheel${i}"/>
+          <path d="M-5 -7L5 7M5 -7L-5 7" stroke="#ff7044" stroke-width="4"/>
         </g>`).join('')}
       </svg>
     </div>
@@ -78,7 +157,7 @@ function instrument(){
    <i data-v="needle"></i>
   </div>
   <div class="vr-track-info">
-    <span data-v="surface"></span><span data-v="steer" class="vr-steer"><i></i></span><span data-v="rpm"></span>
+    <span data-v="drive"></span><span data-v="surface"></span><span data-v="steer" class="vr-steer"><i></i></span><span data-v="rpm"></span>
   </div>`
 }
 
@@ -98,6 +177,7 @@ const template = `
    <div class="vr-small vr-tipline" data-v="tipline"></div>
   </section>
   <div class="vr-note" role="status" data-v="note"></div>
+  <div class="vr-repair" role="status" data-v="repair" hidden></div>
 
  </div>
  <div class="vr-corner vr-right">
@@ -141,6 +221,7 @@ const template = `
  </div>
  <div class="vr-speed">
    <div class="vr-failure" data-v="failure" role="status"></div>
+   <div class="vr-condition" data-v="condition"></div>
    <div class="vr-drift" data-v="drift" hidden>
      <div><strong data-v="slide"></strong><b data-v="slip"></b></div>
      <div class="vr-progress"><i data-v="charge"></i></div>
@@ -149,6 +230,17 @@ const template = `
    ${instrument()}
  </div>
  <div class="vr-center">
+   <div class="vr-flight" data-v="flight" hidden>
+    <span data-v="pitch"></span>
+    <svg viewBox="-25 -16 50 32" aria-hidden="true" fill="none">
+      <path d="M-22 0H-6L0 4L6 0H22" stroke="#fffaf1" stroke-width="2.5"/>
+      <path data-v="slope" d="M-13 0H13" stroke="currentColor" stroke-width="3"/>
+    </svg>
+    <span data-v="bank"></span>
+   </div>
+   <div class="vr-feedback" data-v="feedback" role="status" hidden>
+    <b data-v="action"></b><div class="vr-progress" data-v="rescue" hidden><i data-v="recovery"></i></div>
+   </div>
    <div class="vr-hint" data-v="hint"></div>
    <div class="vr-tools">${tools.map((name,i)=>`<div data-v="${name}" class="vr-tool">
     <kbd data-v="key${i}"></kbd>
@@ -195,7 +287,9 @@ function traceRoad(course:EndlessStage){
    ramp.moveTo(a.x,a.z);ramp.lineTo(b.x,b.z);ramp.lineTo(c.x,c.z)
   }
  }
- return {course,lanes,ramp}
+ const west=Math.min(...course.pieces.map(m=>Math.min(m.a.x,m.b.x)))
+ const east=Math.max(...course.pieces.map(m=>Math.max(m.a.x,m.b.x)))
+ return {course,lanes,ramp,midpoint:(west+east)/2,extent:Math.max(16,(east-west)/2)}
 }
 
 /** Upcoming note and distance are measured along the branch, not as the
@@ -285,6 +379,13 @@ class StageChart {
    ctx.arc(drop.x,drop.z,9,0,Math.PI*2);ctx.fill();ctx.stroke()
   }
   ctx.restore()
+  // The live traffic list includes cross-traffic off the visible map.
+  for(const t of s.traffic){
+   const q=project(t.p)
+   if(q.x<3||q.x>viewWidth-3||q.y<3||q.y>chartHeight-3)continue
+   ctx.beginPath();ctx.arc(q.x,q.y,2.7,0,Math.PI*2)
+   ctx.fillStyle=cream;ctx.fill();ctx.lineWidth=1.2;ctx.strokeStyle=ink;ctx.stroke()
+  }
   const cue=roadCue(s,live,(v,angle)=>{
    const q=project(v)
    if(q.x<9||q.x>viewWidth-9||q.y<9||q.y>chartHeight-9||Math.hypot(x-q.x,y-q.y)<22)return
@@ -321,8 +422,7 @@ class StageChart {
   ctx.fillStyle='#051621dc';ctx.fillRect(viewWidth,0,mapWidth-viewWidth,chartHeight)
   const chartX=218,chartZ=chartHeight-16,denom=Math.max(1,course.pickup.z-course.drop.z)
   const k=(chartHeight-32)/denom
-  const extent=Math.max(16,...course.pieces.map(m=>Math.abs(m.a.x)))
-  const X=(v:V)=>chartX+bound(v.x/extent,-1,1)*16
+  const X=(v:V)=>chartX+bound((v.x-current.midpoint)/current.extent,-1,1)*16
   const Y=(v:V)=>chartZ-bound((course.pickup.z-v.z)*k,0,chartHeight-32)
   for(const lane of current.lanes){
    ctx.beginPath()
@@ -767,6 +867,69 @@ export class DrivingHud {
       d.charge>=1?(angle<=7?'Hold straight':catchInput+'   Countersteer to exit'):
       'Charge   '+Math.floor(d.charge*100)+'%')
   }
+  private bodyCondition(s:Snapshot){
+    const {car:c,hud:h}=s,e=this.el
+    const age=h.tick-(c.repairTick??Infinity)
+    const repaired=age>=0&&age<6*HZ?c.repaired:undefined
+    const damaged:string[]=[]
+    let worst=0,location=''
+    for(let i=0;i<panels.length;i++){
+      const percent=percentDamage(c.sections?.[i])
+      const zone=e['section'+i]
+      const color=!percent&&repaired?.includes(i)?'fixed':damageColor(percent)
+      if(zone.dataset.level!==color)zone.dataset.level=color
+      if(!percent)continue
+      const label=panels[i][0]+'   '+(100-percent)+' HP'
+      damaged.push(label)
+      if(percent>worst){worst=percent;location=label}
+    }
+    const description=damaged.length?'Body damage · '+damaged.join(', '):'Body intact'
+    if(e.body.getAttribute('aria-label')!==description)e.body.setAttribute('aria-label',description)
+    this.text('condition',worst?location+(damaged.length>1?'   +'+(damaged.length-1):''):'')
+    const level=damageColor(worst)
+    if(e.condition.dataset.level!==level)e.condition.dataset.level=level
+    this.text('drive',c.drivetrain?.toUpperCase()??'')
+    const due=3-(h.deliveries??0)%3
+    const fixed=repaired?.filter(i=>!c.sections?.[i]).map(i=>panels[i]?.[0]).filter(Boolean).join(' + ')
+    const reminder=s.mode==='fare'&&worst?'Repair in '+due+(due===1?' delivery':' deliveries'):''
+    const notice=fixed?'Repaired · '+fixed:reminder
+    e.repair.hidden=!notice
+    e.repair.classList.toggle('vr-fixed',!!fixed)
+    this.text('repair',notice)
+  }
+  private landing(s:Snapshot,keys:string[],controls?:{dedicated:boolean;inverse:boolean}){
+    const {car:c,hud:h}=s,e=this.el
+    const keyboard=keys===buttons.keyboard
+    const up=1-2*(c.q.x*c.q.x+c.q.z*c.q.z)
+    const hold=clamp01(c.recovery??0)
+    const prompt=!c.wreck&&!h.qualified&&!h.recovery&&
+      (hold>0||c.roof||(!c.airborne&&up<.46))
+    const aim=c.airborne&&!prompt&&!c.roof?c.airAim:undefined
+    const target=3
+    e.flight.hidden=!aim
+    if(aim){
+      const {pitch,bank}=aim
+      const pitchOK=Math.abs(pitch)<=target,rollOK=Math.abs(bank)<=target
+      const pull=(pitch>0)!==!!controls?.inverse
+      const pitchKey=keyboard?(controls?.dedicated?(pull?'K':'I'):pull?'S':'W'):pull?'LS ↓':'LS ↑'
+      const rollKey=keyboard?(bank>0?'D':'A'):bank>0?'LS →':'LS ←'
+      this.text('pitch',pitchOK?'Pitch ✓':pitchKey+'   Nose '+(pitch>0?'up ':'down ')+Math.round(Math.abs(pitch))+'°')
+      this.text('bank',rollOK?'Roll ✓':rollKey+'   Roll '+(bank>0?'right ':'left ')+Math.round(Math.abs(bank))+'°')
+      e.pitch.classList.toggle('vr-aligned',pitchOK)
+      e.bank.classList.toggle('vr-aligned',rollOK)
+      e.flight.classList.toggle('vr-aligned',pitchOK&&rollOK)
+      e.slope.setAttribute('transform','translate(0 '+bound(-pitch,-10,10).toFixed(1)+') rotate('+Math.round(bank)+')')
+    }
+    const age=h.tick-(c.landing?.tick??Infinity)
+    const result=c.landing&&age>=0&&age<1.8*HZ&&!c.airborne&&!c.roof?c.landing:null
+    const feedback=prompt?'Hold '+keys[7]+' to right car':
+      result?result.grade+' landing   ·   '+Math.round(result.angle)+'°'+(h.landingCredit?.tick===result.tick?' · +'+h.landingCredit.seconds.toFixed(2)+'s':''):''
+    e.feedback.hidden=!feedback
+    e.rescue.hidden=!prompt
+    if(prompt)e.recovery.style.transform='scaleX('+hold+')'
+    this.text('action',feedback)
+    return !!feedback||!!aim
+  }
   private motion(s:Snapshot,keys:string[],motor?:MotorDisplay){
     const {car:c}=s,e=this.el
     const speed=mph(c.speed),rev=motor&&motor.state!=='locked'?motor.rpm:0
@@ -786,6 +949,7 @@ export class DrivingHud {
     const surface=onGround.find(w=>w.surface&&w.surface!=='asphalt')?.surface??onGround[0]?.surface
     if(surface)this.lastSurface=surface
     this.text('surface',c.roof?'Roof':c.airborne?'Airborne':this.lastSurface)
+    this.bodyCondition(s)
     this.drift(s,keys)
     const issue:string[]=[], lost:string[]=[]
     for(let i=0;i<4;i++){
@@ -804,7 +968,7 @@ export class DrivingHud {
     this.text('failure',lost.length?[...lost,...issue].join(' / '):issue.length?'Damage · '+issue.join(' / '):'')
     return lost.length>0||c.wheels.some(w=>w.failed)
   }
-  update(s:Snapshot,input:string,bestTicks:number|null,motor?:MotorDisplay){
+  update(s:Snapshot,input:string,bestTicks:number|null,motor?:MotorDisplay,controls?:{dedicated:boolean;inverse:boolean}){
     const {car:c,hud:h,mode}=s
     const family=input.toLowerCase()
     if(h.tick===this.tick&&input===this.family&&bestTicks===this.best)return
@@ -879,6 +1043,16 @@ export class DrivingHud {
         if(near||toward>c.speed*.89&&distance<c.speed*c.speed/16+c.speed*.4)
           caution=keys[8]+'   Brake for stop'
       }
+      if(h.endless&&choice?.risk==='stunt'&&!c.airborne&&!c.roof&&c.v.z<0){
+        const course=stage(h.stage??0)
+        const lip=course.pieces.findLast(m=>m.kind==='launch')
+        if(lip&&c.p.z>lip.b.z&&c.p.z-lip.b.z<72){
+          const slope=course.pieces.find(m=>m.branch==='stunt'&&Math.abs(m.bankA)>.1)
+          // Positive camber raises the right edge in Tidebreak's -Z descent.
+          const bank=slope?(slope.bankA>0?'Bank left':'Bank right'):'Jump'
+          caution='Aim 50–55 mph   ·   '+bank
+        }
+      }
       if(h.qualified||activeRecovery){
         cat='Road service';title=h.qualified?'Hold '+keys[7]+' to recover':h.message
         sub=h.qualified?'8 s · Lose pending fare':'Traffic and clock continue'
@@ -949,7 +1123,9 @@ export class DrivingHud {
       text('key'+i,keys[i]);text('state'+i,!available?'Used':ready?'Ready':t==='trim'?'Air only':'On road')
     }
     const emergency=impaired&&!c.airborne&&!c.roof&&!h.dwell&&!h.qualified&&!activeRecovery
-    const hints=h.service?'':c.airborne&&!yard?`${roll}  Roll    ·    ${keys[6]}  Yaw`:
+    const guided=this.landing(s,keys,controls)
+    const pitch=keys===buttons.keyboard?(controls?.dedicated?'I / K':'W / S'):'LS ↑ ↓'
+    const hints=h.service||guided?'':c.airborne?`${pitch}  Pitch`+(yard?'':`    ·    ${roll}  Roll    ·    ${keys[6]}  Yaw`):
       emergency&&c.speed>6&&!c.reverse?keys[8]+'  Brake gently  ·  Reduced grip':
       emergency&&!fare&&c.speed<.5?(keys===buttons.keyboard?'R  Restart':keys[5]+' → Restart'):
       h.tick<2*HZ&&c.speed<8?`${keys[3]}  Drive    ·    ${keys[4]}  Handbrake    ·    ${keys[5]}  Pause`:

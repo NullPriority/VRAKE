@@ -1,23 +1,28 @@
 import {Color} from 'three/webgpu'
 import {Part, lerp, rect, rounded, samples, scale, smooth, tau, type Finish, type P, type UV} from '../art/vehicles/forge'
 
+import {trafficCatalog, type TrafficFamily} from './catalog'
+
 export type Recipe={
- model:string; color:number; radius:number; axle:number; deck:number
+ color:number; accent:number; radius:number; axle:number; deck:number
  start:number; frontTop:number; rearTop:number; end:number; roofInset:number
 }
-export const fleet:Recipe[]=[
- {model:'Breakwater pickup',color:0x8d335c,radius:.343,axle:1.304,deck:.943,start:-.921,frontTop:-.486,rearTop:.271,end:.372,roofInset:.157},
- {model:'Pier 7 shuttle',color:0xf05d1b,radius:.369,axle:1.661,deck:1.017,start:-2.398,frontTop:-2.132,rearTop:2.17,end:2.402,roofInset:.112},
- {model:'Seaglass hatch',color:0x38b9a3,radius:.309,axle:1.17,deck:.875,start:-.885,frontTop:-.327,rearTop:.97,end:1.549,roofInset:.195}
-]
-export type Coat=Finish|number
 export const ivory=0xffedc8, marine=0x123f4b, copper=0xea8c3f
+export const fleet:Record<TrafficFamily,Recipe>={
+ pickup: {color:0x9d2949,accent:copper,radius:.35,axle:1.304,deck:.961,start:-.956,frontTop:-.509,rearTop:.263,end:.372,roofInset:.146},
+ shuttle:{color:0xe75611,accent:marine,radius:.369,axle:1.661,deck:1.017,start:-2.398,frontTop:-2.132,rearTop:2.17,end:2.402,roofInset:.125},
+ hatch:  {color:0x30bda0,accent:marine,radius:.309,axle:1.17,deck:.876,start:-.941,frontTop:-.359,rearTop:.896,end:1.549,roofInset:.193},
+ coupe:  {color:0xf4ac16,accent:0x40222f,radius:.333,axle:1.351,deck:.864,start:-.945,frontTop:-.229,rearTop:.602,end:1.595,roofInset:.229},
+ wagon:  {color:0x296ac2,accent:0xe18138,radius:.32,axle:1.405,deck:.902,start:-1.19,frontTop:-.534,rearTop:1.617,end:2.02,roofInset:.159}
+}
+export type Coat=Finish|number
 export const sides=[-1,1]
 type Surface=(u:number,v:number)=>P
-type Face=(u:number,v:number,d:number)=>P
+export type Face=(u:number,v:number,d:number)=>P
 
 /** Parametric skin. Use the shared part tessellator for one indexed vertex-colour batch. */
 export class Skin extends Part{
+ constructor(name:string){super(name,[0,0,0],'traffic')}
  coat(c:Coat,draw:(f:Finish)=>void){
   if(typeof c==='string'){draw(c);return}
   const offset=this.colors.length,col=new Color(c)
@@ -38,7 +43,7 @@ export class Skin extends Part{
   this.cap(c,face)
  }
  round(c:Coat,at:Face,x:number,y:number,w:number,h:number,d:number,r=.03,t=.015){
-  this.plaque(c,at,rect(x,y,w,h,r),d,t)
+  this.plaque(c,at,rounded([[x-w/2,y-h/2],[x+w/2,y-h/2],[x+w/2,y+h/2],[x-w/2,y+h/2]],r,h<.09?1:2),d,t)
  }
  disc(c:Coat,at:Face,x:number,y:number,r:number,d:number,t=.012){
   this.plaque(c,at,Array.from({length:14},(_,i)=>[x+r*Math.cos(i*tau/14),y+r*Math.sin(i*tau/14)]),d,t,.9)
@@ -46,26 +51,36 @@ export class Skin extends Part{
 }
 
 export class Coach extends Skin {
- pickup:boolean
- bus:boolean
- hatch:boolean
- z:number
- w:number
- y:number
- shoulder:number
- constructor(public k:number,public recipe:Recipe,width:number,height:number,length:number){
-  super(recipe.model)
-  this.bus=k===1;this.pickup=k===0;this.hatch=k===2
-  this.w=width/2;this.z=length/2-.108;this.y=height+(this.bus?-.064:.039)
-  this.shoulder=recipe.deck-.084
+ get pickup(){return this.family==='pickup'}
+ get bus(){return this.family==='shuttle'}
+ get hatch(){return this.family==='hatch'}
+ get coupe(){return this.family==='coupe'}
+ get wagon(){return this.family==='wagon'}
+ readonly panes=new Skin('glazing')
+ readonly recipe:Recipe
+ readonly z:number
+ readonly w:number
+ readonly y:number
+ readonly shoulder:number
+ constructor(public family:TrafficFamily){
+  const {model,size}=trafficCatalog[family]
+  super(model)
+  this.recipe=fleet[family]
+  this.w=size.x/2;this.z=size.z/2-.108
+  this.y=size.y+(this.bus?-.064:this.wagon?-.095:.039)
+  this.shoulder=this.recipe.deck-.084
  }
  corner(z:number){
   const u=Math.max(0,1-(this.z-Math.abs(z))/.211)
-  return .178*u*u
+  return (this.coupe?.256:this.hatch?.206:.174)*u*u
  }
  width(y:number,z:number){
   const t=y/this.shoulder
-  return this.w-.046-this.corner(z)-.018*(2*t-1)**2-.027*(1-t)**4
+  const fender=1-smooth(.19,.766,Math.abs(Math.abs(z)-this.recipe.axle))
+  const shoulder=smooth(.55,.91,t)*(1-smooth(.92,1.09,t))
+  const waist=smooth(.36,.68,t)*(1-smooth(.72,.95,t))
+  return this.w-.054-this.corner(z)-.023*(2*t-1)**2-.048*(1-t)**4
+   +.029*fender*shoulder-(this.coupe?.054:.021)*waist*(1-fender)
  }
  flank(s:number):Face{return(z,y,d)=>[s*(this.width(y,z)+d),y,z]}
  endFace(s:number):Face{return(x,y,d)=>[x,y,s*(this.z+d)]}
@@ -74,19 +89,21 @@ export class Coach extends Skin {
   const {deck,start,end}=this.recipe
   for(let i=0;i<this.positions.length;i+=3){
    const x=this.positions[i],y=this.positions[i+1],z=this.positions[i+2]
-   if(!this.bus&&(z<start||this.hatch&&z>end)){
+   if(!this.bus&&(z<start||(this.hatch||this.coupe||this.wagon)&&z>end)){
     const q=z<start?(start-z)/(start+this.z):(z-end)/(this.z-end)
-    const slope=z<start?(this.hatch?.087:.073):.049
+    const slope=z<start?(this.hatch?.116:this.coupe?.139:this.pickup?.069:.089):this.coupe?-.035:.049
     this.positions[i+1]-=slope*Math.min(1,q*q)*smooth(.44,deck,y)
    }
    if(this.bus&&y>deck)continue
-   const scale=this.bus?.046:.087
+   const scale=this.bus?.046:this.coupe?.141:.087
    this.positions[i+2]-=Math.sign(z)*scale*(x/this.w)**2*smooth(this.z-.222,this.z,Math.abs(z))
   }
  }
  hoodPoint(u:number,v:number):P{
   const z=lerp(-this.z,this.pickup?.455:this.z,.5-.5*Math.cos(v*Math.PI))
-  return [(2*u-1)*(this.width(this.shoulder,z)-.099),this.recipe.deck+.016*Math.sin(u*Math.PI)*Math.sin(v*Math.PI),z]
+  const q=2*u-1
+  const ridge=(1-smooth(.02,.27,Math.abs(Math.abs(q)-(.66+.08*(z+1.48)))))*smooth(-this.z,-this.z+.24,z)*(1-smooth(-1.14,-.87,z))
+  return [q*(this.width(this.shoulder,z)-.1),this.recipe.deck+.026*((1-q*q)*Math.sin(v*Math.PI)+ridge),z]
  }
  body(){
   const {color,radius:r,axle,deck}=this.recipe
@@ -95,7 +112,7 @@ export class Coach extends Skin {
    const u=lip+t
    const d=phi<0?-1:phi>Math.PI?1:0
    const y=d?sill:base+u*Math.sin(phi)
-   return this.flank(s)(z-(d||-Math.cos(phi))*u,y,.024+.013*Math.sin(t/.054*Math.PI))
+   return this.flank(s)(z-(d||-Math.cos(phi))*u,y,.021+.014*Math.sin(t/.054*Math.PI))
   }
   for(const s of sides){
    const side=this.flank(s)
@@ -106,7 +123,7 @@ export class Coach extends Skin {
    for(const z of [-axle,axle]){
     for(const t of samples(16,u=>Math.PI*(1-u)))zs.push([z+lip*Math.cos(t),base+lip*Math.sin(t)])
     const path=[-1,...samples(16,u=>u*Math.PI),4]
-    this.skin(this.hatch?color:'graphite',path.length-1,3,(u,v)=>{
+    this.skin(this.hatch||this.coupe?color:'graphite',path.length-1,3,(u,v)=>{
      const p=quarter(s,path[Math.round(u*(path.length-1))],v*.054,z)
      if(v===1)p[0]-=s*.027
      return p
@@ -121,7 +138,7 @@ export class Coach extends Skin {
    zs.push([axle+lip,sill])
    piece(this.z-.211,this.z,5)
    const zAt=(u:number)=>zs[Math.round(u*(zs.length-1))]
-   this.skin(color,zs.length-1,5,(u,v)=>{
+   this.skin(color,zs.length-1,7,(u,v)=>{
     const [z,low]=zAt(u)
     return side(z,lerp(low,this.shoulder,v),0)
    })
@@ -135,24 +152,24 @@ export class Coach extends Skin {
    this.round('graphite',side,0,sill+.046,span*2,.111,.022,.022,.048)
    this.round(this.bus?ivory:'aluminum',side,0,sill+.085,span*1.96,.026,.031,.01)
    const bandZ=this.z-.229
-   this.skin(this.bus?ivory:this.pickup?copper:marine,16,1,(u,v)=>
+   this.skin(this.bus?ivory:this.recipe.accent,16,1,(u,v)=>
     side(lerp(-bandZ,bandZ,u),this.shoulder-.052+v*(this.bus?.074:.022),.005))
    // The creased kick-up runs back into the rear wheel flare.
    const span0=span-.024
-   this.skin(this.pickup?copper:this.bus?marine:ivory,12,1,(u,v)=>
-    side(lerp(-span0,span0,u),.309+Math.pow(u,4)*.11+v*(this.bus?.142:.048),.005))
+   if(!this.bus)this.skin(this.hatch?ivory:this.recipe.accent,12,1,(u,v)=>
+    side(lerp(-span0,span0,u),.309+Math.pow(u,4)*.11+v*(this.coupe?.106:.048),.005))
   }
   for(const s of sides){
-   this.skin(color,1,6,(u,v)=>{
+   this.skin(color,8,6,(u,v)=>{
     const y=lerp(sill,this.shoulder,v)
     return [(2*u-1)*this.width(y,this.z),y,s*this.z]
    })
-   this.skin(color,1,4,(u,v)=>{
+   this.skin(color,8,4,(u,v)=>{
     const a=Math.PI*v*.5
     return [(2*u-1)*(this.width(this.shoulder,this.z)-.1*(1-Math.cos(a))),this.shoulder+.084*Math.sin(a),s*this.z]
    })
   }
-  this.skin(color,8,20,(u,v)=>this.hoodPoint(u,v))
+  this.skin(color,14,20,(u,v)=>this.hoodPoint(u,v))
   this.slab('rubber',[0,.222,0],[this.w*2-.558,.086,this.z*2-.157])
   if(this.pickup)this.bed()
  }
@@ -168,83 +185,5 @@ export class Coach extends Skin {
   }
   this.slab(color,[0,deck-.02,this.z-.065],[edge*2-.098,.04,.132])
   for(const s of sides)this.tube('steel',[[s*.611,deck,.653],[s*.611,1.404,.401],[s*.589,1.463,.39],[0,1.463,.39]],.03,6)
- }
- cabin(){
-  const {deck,start,end,frontTop,rearTop,roofInset,color}=this.recipe
-  const base=this.w-.135,top=this.w-roofInset-.062
-  const roof=this.y-.055,h=roof-deck
-  const lower=deck-.01
-  const x=(v:number)=>lerp(base,top,v)+.012*Math.sin(v*Math.PI)
-  const z=(u:number,v:number)=>lerp(lerp(start,frontTop,v),lerp(end,rearTop,v),u)
-  const y=(v:number)=>lerp(lower,roof,v)
-  const trim=this.pickup?color:ivory
-  // The window faces are tinted reflective enamel. Their lighting is baked into
-  // per-vertex colour while environment reflections remain live on the surface.
-  const glazing=(at:Face,outline:UV[],depth:number)=>{
-   this.plaque('graphite',at,outline,depth,.012,.996)
-   const pane=scale(outline,.969,.94)
-   const first=this.colors.length
-   this.plaque('glass',at,pane,depth+.008,.008,.992)
-   for(let i=first;i<this.colors.length;i+=3){
-    const t=(this.positions[i+1]-lower)/h
-    const col=new Color(0x132336).lerp(new Color(0x468296),Math.max(0,t-.17)*.68)
-    this.colors[i]=col.r;this.colors[i+1]=col.g;this.colors[i+2]=col.b
-   }
-   // Give the glazing a continuous normal across the compound trapezoid.
-   const a=at(0,.5,depth),b=at(1,.5,depth),d=at(.5,.9,depth),e=at(.5,.1,depth)
-   const nx=(b[1]-a[1])*(d[2]-e[2])-(b[2]-a[2])*(d[1]-e[1])
-   const ny=(b[2]-a[2])*(d[0]-e[0])-(b[0]-a[0])*(d[2]-e[2])
-   const nz=(b[0]-a[0])*(d[1]-e[1])-(b[1]-a[1])*(d[0]-e[0])
-   const len=Math.hypot(nx,ny,nz)
-   for(let i=this.colors.length/3-pane.length;i<this.colors.length/3;i++)this.normals.set(i,[nx/len,ny/len,nz/len])
-  }
-  for(const s of sides){
-   const side:Face=(u,v,d)=>[s*(x(v)+d),y(v),z(u,v)]
-   this.skin(trim,4,5,(u,v)=>side(u,v,0))
-   const cuts=this.bus?[.02,.207,.391,.58,.782,.98]:this.pickup?[.054,.937]:[.035,.507,.969]
-   for(let i=1;i<cuts.length;i++){
-    const a=cuts[i-1],b=cuts[i]
-    const back=this.hatch&&i===2?.049:0
-    glazing(side,rounded([[a,.053],[b,.053],[b-back,.925],[a,.925]],.029,3),.024)
-    if(this.bus)this.skin('graphite',1,1,(u,v)=>side(lerp(a,b,u),.714+.02*v,.042))
-   }
-   const lowerDoor=cuts[1],doorZ=z(lowerDoor,0)
-   const body=this.flank(s)
-   const seam=this.bus?-1.153:doorZ
-   this.skin('graphite',1,6,(u,v)=>body(seam+.009*u,lerp(.294,this.shoulder,v),.011))
-   if(!this.bus){
-    this.round('graphite',body,doorZ-.14,this.shoulder-.117,.186,.054,.019)
-    this.round('aluminum',body,doorZ-.14,this.shoulder-.112,.151,.023,.031)
-   }
-   if(this.bus){
-    this.round('graphite',body,z(cuts[2],0),.536,.029,.689,.012,.009)
-    this.round('steel',body,z(cuts[2],0)-.128,.728,.029,.15,.025,.009)
-   }
-   const pos=z(.059,.197)
-   this.tube('graphite',[[s*(base-.014),deck+.034,pos],[s*(this.w-.061),deck+.142,pos]],.025,5)
-   const mirror:Face=(u,v,d)=>[u,v,pos+d]
-   this.round(color,mirror,s*(this.w-.102),deck+.15,.192,.119,.035,.053,.095)
-   this.cap(color,rect(s*(this.w-.102),deck+.15,.192,.119,.053).map(([u,v])=>mirror(u,v,-.06)))
-   this.round('steel',mirror,s*(this.w-.102),deck+.15,.155,.084,.04,.039,.014)
-   const glass:Face=(u,v,d)=>[x(v)*u,y(v),z(s<0?0:1,v)+s*d]
-   this.skin(trim,1,5,(u,v)=>glass(2*u-1,v,0))
-   glazing(glass,rect(0,.484,1.83,.868,.101),.018)
-   if(s<0){
-    this.tube('rubber',[glass(-.72,.11,.043),glass(-.03,.153,.043)],.012,4)
-    this.tube('rubber',[glass(.025,.106,.043),glass(.74,.158,.043)],.012,4)
-   }
-  }
-  const a=frontTop-.033,b=rearTop+.033
-  const ring=(v:number)=>{
-   const t=v*Math.PI*.5,k=1-Math.cos(t)
-   return rect(0,(a+b)/2,2*top+.058-.162*k,b-a+.035-.159*k,.116).map(([u,w]):P=>[u,roof-.025+.071*Math.sin(t),w])
-  }
-  const rings=samples(3,ring)
-  this.skin(trim,16,3,(u,v)=>rings[Math.round(v*3)][Math.round(u*16)%16])
-  this.cap(trim,rings[3])
-  if(this.bus){
-   this.slab(ivory,[0,roof+.101,.854],[1.082,.108,1.262])
-   for(let i=0;i<8;i++)this.slab('graphite',[0,roof+.16,.44+i*.119],[.764,.017,.057])
-  }
  }
 }

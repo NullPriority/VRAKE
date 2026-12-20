@@ -15,6 +15,7 @@ export interface Side {
  hand:T.Group
 }
 export interface PassengerRig{
+ rider:number
  root:T.Group
  hips:T.Group
  spine:T.Group
@@ -24,6 +25,7 @@ export interface PassengerRig{
  right:Side
  gear:T.Group
  grip?:(side:-1|1,amount:number)=>void
+ expression:(blink:number,call:number)=>void
  dispose():void
 }
 
@@ -57,20 +59,24 @@ export function createPassenger(index:number):PassengerRig{
  const bind=(n:T.Group)=>model.joint(n.userData.joint,n.getWorldPosition(new T.Vector3()).toArray() as P)
  const material=fabric()
  const skeleton=new T.Skeleton(boneList)
- const rig={root,hips,spine,neck,head,left,right,gear,dispose}
+ const expression=(blink:number,call:number)=>{
+  mesh.morphTargetInfluences![2]=T.MathUtils.clamp(blink,0,1)
+  mesh.morphTargetInfluences![3]=T.MathUtils.clamp(call,0,1)
+ }
+ const rig={rider:who,root,hips,spine,neck,head,left,right,gear,dispose,expression}
  bind(head)
- portrait(model,who)
+ const {blink,call}=portrait(model,who)
  model.finish()
  neckShape(model,who,rig,bind)
  model.finish()
- clothes(model,who,rig,bind)
+ const armhole=clothes(model,who,rig,bind)
  model.finish()
- const l=limbs(model,who,left,-1,bind)
+ const l=limbs(model,who,left,-1,bind,armhole(-1))
  model.finish()
- const r=limbs(model,who,right,1,bind)
+ const r=limbs(model,who,right,1,bind,armhole(1))
  const geometry=model.geom()
  geometry.morphTargetsRelative=true
- geometry.morphAttributes.position=[l,r].map(({delta,start})=>{
+ geometry.morphAttributes.position=[l,r,blink,call].map(({delta,start})=>{
   const target=new Float32Array(model.pos.length)
   target.set(delta,start)
   return new T.BufferAttribute(target,3)

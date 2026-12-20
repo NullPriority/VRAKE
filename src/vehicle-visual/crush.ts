@@ -3,6 +3,7 @@ import { smooth } from '../art/vehicles/forge'
 import { end, side } from '../art/vehicles/spec'
 import type { Car } from '../contracts'
 import { bindWear } from './wear'
+import {targets,type Contacts} from './sections'
 
 /** Physical shifts are read in the worker's local ground datum. The editor
  * preview, and old tapes lacking rail centers, use nominal rail travel only. */
@@ -22,7 +23,11 @@ export function bindCrush(mesh:Mesh){
  const rest=Float32Array.from(attribute.array)
  const normal=geometry.getAttribute('normal')
  const restNormal=Float32Array.from(normal.array)
+ const p=attribute.array,n=normal.array,index=geometry.index!.array
+ const restBox=geometry.boundingBox!.clone(),restSphere=geometry.boundingSphere!.clone()
+ const box=geometry.boundingBox!,sphere=geometry.boundingSphere!
  const datum=mesh.position.clone()
+ const form=targets(rest,datum)
  const weights=new Float32Array(attribute.count*3)
  let mask=0
  for(let i=0;i<attribute.count;i++){
@@ -41,38 +46,67 @@ export function bindCrush(mesh:Mesh){
   const ridge=1-smooth(0,.092,Math.abs(crease-1.392+.117*Math.sin(5*x)))
   weights[3*i+2]=(.82*buckle-1.02*ridge+.23*Math.sin(26*z+4*x+9*y))*smooth(.54,.9,y)
  }
+ mask|=form.mask
  if(!mask)return
- const wear=bindWear(mesh,rest,weights)
+ const wear=bindWear(mesh,rest,weights,form.stress,form.rub)
  const lastWear=[0,0,0,0]
  if('setUsage' in attribute)attribute.setUsage(DynamicDrawUsage)
  if('setUsage' in normal)normal.setUsage(DynamicDrawUsage)
- return (dirty:number,active:number,shifts:Vector3[],damage:number[])=>{
+ return (dirty:number,active:number,shifts:Vector3[],damage:number[],sections:number[],contacts?:Contacts)=>{
   if(!(dirty&mask))return
-  if(wear && lastWear.some((value,i)=>value!==damage[i] && ((1<<i)&mask))){
-   wear(damage)
+  if(dirty&form.mask)form.update(sections,contacts)
+  if(wear && ((dirty&form.mask)||lastWear.some((value,i)=>value!==damage[i] && ((1<<i)&mask)))){
+   wear(damage,sections,contacts)
    for(let i=0;i<4;i++)lastWear[i]=damage[i]
   }
   if(mask&active){
+   const tracked=contacts?.active??0
+   let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity
    for(let i=0;i<attribute.count;i++){
     const k=i*3,x=rest[k]+datum.x,z=rest[k+2]+datum.z
     const primary=z>0?2:0
     const a=shifts[primary],b=shifts[primary+1]
     const left=weights[k],right=weights[k+1]
-    const d=left*damage[primary]+right*damage[primary+1]
+    // Contact-driven folds supersede most of the old decorative ripple.
+    // The physical socket shifts below remain full strength.
+    const d=left*damage[primary]*((tracked&(16<<primary)) ? .16 : 1)+
+            right*damage[primary+1]*((tracked&(32<<primary)) ? .16 : 1)
     const fold=weights[k+2]*d
-    attribute.setXYZ(i,
-     rest[k]+left*a.x+right*b.x-.102*x*fold,
-     rest[k+1]+left*a.y+right*b.y+.124*fold,
-     rest[k+2]+left*a.z+right*b.z-.048*Math.sign(z)*fold)
+    p[k]=rest[k]+left*a.x+right*b.x-.074*x*fold+form.offset[k]
+    p[k+1]=rest[k+1]+left*a.y+right*b.y+.095*fold+form.offset[k+1]
+    p[k+2]=rest[k+2]+left*a.z+right*b.z-.046*Math.sign(z)*fold+form.offset[k+2]
+    minX=Math.min(minX,p[k]);maxX=Math.max(maxX,p[k])
+    minY=Math.min(minY,p[k+1]);maxY=Math.max(maxY,p[k+1])
+    minZ=Math.min(minZ,p[k+2]);maxZ=Math.max(maxZ,p[k+2])
    }
-   geometry.computeVertexNormals()
+   box.min.set(minX,minY,minZ)
+   box.max.set(maxX,maxY,maxZ)
+   box.getBoundingSphere(sphere)
+   // Every Part uses indexed, non-interleaved XYZ buffers. Accumulate
+   // area-weighted normals directly, avoiding extra passes through Three's
+   // general vertex accessors during successive impacts.
+   n.fill(0)
+   for(let j=0;j<index.length;j+=3){
+    const a=index[j]*3,b=index[j+1]*3,c=index[j+2]*3
+    const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2]
+    const u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2]
+    const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u
+    n[a]+=nx;n[b]+=nx;n[c]+=nx
+    n[a+1]+=ny;n[b+1]+=ny;n[c+1]+=ny
+    n[a+2]+=nz;n[b+2]+=nz;n[c+2]+=nz
+   }
+   for(let k=0;k<n.length;k+=3){
+    const x=n[k],y=n[k+1],z=n[k+2]
+    const mag=Math.sqrt(x*x+y*y+z*z)||1
+    n[k]=x/mag;n[k+1]=y/mag;n[k+2]=z/mag
+   }
   }else{
    attribute.array.set(rest)
    normal.array.set(restNormal)
-   normal.needsUpdate=true
+   box.copy(restBox)
+   sphere.copy(restSphere)
   }
+  normal.needsUpdate=true
   attribute.needsUpdate=true
-  geometry.computeBoundingBox()
-  geometry.computeBoundingSphere()
  }
 }

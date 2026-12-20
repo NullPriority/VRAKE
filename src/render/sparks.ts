@@ -1,11 +1,11 @@
 import * as T from 'three/webgpu'
-import {Fn, float, instanceIndex, instancedArray, positionLocal, sin, cos, uniformArray, vec3, uint} from 'three/tsl'
+import {Fn, float, instanceIndex, instancedArray, positionLocal, sin, cos, uniformArray, vec3, vec4, uint} from 'three/tsl'
 import {HZ,type Snapshot,type V,type Impact} from '../contracts'
 
 type Strike=Impact&{tick?:number;part?:string;sequence?:number;substep?:number}
 /** Four pooled GPU bursts share one dispatch. Positions are evaluated from the original impact tick in world space. */
 export function sparks(renderer:T.WebGPURenderer,scene:T.Scene){
- const count=128,slots=4,positions=instancedArray(count,'vec3'),tails=instancedArray(count,'vec3')
+ const count=128,slots=4,positions=instancedArray(count,'vec4'),tails=instancedArray(count,'vec3')
  const sources=Array.from({length:slots},()=>new T.Vector4())
  const velocities=Array.from({length:slots},()=>new T.Vector4())
  const points=uniformArray<'vec4'>(sources,'vec4'),speeds=uniformArray<'vec4'>(velocities,'vec4')
@@ -15,13 +15,19 @@ export function sparks(renderer:T.WebGPURenderer,scene:T.Scene){
   const origin=points.element(id),velocity=speeds.element(id),age=origin.w
   const angle=i.mul(2.39996)
   const power=velocity.w.mul(sin(i.mul(17)).add(1.55))
-  const v=vec3(sin(angle).mul(power),velocity.w.mul(cos(i.mul(74)).add(1.45)),cos(angle).mul(power)).add(velocity.xyz)
+  const v=vec3(sin(angle).mul(power),velocity.w.mul(cos(i.mul(74)).add(1.22)).mul(.67),cos(angle).mul(power)).add(velocity.xyz)
   const flight=v.mul(age).sub(vec3(0,age.mul(age).mul(4.905),0))
-  positions.element(instanceIndex).assign(origin.xyz.add(flight))
-  tails.element(instanceIndex).assign(v.sub(vec3(0,age.mul(9.81),0)).mul(age.oneMinus()))
+  // Smaller fragments cool sooner. Dissolve both the streak and the core so
+  // sparks never hang as a stationary field or disappear together mid-flight.
+  const lifetime=sin(i.mul(4.55)).mul(.17).add(.51)
+  const heat=age.div(lifetime).smoothstep(.12,1).oneMinus()
+  positions.element(instanceIndex).assign(vec4(origin.xyz.add(flight),heat))
+  tails.element(instanceIndex).assign(v.sub(vec3(0,age.mul(9.81),0)).mul(heat))
  })().compute(count)
- const mat=new T.MeshBasicNodeMaterial({color:new T.Color(7,2.1,.17)})
- mat.positionNode=positionLocal.add(tails.toAttribute().mul(positionLocal.y)).add(positions.toAttribute())
+ const mat=new T.MeshBasicNodeMaterial()
+ const point=positions.toAttribute()
+ mat.positionNode=positionLocal.mul(point.w).add(tails.toAttribute().mul(positionLocal.y)).add(point.xyz)
+ mat.colorNode=vec3(8,point.w.mul(2.6),point.w.pow(3).mul(.38)).mul(point.w)
  const mesh=new T.InstancedMesh(new T.OctahedronGeometry(.024),mat,count)
  mesh.frustumCulled=false;mesh.visible=false;mesh.name='Impact sparks'
  scene.add(mesh)

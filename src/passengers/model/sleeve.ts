@@ -25,9 +25,64 @@ export function dress(b:Builder,cloth:Surface,c:number,rows:Row[],n=20,skin?:(y:
 export function ribbon(b:Builder,c:number,map:Surface,top:number,bottom:number,offset=.002){
  b.grid(c,24,2,(u,v)=>map(mix(top,bottom,v),u*TAU,offset+.0008*Math.sin(v*Math.PI)),undefined,undefined,true)
 }
-export function arms(b:Builder,i:number,s:Side,k:number,bind:(g:Group)=>void){
- const skin=palette[i].skin
- const {coat,cuff,trim}=palette[i],{upper:r,wrist:w}=build[i]
+/** Loft the set-in sleeve from the coat's actual boundary. Each successive
+ * section rotates from vertical to transverse while the shoulder takes over
+ * from the ribcage. Reusing the boundary indices keeps the normals continuous. */
+function setIn(b:Builder,i:number,k:number,s:Side,hole:number[],rows:Row[],elbow:(y:number)=>Binding){
+ const size=hole.length,arm=s.arm.userData.joint
+ const spine=b.joints[hole[0]*4],r=build[i].upper
+ const cloth=cut(b,k,rows,1.12)
+ const color=i===3?0xffe2b6:palette[i].coat
+ const cap=(a:number,t:number,lift=0):P=>{
+  const j=((a/TAU)%1+1)%1*size,n=Math.floor(j)
+  const edge=(axis:number)=>mix(b.pos[3*hole[n%size]+axis],b.pos[3*hole[(n+1)%size]+axis],j-n)-b.offset[axis]
+  const [x,y,z]=cloth(rows[0][0],a)
+  const outer=Math.sin(a)
+  const ridge=.004*Math.sin(5*a+3*t)*Math.sin(t*Math.PI)
+  const cubic=(axis:number,p:number,q:number,end:number)=>
+   edge(axis)*(1-t)**3+3*t*(1-t)*((1-t)*p+t*q)+end*t**3
+  return [
+   cubic(0,k*(r*.47*outer-.008),k*(r*outer*1.12+.007),x)+k*(lift+ridge)*outer,
+   cubic(1,-.046+.074*outer,-.094+.043*outer,y)+lift*Math.max(0,outer)*(1-t),
+   cubic(2,.006-r*1.211*Math.cos(a),.008-r*1.166*Math.cos(a),z)-(lift+ridge)*Math.cos(a)
+  ]
+ }
+ const bind=(t:number):Binding=>[spine,arm,t*t*(3-2*t)]
+ let previous=hole
+ const count=9
+ for(let j=1;j<count+rows.length;j++){
+  const current:number[]=[],t=Math.min(1,j/count)
+  const y=rows[Math.max(0,j-count)][0]
+  for(let n=0;n<size;n++){
+   const a=n/size*TAU,inner=Math.max(0,-Math.sin(a))
+   const gain=(.982+.066*Math.sin(a*5+t*3))*(1-.37*inner*inner)
+   current.push(b.pos.length/3)
+   b.vertex(color,j<count?cap(a,t):cloth(y,a),gain,j<count?bind(t):elbow(y))
+  }
+  for(let n=0;n<size;n++){
+   const m=(n+1)%size
+   const a=previous[n],z=previous[m],c=current[m],d=current[n]
+   if(k>0)b.index.push(a,c,z,a,d,c)
+   else b.index.push(a,z,c,a,c,d)
+  }
+  previous=current
+ }
+ const surface:Surface=(y,a,d=0)=>y<=rows[0][0]?cloth(y,a,d):cap(a,1-(y-rows[0][0])/.188,d)
+ // Keep trim and embroidery at the same deformation as the cloth underneath.
+ const accent=[0x793f2a,0x133b49,0xc58b64,0xdbad77][i]
+ const heights=[...arc(count-1,t=>.032-.153*t),...rows.map(r=>r[0])]
+ const at=(v:number)=>heights[Math.round(v*(heights.length-1))]
+ b.grid(accent,1,heights.length-1,(u,v)=>surface(at(v),1.929+.038*u,.002),undefined,(_,v)=>
+  at(v)<=rows[0][0]?elbow(at(v)):bind(1-(at(v)-rows[0][0])/.188))
+ emblem(b,i,(y,a,lift=0)=>{
+  const t=Math.max(0,Math.min(1,(y-.046)/-.189))
+  b.target=bind(t)
+  return cap(a,t,lift+.0015)
+ })
+ b.target=arm
+}
+export function arms(b:Builder,i:number,s:Side,k:number,bind:(g:Group)=>void,hole:number[]){
+ const {skin,coat,cuff,trim}=palette[i],{upper:r,wrist:w}=build[i]
  const arm=s.arm.userData.joint,fore=s.forearm.userData.joint
  const broad=i===1,chef=i===2,varsity=i===3
  const hem=[-.19,-.17,-.24,-.485][i]
@@ -43,13 +98,10 @@ export function arms(b:Builder,i:number,s:Side,k:number,bind:(g:Group)=>void){
  const elbow=(y:number):Binding=>y>-.266?arm:y<-.344?fore:[arm,fore,(-y-.266)/.078]
  const surface=cut(b,k,anatomy,0)
  b.finish(.55)
- const bare=anatomy.filter(row=>row[0]<=hem+.006)
+ const bare=anatomy.filter(row=>row[0]<=hem+.032)
  dress(b,surface,skin,bare,16,elbow)
  // A shaped shoulder head narrows into a pleated sleeve.
  const sleeve:Row[]=[
-  [.048,.003,.006,.005,-.055],[.039,r*.537,r*.639,.005,-.038],[.029,r*.77,r*.895,.006,-.019],[.013,r*.91,r*1.024,.006,-.011],
-  [-.004,r*1.01,r*1.117,.004,-.006],[-.024,r*1.042,r*1.173,.004],
-  [-.048,r*1.012,r*1.126,.008,.002],[-.089,r*.989,r*1.078,.009,.001],[-.117,r*.941,r*1.03,.009,.002],
   [-.142,r*1.022,r*1.055,.007,.005],[-.15,r*.987,r*1.033,.009,.003]
  ]
  if(!broad)sleeve.push([-.161,r*.95,r,.01,.002],[-.175,r*1.031,r*1.061,.008,.005])
@@ -59,18 +111,14 @@ export function arms(b:Builder,i:number,s:Side,k:number,bind:(g:Group)=>void){
    [-.391,.071,.073,.001],[-.419,.063,.066,.001],[-.428,.068,.068,-.004],
    [-.45,.062,.061,-.001],[-.458,.058,.052],[-.468,.063,.055])
  sleeve.push([hem,r*.823,r*.892])
- const jacket=cut(b,k,sleeve,1)
  b.finish(.735)
- dress(b,jacket,varsity?0xffe2b6:coat,sleeve,22,elbow)
- // A seam runs down the sleeve and is partly covered by the patch.
- const accent=broad?0x133b49:chef?0xc58b64:varsity?0xdbad77:0x793f2a
- b.grid(accent,1,sleeve.length-1,(u,v)=>jacket(sleeve[Math.round(v*(sleeve.length-1))][0],1.929+.038*u,.001),undefined,(_,v)=>elbow(sleeve[Math.round(v*(sleeve.length-1))][0]))
+ setIn(b,i,k,s,hole,sleeve,elbow)
  const cuffColor=varsity?coat:broad?0x8da5ab:chef?0xf2d6b4:0xca4b19
  const cuffHeight=varsity?.056:.054,top=hem+.018,rad=varsity?.046:r*1.062
  const roll:Row[]=[[top+.01,rad*.82,rad*.901],[top+.003,rad*.99,rad*1.02],
   [top-.007,rad*1.025,rad*1.064],[top-.026,rad,rad*1.025],
   [top-cuffHeight+.006,rad,rad*1.044],[top-cuffHeight,rad*.915,rad*.928],
-  [top-cuffHeight+.002,rad*.712,rad*.738]]
+  [top-cuffHeight+.002,rad*.712,rad*.738],[top-cuffHeight+.009,rad*.414,rad*.44]]
  const cuffSkin=cut(b,k,roll,.61)
  if(varsity)b.target=fore
  dress(b,cuffSkin,cuffColor,roll,18)
@@ -81,7 +129,6 @@ export function arms(b:Builder,i:number,s:Side,k:number,bind:(g:Group)=>void){
   b.ball(brass,cuffSkin(top-.021,1.39,.004),[.007,.007,.007],7,5)
  }
  b.target=arm
- emblem(b,i,jacket,k)
  // Kei's asymmetric marine forearm sleeve consists of fitted ink bands,
  // scallops and interlocked diagonal lines, all attached to the arm.
  if(broad&&k===1){
@@ -108,7 +155,7 @@ export function arms(b:Builder,i:number,s:Side,k:number,bind:(g:Group)=>void){
  }
 }
 
-function emblem(b:Builder,i:number,j:Surface,k:number){
+function emblem(b:Builder,i:number,j:Surface){
  const map=(x:number,y:number,d=.0026)=>j(y-.079,1.194+x*8.6,d)
  const circle=(color:number,r:number,d:number)=>b.grid(color,21,3,(u,v)=>map(r*v*Math.sin(u*TAU),r*v*Math.cos(u*TAU),d))
  b.finish(.77)

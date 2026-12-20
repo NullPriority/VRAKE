@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import {HZ,neutral,type Actions,type Mode,type ReplyFrame,type RequestFrame,type Snapshot,type Track} from './contracts'
+import {HZ,neutral,type Actions,type Mode,type ReplyFrame,type RequestFrame,type Snapshot,type Track,type SetupOptions} from './contracts'
+import {setupFlow} from './flow'
 import type {Callbacks,Presentation,Screen,Setup} from './presentation'
 import type {Environment} from './assets'
 import {createSedan} from './art/vehicles'
@@ -10,7 +11,7 @@ import {createYard} from './yard'
 import {proving} from './proving'
 import {contactPatch} from './lighting'
 import {createGhost} from './ghost'
-import {personal,Tape,unpack,type Recording} from './tape'
+import {defaultSetup,personal,Tape,unpack,type Recording} from './tape'
 import {Motor} from './audio'
 import {Motion} from './interpolation'
 import {createPassengers} from './passengers/animation'
@@ -43,11 +44,20 @@ export async function game(setup:Setup){
  let lane=0
  const times:number[]=[],cost:number[]=[]
  const params=new URLSearchParams(location.search)
+ const slowImpact=params.has('slow')
+ const setupOptions:SetupOptions={...defaultSetup}
+ try{
+  const saved=JSON.parse(localStorage.getItem('vrake.setup')||'{}')
+  const seed=Number(params.get('seed')??saved.seed)
+  if(Number.isInteger(seed)&&seed>=0&&seed<=999999)setupOptions.seed=seed
+  if((params.get('class')??saved.drivetrain)==='rwd')setupOptions.drivetrain='rwd'
+ }catch{/* Browser storage may be unavailable. */}
+ let currentSetup={...setupOptions}
  const show=(next:Screen)=>{
   edge=neutral();accumulator=0;screen=next
   if(frame)motion.reset(frame)
   if(next!=='driving')audio.stop()
-  ui.screen(next,mode,personal('descent')?.ticks??null)
+  ui.screen(next,mode,personal('descent',false,currentSetup)?.ticks??null)
  }
  function fail(message:string){
   ready=false;audio.stop();boot.hidden=false;boot.textContent='VRAKE · '+message+' · Reload to retry'
@@ -88,26 +98,33 @@ export async function game(setup:Setup){
    }
   }
  }
- function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0,endless=false){
+ function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0,endless=false,options:SetupOptions=setupOptions){
   // An idle Worker can rebuild its world without recompiling WASM. Never reuse
   // one with a message outstanding because that reply belongs to the old run.
   if(busy||!ready){worker?.terminate();worker=undefined}
-  const switching=track?.mode!==next||!!track.endless!==endless
+  const cinematic=!!options.showcase&&!!sequence
+  const switching=track?.mode!==next||!!track.endless!==endless||!!track.cinematic!==cinematic||currentSetup.seed!==options.seed||
+   currentSetup.drivetrain!==options.drivetrain||!!currentSetup.showcase!==!!options.showcase
+  currentSetup={...options}
+  app.classList.toggle('vr-showcase',!!options.showcase&&!!sequence)
   ready=false;busy=false;warmFrames=0;audio.reset()
   panel=false;mode=next;screen=home?'home':'driving';lane=next==='yard'?offset:0
-  playback=sequence;tape=new Tape(mode,lane,endless);frame=null;edge=neutral();sent=[]
+  playback=sequence;tape=new Tape(mode,lane,endless,currentSetup);frame=null;edge=neutral();sent=[]
   cost.length=0;times.length=0
   ghost?.dispose();ghost=undefined
   if(!home&&mode==='descent'&&!sequence){
-   const best=personal('descent')
+   const best=personal('descent',false,currentSetup)
    if(best)ghost=createGhost(scene,best)
   }
   worker??=new Worker(new URL('./bridge.ts',import.meta.url),{type:'module',name:'vrake-physics'})
   worker.onmessage=accept;worker.onerror=e=>fail(e.message)
-  post({type:'start',mode,lane,endless})
+  post({type:'start',mode,lane,endless,options:currentSetup})
   if(switching||!track){
    env?.dispose()
-   track=mode==='yard'?createYard():endless?createEndlessTrack():createTrack(mode)
+   track=mode==='yard'?createYard(!!currentSetup.showcase):endless?createEndlessTrack():createTrack(mode)
+   Object.assign(track,currentSetup)
+   track.cinematic=cinematic
+   if(mode!=='yard')setupFlow(track)
    env=mode==='yard'?proving(track):endless?createDownhill(track):createEnvironment(track)
    scene.add(env.root)
   }
@@ -118,20 +135,28 @@ export async function game(setup:Setup){
   boot.hidden=!switching;boot.textContent='VRAKE　/　Loading '+(mode==='yard'?'the proving ground':mode==='fare'?'Lowerworks':'Tidebreak City')+'…'
  }
  let demoRequest=0
+ const specials=import.meta.glob<{default:Recording}>('./recordings/special-*.json')
  async function demo(name:string){
   const id=++demoRequest
   try{
-   const take=await (name==='wheel'?import('./recordings/wheel.json'):name==='practice'?import('./recordings/fare.json'):name==='fare'?import('./recordings/endless.json'):import('./recordings/descent.json'))
+   const special=specials['./recordings/special-'+name+'.json']
+   const take=await (special?special():name==='wheel'?import('./recordings/wheel.json'):name==='practice'?import('./recordings/fare.json'):name==='fare'?import('./recordings/endless.json'):import('./recordings/descent.json'))
    if(id!==demoRequest)return
    const input=take.default as Recording
-   open(input.mode,false,unpack(input),input.lane,!!input.endless)
+   open(input.mode,false,unpack(input),input.lane,!!input.endless,input.options??defaultSetup)
   }catch(e){ fail('Could not load input recording. '+String(e)) }
  }
  const callbacks:Callbacks={
+  setup:setupOptions,
+  configure(drivetrain,seed){
+   setupOptions.drivetrain=drivetrain;setupOptions.seed=Math.max(0,Math.min(999999,Math.floor(seed)))
+   try{localStorage.setItem('vrake.setup',JSON.stringify(setupOptions))}catch{}
+  },
+  crash(play){audio.unlock();if(play||!specials['./recordings/special-crash.json'])open('yard',false,null,0,false,{...setupOptions,showcase:true});else void demo('crash')},
   voices(){return audio.riders.toggle()},
   watch(mode='descent'){audio.unlock();void demo(mode)},
   practice(){demoRequest++;audio.unlock();open('fare')},
-  start(next){demoRequest++;audio.unlock();open(next,false,null,next==='yard'?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless))},
+  start(next){demoRequest++;audio.unlock();const ramp=next==='yard'&&screen!=='home'&&!!track?.showcase;open(next,false,null,next==='yard'&&!ramp?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless),{...setupOptions,showcase:ramp})},
   home(){open('descent',true)},
   pause(){if(screen==='driving')show('pause')},
   resume(){if(screen==='pause')show('driving')},
@@ -167,12 +192,17 @@ export async function game(setup:Setup){
     warmFrames=0;lastTime=performance.now();ready=true;boot.hidden=true
    }
   }else if(ready&&frame){
-   const dt=Math.min(.1,elapsed)
+   // Slow only recorded input near the ramp obstruction. Each physics
+   // tick still consumes exactly one recorded input at the fixed step.
+   const slow=slowImpact&&playback&&frame.car.showcase&&frame.hud.tick>=1130&&frame.hud.tick<1470
+   const caption=slow?'●   IMPACT   /   ⅓ SPEED':'●   INPUT REPLAY'
+   if(replayLabel.textContent!==caption)replayLabel.textContent=caption
+   const rate=slow?1/3:1,dt=Math.min(.1,elapsed)
    const a=ui.poll(dt,frame)
    if(!ready){requestAnimationFrame(animate);return}
    if(screen==='driving'&&!panel){
     if(times.length<24000)times.push(elapsed*1000)
-    accumulator+=elapsed*HZ
+    accumulator+=elapsed*HZ*rate
     edge.kick||=a.kick;edge.clamp||=a.clamp;edge.trim||=a.trim
     if(!busy&&accumulator>=1){
      const count=Math.min(16,Math.floor(accumulator),playback?playback.length-frame.hud.tick:Infinity)
@@ -185,7 +215,7 @@ export async function game(setup:Setup){
      }
     }
    }
-   present(dt)
+   present(dt*rate)
   }
   requestAnimationFrame(animate)
  }
@@ -195,7 +225,7 @@ export async function game(setup:Setup){
    const saved=JSON.parse(await file.text()) as Recording
    const sequence=unpack(saved)
    audio.unlock()
-   open(saved.mode,false,sequence,saved.lane,!!saved.endless)
+   open(saved.mode,false,sequence,saved.lane,!!saved.endless,saved.options??defaultSetup)
   }catch{toast('Incompatible VRAKE replay')}
  }
  window.addEventListener('dragover',e=>{if(!panel)e.preventDefault()})
@@ -215,7 +245,7 @@ export async function game(setup:Setup){
    file.onchange=()=>{if(file.files?.[0])void readReplay(file.files[0])};file.click()
   }
   if(e.code==='KeyP'&&screen!=='driving'){
-   const recording=screen==='pause'&&frame?tape.finish(frame,false):latest??personal(mode)
+   const recording=screen==='pause'&&frame?tape.finish(frame,false):latest??personal(mode,!!track?.endless,currentSetup)
    if(!recording){toast('Complete a run or pause after driving first');return}
    const link=document.createElement('a')
    link.href=URL.createObjectURL(new Blob([JSON.stringify(recording)],{type:'application/json'}))
@@ -234,14 +264,14 @@ export async function game(setup:Setup){
  // Read-only, structured-clone telemetry for repeatable smoke checks. No car write or pose injection.
  Object.assign(window,{vrake:{
   pace:()=>({displayTick:motion.time,solvedTick:frame?.hud.tick,samples:motion.samples,held:motion.freezes}),
-  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent')?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
+  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent',false,currentSetup)?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
  }})
  const target=params.get('mode')
  const watch=params.get('watch')
- if(watch==='wheel'||watch==='descent'||watch==='fare'||watch==='practice'){
+ if(watch==='wheel'||watch==='descent'||watch==='fare'||watch==='practice'||watch&&specials['./recordings/special-'+watch+'.json']){
   await demo(watch)
  }
- else if(target==='yard'||target==='descent'||target==='fare')open(target,false,null,Number(params.get('lane')||0),target==='fare'&&!params.has('practice'))
+ else if(target==='yard'||target==='descent'||target==='fare')open(target,false,null,Number(params.get('lane')||0),target==='fare'&&!params.has('practice'),{...setupOptions,showcase:target==='yard'&&params.has('ramp')})
  else open('descent',true)
  const unlock=()=>{if(screen==='driving')audio.unlock()}
  document.addEventListener('pointerdown',unlock)

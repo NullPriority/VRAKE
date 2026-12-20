@@ -20,8 +20,8 @@ export function neckShape(b:Builder,i:number,rig:PassengerRig,bind:Bind){
 }
 
 
-export function limbs(b:Builder,i:number,s:Side,k:number,bind:Bind){
- arms(b,i,s,k,bind)
+export function limbs(b:Builder,i:number,s:Side,k:number,bind:Bind,armhole:number[]){
+ arms(b,i,s,k,bind,armhole)
  legs(b,i,s,k,bind)
  bind(s.hand)
  const start=b.pos.length

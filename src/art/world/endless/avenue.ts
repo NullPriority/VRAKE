@@ -5,6 +5,7 @@ import {batches,grouped} from '../modules/piece'
 import type {Streetscape} from '../modules/surfacing'
 import {Batch,iron,amber,navy,teal,ivory} from '../kit'
 import {barrier} from '../roads'
+import {launchSupports} from '../../../trackside/launch'
 import type * as T from 'three/webgpu'
 import type {V} from '../../../contracts'
 
@@ -28,8 +29,9 @@ export function project(m:EndlessPiece){
 function paving(m:EndlessPiece,b:Layers){
  const sample=project(m)
  const isJump=m.kind==='launch'
- const ribbon=isJump?b.plate:m.branch==='fast'?b.setts:b.asphalt
- const tone=m.branch==='stunt'?0xe8d5bc:0xffffff
+ const receiving=m.branch==='stunt'&&Math.abs(m.bankA)>.07
+ const ribbon=isJump?b.plate:b.asphalt
+ const tone=receiving?0xdadce8:m.branch==='stunt'?0xe8d5bc:m.branch==='fast'?0xfce3cd:0xffffff
  const len=m.endStation-m.station
  for(const k of [0,1]){
   ribbon.grid(2,2,(u,f)=>{
@@ -67,12 +69,16 @@ function paving(m:EndlessPiece,b:Layers){
   }else{
    stripe(edge+.045*sign,.157,0,1,wall?white:tint[m.branch])
    if(m.branch!=='shared')stripe(edge+.071*sign,.11,.09,.77,tint[m.branch])
-   if(m.branch==='fast'){
-    stripe(edge+.291*sign,.162,0,1,0x262e35)
-    stripe(edge+.288*sign,.075,0,1,0x938478,.02)
-   }
-   if(m.branch==='safe'&&wall){
-    stripe(.5+side*.249,.117,.095,.598,0xe8ddc8)
+   if(m.branch==='fast'&&wall)stripe(.5+side/6,.117,.095,.598,0xe8ddc8)
+   if(m.branch==='safe'&&wall)stripe(.5+side*.249,.117,.095,.598,0xe8ddc8)
+   if(receiving){
+    // Pairs of flared touchdown marks converge towards the apex. Keep
+    // the centre strip clear for the route projected over the pavement.
+    stripe(.5+side*.241,.35,.13,.76,tint.stunt,.025,-side*1.94)
+    stripe(.5+side*.271,.13,.13,.76,white,.027,-side*1.94)
+    if(side===Math.sign(m.bankA)){
+     for(let i=0;i<3;i++)stripe(edge+sign*.106,.76,i/3,(i+1)/3,i%2?navy:tint.stunt,.021)
+    }
    }
    if(m.branch==='shared'&&m.station>=12&&m.station<276)stripe(.5+side*.1667,.112,.11,.64,white)
   }
@@ -109,7 +115,7 @@ function landforms(stage:EndlessStage,soil:Ribbon){
    const m=k<0?pieces[0]:pieces[pieces.length-1]
    soil.grid(10,2,(u,f)=>{
     const from=side(m,f,k)
-    const d=(96-Math.abs(from.x))*u*u
+    const d=(96-k*from.x)*u*u
     const p=point(from,0,k*d)
     const crest=Math.min(1,d/10)
     p.y+=crest*(.69+.42*Math.cos(.136*p.z+d*.24)+.21*Math.sin(.35*p.z))
@@ -118,7 +124,7 @@ function landforms(stage:EndlessStage,soil:Ribbon){
    },k===-1)
    soil.grid(4,2,(u,f)=>{
     const from=side(m,f,k)
-    const d=96-Math.abs(from.x)
+    const d=96-k*from.x
     const p=point(from,0,k*(d+u*1.74))
     const rise=.69+.42*Math.cos(.136*p.z+d*.24)+.21*Math.sin(.35*p.z)
     p.y+=rise-Math.max(0,d-38)*.113-u*56
@@ -132,7 +138,7 @@ function shelter(b:Batch,stage:EndlessStage){
  const {curb}=stage
  const {piece:x}=b.local(curb)
  const accent=[0x146878,0xc75528,0x6b4265,0xc08c26][stage.index%4]
- // Curb plane is the intended waiting pose. Keep the path to x=0 clear
+ // Curb plane is the intended waiting pose. Keep the path to the bay clear
  // by placing the bollards, spine and awning on the far side only.
  x(0,-.109,0,1.34,.218,1.79,0xcbb59c)
  for(let j=-2;j<=2;j++)x(-.612,-.061,j*.352,.12,.138,.343,j%2?ivory:amber)
@@ -152,6 +158,7 @@ function shelter(b:Batch,stage:EndlessStage){
 
 function hardware(b:Batch,stage:EndlessStage){
  shelter(b,stage)
+ launchSupports(b,stage)
  for(const s of stage.solids){
   if(s.family==='rail')barrier(b,s)
   else if(s.kind==='wall'&&s.family!=='waiting'){
@@ -159,8 +166,20 @@ function hardware(b:Batch,stage:EndlessStage){
   }
  }
  const lamps=stage.pieces.filter(m=>m.kind!=='launch'&&m.leftWall&&m.rightWall&&m.station>=66&&m.station<=216)
+ // High-contrast advance boards visible from the flight path. The
+ // outside rail is the high side of the banking in either orientation.
+ for(const m of lamps){
+  if(m.branch!=='stunt'||m.station<174||m.station>204||(m.station-174)%12)continue
+  const k=Math.sign(m.bankA)
+  const {piece:x,at}=b.local(streetPoint(m,.5,k*(m.width*.5+.8)),m.h+k*.48)
+  x(0,1.32,0,.127,2.71,.141,iron)
+  x(0,2.37,0,1.58,1.72,.13,navy)
+  x(0,2.37,-.072,1.43,1.57,.025,tint.stunt)
+  for(const sign of [-1,1])b.beam(at(k*.353,2.37+sign*.59,-.106),at(-k*.324,2.37,-.106),.27,navy,.055)
+ }
  for(let i=0;i<lamps.length;i+=4){
   const m=lamps[i],side=i%8===0?-1:1
+  if(m.branch==='stunt'&&m.station>=156)continue
   const p=streetPoint(m,.5,side*(m.width*.5+.11))
   const {piece:x}=b.local(p,m.h)
   x(0,3.245,0,.116,6.538,.116,iron,0,0,0,'barrel')

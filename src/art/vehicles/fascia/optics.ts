@@ -63,6 +63,11 @@ export function optics(add:Add,face:Part,front:boolean,k:number,p:Wrap,outline:U
   }
  }
  optic(inner,front?'white':'ruby',blade)
+ // Prismatic facets in the dipped-beam reflector, underneath the light pipe.
+ for(let j=0;j<11;j++){
+  const x=start+.042+j*.014
+  inner.grid('trim',1,1,(u,v)=>at(x+u*.006+.004*v,y-.035+.012*v,-.023))
+ }
  for(let i=0;i<3;i++){
   const x=(front?.652:.617)+i*(front?.052:.054)
   const h=(front?.751:.84)-.003*i
@@ -93,6 +98,7 @@ export function radiator(face:Part,p:Wrap){
   const cells=hex.map(([dx,dy]):UV=>[x+dx*1.98,y+dy])
   const rim=loop(p,scale(cells,.925,.855),-.032)
   face.loft('graphite',loop(p,cells,-.035),rim)
+  face.face('trim',[rim[4],rim[5],p(x-.02,y+.019,-.036),p(x+.02,y+.019,-.036)])
   const inside=face.finish.length
   face.loft('black',rim,loop(p,scale(cells,.902,.821),-.055))
   darkMetal(face,inside)
@@ -110,7 +116,27 @@ export function boot(face:Part,p:Wrap){
  face.loft('black',loop(p,plate,-.038),loop(p,plate,-.028))
  face.loft('trim',loop(p,plate,-.028),loop(p,scale(plate,.976,.938),-.027))
  cap(face,p,'graphite',scale(plate,.976,.938),-.027)
- for(const x of [-.195,.195])face.face('black',samples(6,t=>p(x+.0038*Math.sin(t*Math.PI*2),.751+.0038*Math.cos(t*Math.PI*2),-.025)))
+ // Recessed enamel S4 plate, rolled edge, screw heads and registration.
+ face.loft('steel',loop(p,scale(plate,.935,.816),-.025),loop(p,scale(plate,.913,.782),-.025))
+ for(const x of [-.186,.186])for(const y of [.742,.662])
+  face.face('steel',samples(6,t=>p(x+.0045*Math.sin(t*Math.PI*2),y+.0045*Math.cos(t*Math.PI*2),-.023)))
+ const digits=[
+  ['11111','10000','11111','00001','11111'],
+  ['10010','10010','11111','00010','00010'],
+  ['01110','10001','10001','10001','01110'],
+  ['10010','10010','11111','00010','00010']
+ ]
+ for(const [n,glyph] of digits.entries())for(const [row,pattern] of glyph.entries()){
+  for(let i=0;i<5;i++)if(pattern[i]==='1'){
+   const x=[-.151,-.082,.022,.091][n]+.012*i
+   face.grid('cream',1,1,(u,v)=>atPlate(x+.0121*u,.667+.014*(4-row+v)))
+  }
+ }
+ function atPlate(x:number,y:number){return p(x+(y-.70)*.11,y,-.023)}
+ for(const x of [-.016,-.003,.01])face.grid('tangerine',1,1,(u,v)=>atPlate(x+u*.008+(v-.5)*.01,.687+v*.03))
+ const lip=subdivide(rect(0,.799,.191,.017,.005))
+ face.loft('black',loop(p,lip,.001),loop(p,scale(lip,.928,.681),.013))
+ cap(face,p,'graphite',scale(lip,.928,.681),.013)
  const bridge=subdivide(rounded([[-.305,.884],[.305,.884],[.285,.838],[-.285,.838]],.01))
  face.loft('black',loop(p,bridge,.001),loop(p,scale(bridge,.992,.886),.01))
  cap(face,p,'trim',scale(bridge,.992,.886),.01)

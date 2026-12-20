@@ -5,7 +5,7 @@ import {measure} from '../world/drive'
 import {profile} from '../../src/sim'
 import {HZ} from '../../src/contracts'
 
-const dir='docs/work/evidence/driver'
+const dir='docs/work/evidence/driver-r10'
 mkdirSync(dir,{recursive:true})
 process.env.SILENT='1'
 process.env.STEP='1'
@@ -26,7 +26,7 @@ function summary(data:Data){
   assert.equal(severity,0)
   assert(record.every((r,i)=>!r.failed&&!r.fallen&&(!i||r.station>=record[i-1].station-.01)))
   assert(maxAcross<5.4)
-  assert.equal(Object.keys(nearest).length,3)
+  assert(Object.keys(nearest).length>=11)
   assert(Object.values(nearest).every(p=>p.gap>.5))
   assert(obstacleImpacts.every(e=>/^(sign|crate)/.test(e.id)))
   return {status,ticks:record.length,seconds:elapsed,topMph,exitMph,severity,maxOffset_m:maxAcross,
@@ -72,7 +72,7 @@ assert.equal(tour.tools.length,0)
 assert.equal(tour.slides.length,0)
 assert.equal(accessible.obstacleImpacts.length,0)
 const report={
-  profile:profile.id,hz:HZ,substeps:profile.substeps,program:'R07 Needle Point · scripted, quantized normalized actions',
+  profile:profile.id,hz:HZ,substeps:profile.substeps,seed:42,drivetrain:'awd',program:'R10 Needle Point · scripted, quantized normalized actions',
   race:outcome,tour:accessible,
   slides:slides.map(s=>({...s,seconds:n((s.end-s.start+1)/HZ),boost:boosts.find(b=>b.tick===s.end+1)})),
   tools,peakHorizontalSlip_deg:n(race.maxSlip),
@@ -80,6 +80,6 @@ const report={
     inverted:sample(air.reduce((a,b)=>a.up<b.up?a:b)),touchdown:sample(landing),fourTires:sample(supported)},
   hairpin:hairpin.filter(r=>r.tick%12===0).map(sample)
 }
-writeFileSync(dir+'/needle-point-r07.json',JSON.stringify(report,null,2)+'\n')
-writeFileSync(dir+'/r07-controls.json',JSON.stringify(controls(race),null,2)+'\n')
+writeFileSync(dir+'/needle-point.json',JSON.stringify(report,null,2)+'\n')
+writeFileSync(dir+'/controls.json',JSON.stringify(controls(race),null,2)+'\n')
 console.log({race:outcome,tour:accessible,slides:slides.length,boosts:boosts.length,roll:n(angle),touchdown:landing.tick,supported:supported.tick})

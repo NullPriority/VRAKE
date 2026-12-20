@@ -46,18 +46,18 @@ function mailbag(b:Builder){
  const f=new Form(b,1)
  const strap=(u:number,v:number):P=>{
   const y=mix(.017,.433,v),a=mix(.702,-.869,v)
-  const p=f.at(a+(2*u-1)*.106,y,.035)
+  const p=f.at(a+(2*u-1)*.087,y,.022)
   p[2]-=.061*(1-soft(v/.256))
   return p
  }
  b.finish(.492,.038,.048)
  b.grid(hide,3,25,strap,(_,v)=>.8+.2*Math.sin(v*Math.PI))
  for(const u of [.059,.941])b.tube(0xc58552,arc(23,v=>strap(u,v)),.00125,4)
- const back=(u:number,v:number)=>f.at(Math.PI-.89+v*1.74+(u-.5)*.21,mix(.024,.43,v),.013)
+ const back=(u:number,v:number)=>f.at(Math.PI-.89+v*1.74+(u-.5)*.16,mix(.024,.43,v),.011)
  b.grid(hide,3,14,back)
  b.grid(hide,3,9,(u,v)=>{
   const a=strap(u,1),c=back(1-u,1)
-  return [mix(a[0],c[0],v),mix(a[1],c[1],v)+.021*Math.sin(Math.PI*v),mix(a[2],c[2],v)]
+  return [mix(a[0],c[0],v),mix(a[1],c[1],v)+.008*Math.sin(Math.PI*v),mix(a[2],c[2],v)]
  })
  b.grid(hide,3,10,(u,v)=>f.at(mix(Math.PI-.89,.727,v)+(u-.5)*.21,.024,.018))
  for(const q of [.192,.607,.805]){
@@ -75,8 +75,8 @@ function camera(b:Builder){
  const f=new Form(b,3)
  for(const s of sides){
   const strap=(t:number):P=>{
-   const p=f.at(s*mix(.626,.361,t),mix(.44,.151,t),.021)
-   p[2]-=.039*soft((t-.6)/.4)
+   const p=f.at(s*mix(.626,.361,t),mix(.44,.151,t),.016)
+   p[2]-=.039*soft((t-.708)/.292)
    return p
   }
   b.tube(0x211b21,arc(14,strap),.0087,6)

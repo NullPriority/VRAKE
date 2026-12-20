@@ -3,28 +3,31 @@ import {HZ,type Snapshot,type Service,type V} from '../../contracts'
 import type {Sedan} from '../../assets'
 import {createPassenger,type PassengerRig} from '../model'
 import {doorFraction,type DoorSide} from '../door'
-import {articulate,basePose,doorPose,ease,overPlane,vec,alignDoor,type Basis} from './pose'
+import {acting,articulate,basePose,doorPose,ease,overPlane,vec,alignDoor,type Basis} from './pose'
 
 const clamp=(x:number)=>Math.max(0,Math.min(1,x))
 const yaw=(dir:V)=>Math.atan2(-dir.x,-dir.z)
 const blend=(a:number,b:number,u:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*u
 const home=(i:number,endless?:boolean)=>endless?1.4:-i*Math.PI/2-1.4
 const aim=(a:number)=>vec(-Math.sin(a),0,-Math.cos(a))
-function waitingPose(bay:number,tick:number,endless?:boolean){
+function waitingPose(bay:number,tick:number,rider:number,endless?:boolean){
  const t=tick/HZ+bay*.79
- const stance=Math.sin(1.84*t)
- const phase=t%5.8
- const pose=basePose(vec(.034*stance,.851+.003*stance,0),home(bay,endless))
- pose.lean=.035+.017*Math.cos(3*t)
- pose.weight=.02*stance
- pose.twist=-.11*stance
- pose.look=.24*Math.sin(.85*t)
- pose.nod=.067*Math.sin(1.68*t)
- pose.wave=ease(phase,.16,.72)*(1-ease(phase,1.17,1.99))*(1+.12*Math.sin(phase*13))
+ const stance=Math.sin([1.86,1.12,1.38,1.63][rider]*t+.61)
+ const phase=t%[4.4,6.2,5.3,4.9][rider],yaw=home(bay,endless)
+ const shift=.048*stance
+ const pose=basePose(vec(shift*Math.cos(yaw),.856+.003*stance,-shift*Math.sin(yaw)),yaw)
+ pose.lean=[.057,-.068,-.032,.042][rider]+.014*Math.cos(3*t)
+ pose.weight=.059*stance
+ pose.tilt=-.052*stance
+ pose.twist=-.167*stance
+ pose.look=.32*Math.sin(.85*t)+.11*stance
+ pose.nod=[.033,.108,.068,.075][rider]+.057*Math.sin(1.68*t)
+ pose.wave=ease(phase,.046,.53)*(1-ease(phase,1.27,1.99))*(.94+.072*Math.sin(phase*13))
+ acting(pose,rider,tick/HZ,pose.wave)
  return pose
 }
 function idle(r:PassengerRig,v:V,bay:number,tick:number,endless?:boolean){
- const pose=waitingPose(bay,tick,endless)
+ const pose=waitingPose(bay,tick,r.rider,endless)
  articulate(r,{p:vec().copy(v),q:new T.Quaternion()},pose,[-1,1].map(k=>overPlane(vec(),pose.yaw,k)))
 }
 
@@ -75,25 +78,32 @@ function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boole
   const goal=overPlane(to.point,to.facing,k)
   foot.p.lerp(goal.p,s)
   const arc=Math.sin(Math.PI*swing)
-  foot.p.y+=arc*(.094+.038*(1-s))
-  foot.q.slerp(goal.q,s).multiply(new T.Quaternion().setFromAxisAngle(vec(1),-.18*Math.sin(2*Math.PI*swing)))
+  foot.p.y+=arc*(.083+.051*(1-s))
+  foot.q.slerp(goal.q,s).multiply(new T.Quaternion().setFromAxisAngle(vec(1),-.254*Math.sin(2*Math.PI*swing)))
   return foot
  })
  const run=Math.sin(Math.PI*stride)
  const weight=ease(u,0,.16)*(1-ease(u,.85,1))
  const hip=point.clone().addScaledVector(vec(Math.cos(facing),0,-Math.sin(facing)),run*.032*weight)
- hip.y+=.851-.076*weight+.045*run*run*weight
+ hip.y+=.856-.064*weight+.052*run*run*weight
  for(const [i,foot] of feet.entries()){
   const x=hip.x+Math.cos(facing)*(i?1:-1)*.092-foot.p.x
   const z=hip.z-Math.sin(facing)*(i?1:-1)*.092-foot.p.z
   hip.y=Math.min(hip.y,foot.p.y+Math.sqrt(Math.max(.36,.811**2-x*x-z*z)))
  }
  const pose=basePose(hip,facing)
- pose.lean=.04+.162*weight
- pose.nod=-.06*weight
- pose.swing=Math.cos(stride*Math.PI)*weight
- pose.twist=-.17*pose.swing
- pose.weight=.04*run*weight
+ pose.lean=.04+[.187,.118,.143,.162][r.rider]*weight
+ pose.nod=(.029+.044*Math.cos(stride*Math.PI*2-.77))*weight
+ // At left heel strike the right arm leads. Keep some elbow bend on the
+ // passing beat, when the arms move fastest, instead of pumping both wrists.
+ pose.swing=-Math.cos(stride*Math.PI-.191)*weight
+ pose.bob=weight*(.83+.162*Math.cos(stride*Math.PI*2-.6))
+ pose.twist=.163*pose.swing
+ pose.weight=.049*run*weight
+ pose.tilt=-.084*run*weight
+ pose.look=-.58*pose.twist-side*.333*weight
+ const seconds=(service.start+service.elapsed)/HZ
+ acting(pose,r.rider,seconds,leaving?0:(1-ease(u,.65,.95)))
  const near=ease(t,.305,.4)
  const meet=doorPose(.4,side)
  pose.hip.lerp(meet.pose.hip,ease(t,.37,.4))
@@ -102,12 +112,14 @@ function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boole
  pose.side=side
  pose.reach=ease(t,.325,.397)
  if(!leaving&&u<.22){
-  const idle=waitingPose(service.bay,service.start+service.elapsed,endless)
+  const idle=waitingPose(service.bay,service.start+service.elapsed,r.rider,endless)
   const w=1-ease(u,0,.22)
-  pose.hip.addScaledVector(vec(idle.hip.x,0,0).applyQuaternion(inverse),w)
+  pose.hip.addScaledVector(vec(idle.hip.x,0,idle.hip.z).applyQuaternion(inverse),w)
   pose.nod+=idle.nod*w
   pose.wave=idle.wave*w
-  pose.look=idle.look*w
+  pose.look+=idle.look*w
+  pose.weight+=idle.weight*w
+  pose.tilt+=idle.tilt*w
   pose.twist+=idle.twist*w
  }
  articulate(r,basis,pose,feet)
@@ -197,6 +209,9 @@ export function createPassengers(scene:T.Scene,sedan:Sedan){
     }
    }
    const {pose,feet}=doorPose(t,side,Math.sin(hud.tick/HZ*2.8))
+   const glance=ease(t,.545,.608)*(1-ease(t,.63,.676))
+   acting(pose,rig.rider,hud.tick/HZ,glance*.85)
+   pose.blink=Math.max(pose.blink,ease(t,.658,.673)*(1-ease(t,.677,.701)))
    if(!service){
     pose.look+=.064*Math.sin(hud.tick/HZ*1.7)
     pose.tilt+=T.MathUtils.clamp(-car.omega.y*.064,-.105,.105)

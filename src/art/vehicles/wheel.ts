@@ -40,12 +40,23 @@ export function wheel(rotor:Part,carrier:Part,sign:number,disc:Part=rotor){
  // Road tire, rounded outer shoulder and two fine moulded rings at the sidewall.
  const shoulder:UV[]=[[.53,.998],[.73,.992],[.84,.982],[.921,.963],[.971,.937],[.993,.912]]
  const inboard=shoulder.slice().reverse().map(([x,r]):UV=>[-x,r])
- const segments=48
+ const segments=64
  shade(rotor,[3.62,3.33,2.22],()=>ring('rubber',[
   [-.85,.75],[-1,.855],...inboard,[0,.999],...shoulder,[1,.893],[.992,.842],[.951,.79],[.898,.76]
  ],segments),.59)
  ring('tread',[[.971,.812],[.982,.816],[.981,.821]],segments)
  ring('tread',[[.999,.906],[1,.911],[.998,.915]],segments)
+ // Raised sidewall ribs and size bands on either side of the inflation
+ // valve. Narrow marks break up the broad black annulus in profile.
+ for(let i=0;i<4;i++)for(let j=0;j<19;j++){
+  const a=i*Math.PI/2+.49+j*.027
+  const h=j%6<2?.023:.011
+  shade(rotor,2.08,()=>rotor.grid('rubber',1,1,(u,v)=>
+   radial(.998+.005*v,.849+h*v,a+.011*u-.014*v)))
+ }
+ const valve=radial(.88,.716,.72)
+ rotor.tube('black',[valve,radial(.954,.695,.72)],.005,6)
+ rotor.tube('steel',[radial(.957,.695,.72),radial(.98,.69,.72)],.005,6)
  // Swept shoulder kerfs taper into the sidewall. The crown is never over radius.
  for(const s of [-1,1]){
   for(let i=0;i<33;i++){
@@ -110,7 +121,7 @@ export function wheel(rotor:Part,carrier:Part,sign:number,disc:Part=rotor){
 
   // Each spoke has a dark load-bearing web. It flares into the rim and the central
   // star. A separate, softly bevelled machined face follows the convex casting.
-  const spine=(x:number,r:number,t:number)=>offset(x,r,a+.082*(r-.22),t)
+  const spine=(x:number,r:number,t:number)=>offset(x,r,a+.1*(r-.22)-sign*.062*Math.sin((r-.2)*6),t)
   shade(rotor,nickel,()=>rotor.grid('graphite',1,web.length-1,(u,v)=>{
    const [x,r,h]=rib(web,v)
    return spine(x,r,(2*u-1)*h)

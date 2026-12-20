@@ -13,6 +13,7 @@ async function start(){
  }
 }
 start().catch(e=>{
- const b=document.querySelector<HTMLElement>('#boot')!
+ const b=document.querySelector<HTMLElement>('#boot')??document.body.appendChild(document.createElement('div'))
+ b.id='boot'
  b.hidden=false;b.textContent='VRAKE · Could not start · '+e.message;console.error(e)
 })

@@ -1,0 +1,10 @@
+<!doctype html>
+<link rel="icon" href="data:,">
+<style>* {margin:0} body {overflow:hidden}</style>
+<canvas></canvas>
+<script type="module">
+ import {workshop} from '../../src/studio.ts'
+ import {createSedan} from '../../src/art/vehicles/index.ts'
+ window.vehicle=createSedan()
+ await workshop(window.vehicle)
+</script>

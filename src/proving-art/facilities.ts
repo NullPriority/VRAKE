@@ -6,6 +6,7 @@ import {finish,District} from '../scenery/mesh'
 import {dockCrane,seaPlane} from '../scenery/marina'
 import {v} from '../world/streets'
 import type {Stencils} from './stencils'
+import type {Solid} from '../contracts'
 
 const chalk=0xf4e5cf,oxford=0x142a37,jade=0x187077,red=0xfc5014,silver=0x8a989a
 const glass=0x254458,black=0x18202a
@@ -13,9 +14,12 @@ const H=Math.PI/2
 
 /** Test facility built on a breakwater with the service pits inland and the container
  * terminal across the inlet. All supports are beyond the outside wall. */
-export function facilities(root:T.Group,b:Batch,art:Stencils){
+export function facilities(root:T.Group,b:Batch,art:Stencils,landing?:Solid){
  const r=generator(10231),district=new District(),coast=new T.Group()
- coast.position.y=-3.5
+ const end=landing?landing.p.z-landing.size.z/2:-290
+ const level=landing?landing.p.y+landing.size.y/2:0
+ const extension=-290-end
+ coast.position.y=level-3.5
  seaPlane(coast)
  const ridges=[
   [-146,-110,38,48,128],[-356,-313,207,156,242],[-295,5,151,118,148],
@@ -23,26 +27,31 @@ export function facilities(root:T.Group,b:Batch,art:Stencils){
   [148,-496,111,68,79],[251,-342,103,63,88],[410,-165,176,151,146],
   [427,37,142,208,184],[99,231,177,92,106],[-99,159,109,121,79]
  ]
- for(const [x,z,w,h,d] of ridges)islet(district,x,z,w,h,d,r)
- for(let i=0;i<66;i++){
+ for(const [x,z,w,h,d] of ridges)islet(district,x,z<-290?z-extension:z,w,h,d,r)
+ for(let i=0;i<66+extension/4.9;i++){
   const x=-72-r()*19,z=26-4.9*i
-  grove(district,v(x,2,z),r,1.4+r()*1.45,i%4>0)
+  grove(district,v(x,2-level,z),r,1.4+r()*1.45,i%4>0)
  }
- for(let i=0;i<19;i++)grove(district,v(47-i*5,2,-315-r()*8),r,1+r(),i%3===1)
+ for(let i=0;i<19;i++)grove(district,v(47-i*5,2-level,end-25-r()*8),r,1+r(),i%3===1)
  district.add(coast,finish(),'Industrial headland')
  root.add(coast)
  const put=(x:number,y:number,z:number,w:number,h:number,d:number,color:number)=>b.piece(v(x,y,z),w,h,d,color)
- put(-72,-2,-123,45,4,330,0x928470)
- put(55,-2,-125,11,4,330,0xa39886)
- put(133,-2,-175,37,4,261,0x968c80)
- for(const [x,z,yaw] of [[128,-79,1.5],[132,-129,1.1],[135,-192,1.25],[125,-270,.85],[46,-310,.91],[-46,-307,-2.21]])dockCrane(b,v(x,0,z),yaw)
+ const mid=level/2-2,height=4-level
+ put(-72,mid,-123-extension/2,45,height,330+extension,0x928470)
+ put(55,mid,-125-extension/2,11,height,330+extension,0xa39886)
+ put(133,mid,-175,37,height,261,0x968c80)
+ if(landing){
+  // Close the seam between the 96 m wide upper slab and the quay.
+  for(const k of [-1,1])put(48.75*k,mid,-47,1.51,height,174,0x928470)
+ }
+ for(const [x,z,yaw] of [[128,-79,1.5],[132,-129,1.1],[135,-192,1.25],[125,-270,.85],[46,end-20,.91],[-46,end-17,-2.21]])dockCrane(b,v(x,0,z),yaw)
  for(let i=0;i<48;i++){
   const x=121+i%3*6,z=-73-Math.floor(i/3)*13
   const h=2.6*(1+Math.floor(r()*4))
   put(x,h/2,z,3,h,11.9,[0x9d592c,0x244d62,0xb14b26,0xc68f43][i%4])
   for(const s of [-1,1])put(x-1.51,h/2,z+s*5.81,.09,h,.15,oxford)
  }
- for(const z of [-2,-28,-55,-107,-134,-161,-194,-221,-264]){
+ for(const z of [-2,-28,-55,-107,-134,-161,-194,-221,-264,...(landing?[-291,-318,-367,-394]:[])]){
   const {piece:p}=b.local(v(-67,0,z),H)
   const trim=z===-28||z===-107?red:jade
   const h=7+Math.floor(3*r())
@@ -71,8 +80,31 @@ export function facilities(root:T.Group,b:Batch,art:Stencils){
    p(x,4.71,10.76,5,.15,.14,0xffefbc)
    p(x,h+.79,1.51,3.8,1,2.6,silver)
    p(x,h+1.26,1.51,3.94,.17,2.76,oxford)
+   if(!landing||z>-107||z<-264)continue
+   // Louvered service roof. Fans, weather cowls and extraction ducts
+   // are most visible when the dolly rises beside the airborne car.
+   p(x,h+.8,2.83,3.42,.63,.08,glass)
+   for(let j=0;j<4;j++)p(x,h+.57+j*.154,2.9,3.46,.043,.157,0x566774,0,.28)
+   for(const k of [-1,1]){
+    p(x+k*.891,h+1.41,1.52,1.48,.181,1.48,black,0,0,0,'barrel')
+    p(x+k*.891,h+1.495,1.52,1.21,.123,1.21,0x48616a,0,0,0,'barrel')
+    for(const a of [0,1.05,2.1])p(x+k*.891,h+1.564,1.52,1.17,.042,.176,silver,a)
+    p(x+k*.891,h+1.593,1.52,.31,.091,.31,oxford,0,0,0,'barrel')
+   }
+   // Parking guides and a row of inspection lines within each open bay.
+   for(const k of [-1,1])p(x+3.49*k,.012,12.74,.106,.02,6.86,0xcdad70)
+   p(x,.013,14.32,6.82,.02,.103,chalk)
+   p(x,1.09,9.407,.38,1.98,.066,silver)
+   p(x,1.11,9.45,.19,.48,.043,oxford)
+   p(x,1.39,9.48,.17,.095,.071,red)
+   if(n===0){
+    p(-5.93,h+.58,3.19,5.17,.68,.84,silver)
+    p(-8.19,h+1.65,3.19,1.11,2.44,1.11,glass,0,0,0,'barrel')
+    p(-8.19,h+2.57,3.19,1.19,.43,1.19,red,0,0,0,'barrel')
+    p(-8.19,h+2.93,3.19,1.27,.15,1.27,black,0,0,0,'barrel')
+   }
   }
-  if(h>7)art.wall('#STRΛKE   //   WORKS',-57.72,h-1.43,z,16,1.15,H)
+  if(h>7)art.wall('#STRΛKE   //   WORKS',-57.36,h-1.43,z,16,1.15,H)
  }
  // Cantilevered timing lounge, roof aerials and mesh-fronted walkway.
  for(const z of [-80,-242]){
@@ -101,7 +133,7 @@ export function facilities(root:T.Group,b:Batch,art:Stencils){
   }
  }
  // Alternating banks of stadium lamps and survey flags on the windward fence.
- for(const side of [-1,1])for(let i=0;i<10;i++){
+ for(const side of [-1,1])for(let i=0;i<10+Math.floor(extension/31.5);i++){
   const z=21-31.5*i
   const {piece:p,at}=b.local(v(side*52.6,0,z),-side*H)
   p(0,6.6,0,.34,13.2,.34,oxford,0,0,0,'barrel')
@@ -121,17 +153,17 @@ export function facilities(root:T.Group,b:Batch,art:Stencils){
   }
  }
  // Run-off backstop, measuring tower and dense row of parallel energy-absorbing modules.
- put(0,-1,-305,118,2,30,silver)
- put(0,5,-303,86,10,15,oxford)
+ put(0,level/2-1,end-15,118,2-level,30,silver)
+ put(0,5,end-13,86,10,15,oxford)
  for(let i=-13;i<=13;i++){
-  put(i*3.1,6.3,-295.41,2.95,4.8,1.02,i%5===0?0x658389:glass)
-  put(i*3.1,9.3,-295.1,3,.71,.74,i%3===0?chalk:red)
+  put(i*3.1,6.3,end-5.41,2.95,4.8,1.02,i%5===0?0x658389:glass)
+  put(i*3.1,9.3,end-5.1,3,.71,.74,i%3===0?chalk:red)
  }
- put(0,10.2,-303,88,.42,20,chalk)
- art.wall('#TIDEBREAK     //     PROVING   GROUND',0,6.2,-294.86,36,4.4)
+ put(0,10.2,end-13,88,.42,20,chalk)
+ art.wall('#TIDEBREAK     //     PROVING   GROUND',0,6.2,end-4.86,36,4.4)
  for(const s of [-1,1])for(let i=0;i<12;i++){
-  put(s*(18+2*i),4.74,-294.32,1.94,5.96,.43,i%6===0?red:glass)
-  put(s*(18+2*i),3.23,-294.02,1.95,.09,.2,chalk)
-  put(s*(18+2*i),6.23,-294.02,1.95,.09,.2,chalk)
+  put(s*(18+2*i),4.74,end-4.32,1.94,5.96,.43,i%6===0?red:glass)
+  put(s*(18+2*i),3.23,end-4.02,1.95,.09,.2,chalk)
+  put(s*(18+2*i),6.23,end-4.02,1.95,.09,.2,chalk)
  }
 }

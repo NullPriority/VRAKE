@@ -1,6 +1,6 @@
 import { HZ } from '../contracts'
 export const profile={
-  id:'strake-rail-v5', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  id:'strake-rail-v6', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
   hz:HZ, substeps:2, iterations:6, pgs:1,
   massKg:{cell:850,corner:100,total:1250},
   // This allocation is included in the original 100 kg carrier, never added on top.

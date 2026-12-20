@@ -64,11 +64,15 @@ export function interior(m:Part){
  const bolster=(a:number,z:number)=>scale(centerHead,a).map(([x,y]):P=>[x,y,z])
  m.solid('seat',bolster(.92,.86),bolster(1,.948))
  m.solid('soft',bolster(1,.948),bolster(.84,.98))
- m.box('graphite',[0,.505,-.424],[1.382,.156,.938])
+ // Keep the rigid front footwell inside a full-depth lateral intrusion.
+ // The formed side pads below bend with the door.
+ m.box('graphite',[0,.505,-.424],[1.029,.156,.938])
  bench(m)
  m.box('soft',[0,.946,1.203],[1.352,.124,.616])
  for(const s of [-1,1]){
-  m.box('seat',[s*.681,.701,-.368],[.093,.464,1.05])
+  // Use a formed door pad rather than a flat cuboid. Its support points
+  // follow the same lateral intrusion as the exterior skin.
+  m.grid('seat',18,14,(u,v)=>[s*(.703+.016*Math.sin(v*Math.PI)),.32+.622*v,-.891+1.05*u])
   for(const [a,b] of [[-.985,.175],[.826,1.5]]){
   m.grid('soft',14,2,(u,v)=>{
    const z=lerp(a,b,u)

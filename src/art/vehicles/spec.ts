@@ -1,6 +1,6 @@
 /** All length inputs in meters, Y-up. Pivots in the ground datum frame. */
 export const strake = {
- id:'strake-s4', revision:'strake-s4-r06', schema:1, nominal:{length:4.50,width:1.82,height:1.46},
+ id:'strake-s4', revision:'strake-s4-r07', schema:1, nominal:{length:4.50,width:1.82,height:1.46},
  wheelbase:2.70,track:1.56, tireRadius:.375, tireWidth:.225,
  socketY:.71, taxiStation:.17, taxiMountX:.345,
  wheels:['fl','fr','rl','rr'] as const,

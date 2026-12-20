@@ -10,6 +10,7 @@ import {ground} from '../../surfaces'
 import {Batch,breakable,label} from './kit'
 import {surfaces} from './modules/surfacing'
 import {avenue} from './endless/avenue'
+import {mountTraffic} from '../../flow/render'
 
 /** Materials baked specifically for a district retire with its geometry.
  * The small shared road palette lives as long as the streaming environment. */
@@ -95,10 +96,12 @@ export function createDownhill(track:Track):Environment{
   cancel()
  }
  load((track as Track&{startStage?:number}).startStage??0)
+ const fleet=mountTraffic(root,track.solids)
  return {
   root,
-  apply({car,hud}:Snapshot){
+  apply({car,hud,traffic}:Snapshot){
    load(hud.stage??0)
+   fleet.apply(traffic,hud.tick)
    if(hud.service?.phase==='alighting')warm()
    guide.apply(car,hud)
    for(const [id,{district,props}] of parts){
@@ -112,6 +115,7 @@ export function createDownhill(track:Track):Environment{
   },
   dispose(){
    cancel()
+   fleet.dispose()
    discard(root,shared)
    const maps=new Set<T.Texture>()
    for(const m of [...Object.values(palette),...Object.values(coast)]){

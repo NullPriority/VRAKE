@@ -2,6 +2,8 @@ import * as T from 'three/webgpu'
 import type {Sedan} from '../../assets'
 import type { Car } from '../../contracts'
 import { bindCrush, displacement } from '../../vehicle-visual/crush'
+import {Contacts,sections} from '../../vehicle-visual/sections'
+import {bindFractures} from '../../vehicle-visual/fractures'
 import { body } from './body'
 import { cabin } from './cabin'
 import { fascias } from './fascia'
@@ -10,6 +12,7 @@ import { type Add, paint, Part } from './forge'
 import { center, side, strake } from './spec'
 import { wheel } from './wheel'
 import { scars, tornMount } from './damage'
+import {fractures} from './fractures'
 import {bounded,hinge,swing} from '../../passengers/door'
 export { strake } from './spec'
 
@@ -44,6 +47,7 @@ export function createSedan():Sedan{
  const doors=body(add)
  fascias(add)
  cabin(add,doors)
+ const cracked=fractures(add)
  floor(add)
  const scarIds=strake.wheels.map((tag,i)=>{
   const id='scars_'+tag
@@ -57,7 +61,7 @@ export function createSedan():Sedan{
   const name=side<0?'left':'right'
   const pin=group('hinge_rear_'+name,chassis)
   pin.position.copy(hinge(side))
-  for(const id of ['door_rear_'+name,'glass_door_rear_'+name]){
+  for(const id of ['door_rear_'+name,'glass_door_rear_'+name,'fractures_door_rear_'+name]){
    const part=parts[id]
    part.position.sub(pin.position)
    pin.add(part)
@@ -115,31 +119,59 @@ export function createSedan():Sedan{
  const shifts=wheels.map(()=>new T.Vector3())
  const shift=new T.Vector3()
  const last=[0,0,0,0]
- function setDamage(damage:number[],rails?:Car['rails']){
-  let dirty=0,active=0
+ const retained=Array<number>(sections).fill(0)
+ const contacts=new Contacts()
+ const updateFractures=bindFractures(root)
+ let legacy=true
+ const glazing=cracked(parts)
+ glazing(retained)
+ function setDamage(damage:number[],rails?:Car['rails'],states?:number[],dents?:Car['dents']){
+  let dirty=contacts.set(dents),active=contacts.active
+  for(let i=0;i<sections;i++){
+   const depth=bounded(states?.[i]??0)
+   const bit=1<<(i+4)
+   if(depth!==retained[i]){
+    retained[i]=depth
+    dirty|=bit
+   }
+   if(depth>0)active|=bit
+  }
   for(let i=0;i<4;i++){
    const {socket,restMount,scuffs}=wheels[i]
-   scuffs.visible=damage[i]>=.23
+   // The authored corner decals include lamp cracks and a deck scrape.
+   // Reserve the complete cluster for severe crush or the old probe.
+   const threshold=contacts.hits[i].length ? .74 : .23
+   scuffs.visible=Math.max(damage[i],retained[i])>=threshold
    displacement(shift,i,damage[i],rails)
    socket.position.copy(restMount).add(shift)
    // Preserve exact socket locations. Avoid re-uploading dense paint and
    // chassis buffers for elastic motions under two millimeters.
    if(damage[i]===0&&shift.lengthSq()<4e-6)shift.set(0,0,0)
    const moved=shift.distanceToSquared(shifts[i])>=4e-6
-   if(moved||last[i]!==damage[i]||(!rails&&shifts[i].lengthSq()>0)){
+   if(moved||last[i]!==damage[i]||(!shift.lengthSq()&&shifts[i].lengthSq()>0)){
     shifts[i].copy(shift)
     last[i]=damage[i]
     dirty|=1<<i
    }
    if(shifts[i].lengthSq()>0||damage[i]>0)active|=1<<i
   }
-  if(dirty)for(const binding of bindings)binding?.(dirty,active,shifts,damage)
+  if(legacy!==(dents===undefined)||(legacy&&(dirty>>4))){
+   legacy=dents===undefined
+   glazing(legacy?retained:Array<number>(sections).fill(0))
+  }
+  if(dirty)for(const binding of bindings)binding?.(dirty,active,shifts,damage,retained,contacts)
  }
  return {
   root,debris,parts,revision:strake.revision,
   door(side,fraction){pivots[side<0?0:1].rotation.y=side*swing*bounded(fraction)},
   taxi(active){parts.taxi_sign.visible=active;if(!active)close()},
-  probe(amount){close();ownership();setDamage([T.MathUtils.clamp(amount,0,1),0,0,0])},
+  probe(amount){
+   close()
+   ownership()
+   updateFractures.clear()
+   const d=bounded(amount)
+   setDamage([d,0,0,0],undefined,[d,0,0,0,.61*d,0,.74*d,0,.55*d,0,0,0,0,.79*d])
+  },
   apply(car){
    root.position.copy(car.p)
    root.quaternion.copy(car.q)
@@ -150,11 +182,15 @@ export function createSedan():Sedan{
     pose.rotation.set(0,state.steer,state.failed?side(i)*.28:0,'YXZ')
     spin.rotation.x=disc.rotation.x=state.spin
    }
-   setDamage(car.damage,car.rails)
+   setDamage(car.damage,car.rails,car.sections,car.dents)
+   updateFractures(car)
   },
   dispose(){
    for(const mesh of meshes)mesh.geometry.dispose()
-   for(const material of materials.values())material.dispose()
+   for(const material of materials.values()){
+    if(material instanceof T.MeshPhysicalNodeMaterial)material.map?.dispose()
+    material.dispose()
+   }
    root.removeFromParent()
    debris.removeFromParent()
    debris.clear()

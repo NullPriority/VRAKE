@@ -30,14 +30,18 @@ const belt=spline([[-1.994,.79],[-1.739,.838],[-1.35,.868],[-.71,.874],[0,.881],
 const section=spline([[.15,.81],[.169,.836],[.227,.854],[.237,.851],[.245,.845],[.31,.845],[.443,.852],[.56,.851],[.69,.854],[.78,.861],[.82,.862],[.887,.856],[.975,.837]])
 export function sideX(y:number,z:number){
  const q=Math.abs(z)
- const waist=.018*smooth(.37,.61,y)*(1-smooth(.71,.855,y))*(1-smooth(.67,1.19,q))
+ const waist=.014*smooth(.37,.61,y)*(1-smooth(.71,.855,y))*(1-smooth(.67,1.19,q))
  const recess=smooth(.44,.903,q)
  const contour=y-.014*recess
- const groove=.014*smooth(.283,.43,contour)*(1-smooth(.455,.51,contour))*(1-smooth(.43,.983,q))
- const flare=.026*(1-smooth(.071,.59,arch(z)))*smooth(.47,.835,y)
+ // Two die lines. A short, sharp reverse below the handle dissolves
+ // into the quarter bulge. The recessed scallop rises towards the rear.
+ const line=y-.643-.028*z+.084*smooth(.28,.986,z)
+ const press=.016*smooth(-.13,.003,line)*(1-smooth(.006,.107,line))*(1-smooth(.43,.9,q))
+ const groove=.024*smooth(.27,.395,contour)*(1-smooth(.403,.481,contour))*(1-smooth(.41,.883,q))
+ const flare=.034*(1-smooth(.121,.67,arch(z)))*smooth(.505,.858,y)
  const corner=smooth(1.746,seam,q)
  const endSection=section(y)-.008*smooth(.36,.66,y)+.008*smooth(.743,.895,y)
- return lerp(section(y)-waist+groove+flare,endSection,corner)
+ return lerp(section(y)-waist+groove+flare+press,endSection,corner)
 }
 export function crown(x:number,z:number){
  const s=Math.abs(x)/.68
@@ -45,7 +49,7 @@ export function crown(x:number,z:number){
  const height=smooth(-2.25,-2.038,z)*(1-smooth(-1.185,-.985,z))
  const channel=smooth(ridge-.131,ridge+.003,s)*(1-smooth(ridge+.025,ridge+.268,s))
  const sweep=.024*(1-smooth(-2.25,-2.036,z))*(1-s*s)**2
- return deck(z)+.026*(1-s*s)-sweep+height*(.034*channel-.021*smooth(0,ridge,s)*(1-s))
+ return deck(z)+.026*(1-s*s)-sweep+height*(.042*channel-.031*smooth(0,ridge,s)*(1-s))
 }
 // Continue the shoulder to the light aperture in physical Z. The end arc
 // narrows toward its lateral tip. Invert the longitudinal hood guide before
@@ -73,13 +77,13 @@ export function shoulderEnd(t:number,s:number):P{
 // One continuous side skin. The section runs down from the sill of the cabin,
 // through the shoulder, into the cut steel return of the wheelhouse.
 const axle=1.35, inner=.417, outer=.524, wellY=.429
-const lobe=spline([[inner,1],[.422,1.012],[.439,1.011],[.447,.995],[.452,.96],[.484,.35],[.502,.115],[outer,0]])
+const lobe=spline([[inner,.975],[.422,1.004],[.439,1.011],[.447,1.004],[.452,.99],[.484,.497],[.502,.178],[.516,.036],[outer,0]])
 const lip=[inner,.421,.43,.441,.447,.452,.462,.475,.488,.5,.509,.516,outer]
 function shellX(y:number,z:number){
  const level=belt(z), h=Math.max(0,(y-level)/(deck(z)-level))
  const body=y<=level ? sideX(y,z) : .68+(sideX(y,z)-.68)*Math.sqrt(Math.max(0,1-h**2.32))
  const r=Math.hypot(arch(z),Math.max(0,y-wellY))
- const flare=.961-.075*(1-smooth(.168,.708,y))
+ const flare=.961-.096*(1-smooth(.155,.686,y))
  return lerp(body,flare,lobe(r))
 }
 const relief=(z:number)=>z>0?.039:.009
@@ -121,10 +125,22 @@ function well(part:Part,s:number,a:number){
  const n=40
  const steps=[-.2,-.18,-.136,-.1,-.045,...samples(n,u=>u),1.045,1.1,1.136,1.18,1.2]
  const arc=(v:number)=>steps[Math.round(v*(steps.length-1))]
+ const lipStart=part.positions.length
  part.grid('petrol',lip.length-1,steps.length-1,(u,v)=>{
   const [z,y]=at(lip[Math.round(u*(lip.length-1))],arc(v))
   return skin(s,z,y)
  })
+ blend(part,s,lipStart)
+ for(const k of [-1,1]){
+  part.grid('trim',lip.length-1,5,(u,v)=>{
+   const z=a+k*lip[Math.round(u*(lip.length-1))]
+   return skin(s,z,.15+.088*v,.002)
+  })
+  part.grid('steel',lip.length-1,1,(u,v)=>{
+   const z=a+k*lip[Math.round(u*(lip.length-1))]
+   return skin(s,z,.232+.002*v,.003)
+  })
+ }
  // The outer lip folds down. Inside the flare the liner rises again to allow
  // the steered tire to sweep up at full compression.
  const liner=linerRings(a)
@@ -135,6 +151,12 @@ function well(part:Part,s:number,a:number){
   return [s*Math.min(x,shellX(y,z)),y+Math.max(0,f)*(h-.846),z+(z-a)*(rim-inner)*(1-u)/inner]
  }
  part.grid('black',liner.length-1,steps.length-1,linerPoint)
+ // Rolled shadow return. Catch the light on the last millimetre of
+ // enamel above the textured rubber bead, clear of the tire sweep.
+ part.grid('graphite',2,steps.length-1,(u,v)=>{
+  const [z,y]=at(inner+u*.005,arc(v))
+  return skin(s,z,y,.0009+Math.sin(Math.PI*u)*.0011)
+ })
  part.grid('black',1,steps.length-1,(u,v)=>{
   const [x,y,z]=linerPoint(0,v)
   return [x,lerp(y,.157,u),z]
@@ -158,7 +180,7 @@ function well(part:Part,s:number,a:number){
 
 function panel(part:Part,s:number,z0:number,z1:number,n:number,sill=part){
  const first=part.positions.length
- const bands=[.15,.157,.168,.192,.219,.229,.238,.245,.277,.309,.352,.383,.411,.432,.443,.455,.461,.473,.491,.515,.572,.624,.692,.754,.797,.836,.856,.87,.895]
+ const bands=[.15,.157,.168,.192,.219,.229,.238,.245,.277,.309,.352,.383,.395,.405,.426,.442,.46,.473,.491,.515,.572,.596,.613,.634,.65,.669,.692,.72,.754,.797,.836,.856,.87,.895]
  const at=(u:number)=>lerp(z0,z1,u)
  for(const [f,start,end] of [['trim',0,6],['petrol',6,bands.length-1]] as const){
   const owner=f==='trim'?sill:part
@@ -229,25 +251,37 @@ function graphics(core:Part,s:number,rear:Part){
 function details(front:Part,rear:Part,fender:Part,quarter:Part,s:number){
  const pt=(z:number,y:number,d=.003):P=>skin(s,z,y,d)
  const digit=(x:number,y:number):P=>pt(-.493-s*(x+.198*(y-.081)),y+.611,.0047)
- const zero=(w:number,h:number,r:number)=>rect(-.1,.107,w,h,r).map(([x,y])=>digit(x,y))
+ // Subdivide the vertical strokes so the vinyl hugs the waist crease
+ // and the door's impact pocket, even when fully collapsed.
+ const zero=(w:number,h:number,r:number)=>{
+  const path=rect(-.1,.107,w,h,r)
+  return path.flatMap(([x,y],i)=>{
+   const [a,b]=path[(i+1)%path.length]
+   return samples(8,t=>digit(lerp(x,a,t),lerp(y,b,t))).slice(0,-1)
+  })
+ }
  front.loft('cream',zero(.149,.214,.048),zero(.078,.152,.022))
  const bar=(x0:number,y0:number,x1:number,y1:number,w:number)=>{
-  front.grid('cream',1,6,(u,v)=>digit(lerp(x0,x1,v)+w*u,lerp(y0,y1,v)))
+  front.grid('cream',2,14,(u,v)=>digit(lerp(x0,x1,v)+w*u,lerp(y0,y1,v)))
  }
  bar(.109,0,.109,.214,.037)
  bar(.013,.085,.108,.214,.037)
- front.grid('cream',4,1,(u,v)=>digit(.013+.161*u,.052+.033*v))
+ front.grid('cream',9,3,(u,v)=>digit(.013+.161*u,.052+.033*v))
  // Recesses, shadow seals and brushed pull levers.
  for(const [part,z] of [[front,.031],[rear,.718]] as const){
   const y=.825
-  const pocket=rect(z,y,.117,.066,.024)
-  part.face('graphite',pocket.map(([u,v])=>pt(u,v,.006)))
+  const pocket=rect(z,y,.129,.082,.026)
+  part.loft('petrol',scale(pocket,1.13,1.14).map(([u,v])=>pt(u,v,.001)),pocket.map(([u,v])=>pt(u,v,.007)))
+  part.loft('graphite',pocket.map(([u,v])=>pt(u,v,.007)),scale(pocket,.78).map(([u,v])=>pt(u,v,.002)))
+  part.face('black',scale(pocket,.78).map(([u,v])=>pt(u,v,.002)))
   const handle=rect(z,y+.003,.176,.032,.012)
   const shell=(w:number,h:number,d:number)=>scale(handle,w,h).map(([u,v])=>pt(u,v,d))
   part.loft('graphite',shell(.9,.86,-.004),shell(1,1,.022))
   part.loft('aluminum',shell(1,1,.022),shell(.96,.83,.032))
   part.face('steel',shell(.96,.83,.032))
   part.face('aluminum',rect(z+.011,y+.007,.148,.01,.004).map(([u,v])=>pt(u,v,.0328)))
+  part.face('graphite',rect(z-.054,y+.003,.003,.028,.001).map(([u,v])=>pt(u,v,.0336)))
+  if(s<0&&part===front)part.face('graphite',rect(z-.068,y+.003,.012,.012,.006).map(([u,v])=>pt(u,v,.034)))
  }
  const seamAt=(part:Part,z:number,low:number,shift:number)=>{
   const d=belt(z)
@@ -257,7 +291,8 @@ function details(front:Part,rear:Part,fender:Part,quarter:Part,s:number){
    return pt(lineZ,y,.002)
   })
   line.push(...samples(12,u=>shoulder(s,z,1-u)).slice(1))
-  part.tube('black',line,.0031,5)
+  part.tube('black',line,.0041,5)
+  part.tube('petrol',line.map(([x,y,v])=>[x,y,v-.006]),.0025,4)
  }
  seamAt(front,-.766,.15,0)
  seamAt(rear,.175,.238,0)
@@ -335,15 +370,23 @@ function boot(lid:Part){
   const x=(u*2-1)*.68,z=lerp(1.5,2.25,v)
   return [x,crown(x,z),skinZ(x,z)]
  })
- const profile:UV[]=[[2.007,-.003],[2.048,.009],[2.112,.035],[2.169,.064],[2.18,.064],[2.184,.06],[2.174,.018],[2.164,0]]
+ const profile:UV[]=[[1.987,-.003],[2.008,.004],[2.048,.013],[2.112,.042],[2.169,.067],[2.18,.067],[2.187,.064],[2.19,.057],[2.179,.027],[2.175,.017],[2.182,.009],[2.184,-.002]]
  const lip=(u:number,v:number):P=>{
   const a=2*u-1
-  const [c,h]=profile[Math.round(v*(profile.length-1))]
-  const x=.648*a,z=c-.033*a**4
-  return [x,crown(x,z)+h*(1-.29*a**10),skinZ(x,z)]
+  const i=Math.min(Math.floor(v),profile.length-2)
+  const [c,h]=profile[i].map((value,j)=>lerp(value,profile[i+1][j],v-i))
+  const x=.667*a,z=c-.044*a**4
+  return [x,crown(x,z)+h*(1-.16*a**10),skinZ(x,z)]
  }
- lid.grid('cream',32,profile.length-1,lip)
- for(const u of [0,1])lid.face('cream',samples(profile.length-1,v=>lip(u,v)))
+ // The front flange gets intermediate samples, otherwise the spoiler
+ // bridges through a folded rear deck when the trunk is pushed upward.
+ const count=profile.length-1+12
+ lid.grid('cream',32,count,(u,v)=>{
+  const j=Math.round(v*count)
+  return lip(u,j<=16?j/4:j-12)
+ })
+ lid.tube('graphite',samples(32,u=>lip(u,10)),.003,4)
+ for(const u of [0,1])lid.face('cream',profile.map((_,i)=>lip(u,i)))
 }
 
 export function body(add:Add){

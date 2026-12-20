@@ -42,5 +42,6 @@ try{
  const report={source,chrome:browser.version(),platform:process.platform,environment,failures,...measurements,
   note:'BROWSER_ASSET and AUTHORED_DEFORMATION. Headless RAF intervals include synchronization, scene, presentation and other GPU activity. Probe timings include UI and CPU mesh updates. No physics and no GPU duration query.'}
  console.log(report.chrome,report.environment.adapter,report.facts.revision,JSON.stringify(report.reports))
- await writeFile('docs/work/evidence/vehicle/'+report.facts.revision+'-timing.json',JSON.stringify(report,null,2)+'\n')
+ const dir=process.argv[2]||'docs/work/evidence/vehicle'
+ await writeFile(dir+'/'+report.facts.revision+'-timing.json',JSON.stringify(report,null,2)+'\n')
 }finally{await browser.close()}

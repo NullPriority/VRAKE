@@ -15,12 +15,12 @@ export class Contacts {
   readonly pairs=new Map<string,Episode>()
   readonly candidates=new Map<string,Candidate>()
   substep=0
-  observe(part:string,id:string,speed:number,point:V,impulse:number,direct=true){
+  observe(part:string,id:string,speed:number,point:V,impulse:number,direct=true,normal?:V,relative?:V,breakaway=false){
     const key=part+'/'+id
     const candidate=Math.floor(Math.max(0,speed)*1000+.5)
     if (!Number.isFinite(candidate)) throw Error('Invalid impact velocity')
     const old=this.candidates.get(key)
-    if(!old || old.speed<candidate) this.candidates.set(key,{id,part,substep:this.substep,speed:candidate,point,impulse,direct})
+    if(!old || old.speed<candidate) this.candidates.set(key,{id,part,substep:this.substep,speed:candidate,point,impulse,direct,normal,relative,breakaway})
     if(!this.pairs.has(key)) this.pairs.set(key,{emitted:0,quiet:0,absent:0,peak:0,sequence:0,active:false})
   }
   reduce(tick=0){

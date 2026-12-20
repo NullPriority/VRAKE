@@ -1,9 +1,8 @@
 import { neutral,HZ,type Actions,type Car,type Solid,type V } from '../../src/contracts'
 import {decode,encode} from '../../src/codec'
-import {createPhysics} from '../../src/sim'
-import {createRules,createTrack} from '../../src/world'
+import {Run} from '../../src/run'
 import {at,location,v,direction,distance,type Streets} from '../../src/world/streets'
-import {forward} from '../../src/modes/style'
+import {forward,rotation} from '../../src/modes/style'
 const clip=(n:number,min=0)=>Math.max(min,Math.min(1,n))
 
 // Needle Point pace notes: [station in metres, desired offset to right].
@@ -11,14 +10,16 @@ const clip=(n:number,min=0)=>Math.max(min,Math.min(1,n))
 // drift controller, traffic and gate checks run in the browser and headless.
 const line=[
   [18,0],[45,0],[86,3.56],[103,3.56],[158,.25],[185,.6],[211,.6],
-  [242,.2],[282,-.3],[325,-.45],[357,.55],[423,-2.8],[469,-2.8],
-  [490,.75],[525,.45],[550,0],[590,.7],[628,-.7],[655,-.2],
-  [712,-4.02],[806,-4.02],[852,.4],[916,-.4],[965,.3],[1040,1.65],
-  [1085,1.65],[1123,0],[1300,0],[1600,0]
+  [242,.63],[277,-2.1],[307,-2.1],[336,0],[357,.55],[414,.2],[454,-2.8],[469,-2.8],
+  [490,.75],[525,1.35],[537,1.35],[563,-1.9],[590,-1.9],[628,-.7],[655,.5],
+  [690,1.15],[726,-4.02],[796,-4.02],[841,.89],[866,.89],[916,-.4],[965,.3],[1020,-2.1],
+  [1075,-2.1],[1123,0],[1250,0],[1290,-1.9],[1390,-1.9],[1480,-.5],[1600,-.5]
 ]
 export const safeLine=[
-  [18,0],[53,0],[91,3.2],[134,3.2],[168,0],[355,0],[400,-3.8],[474,-3.8],
-  [496,0],[682,0],[735,2.2],[799,2.2],[827,0],[935,0],[990,1.86],[1090,1.86],[1132,0],[1700,0]
+  [18,0],[53,0],[91,3.2],[134,3.2],[168,0],[212,1],[251,1],[290,-2.3],[364,-2.3],
+  [398,1],[442,1],[485,1.5],[537,1.5],[581,-1.9],[628,-1.9],[662,2.4],
+  [702,2.4],[735,.65],[793,.65],[833,2.4],[875,0],[995,0],[1035,-2.2],[1145,-2.2],
+  [1190,0],[1240,0],[1310,-2.2],[1430,-2.2],[1700,-1]
 ]
 function lane(s:number,trace:number[][]){
   for(let i=1;i<trace.length;i++){
@@ -30,10 +31,10 @@ function lane(s:number,trace:number[][]){
 // Distances in metres, normalized steering and throttle, optional rear lock.
 // Preload the right wheels by feinting left before the right hairpin.
 const entries:[start:number,end:number,steer:number,throttle:number,lock:boolean][]=[
-  [147,155,.837,.55,true], [241,247,-.7533,.55,true], [337,343.5,.7254,.5,true],
+  [147,155,.837,.55,true], [241,248,-.84,.55,true], [337,341.7,.68,.5,true],
   [477,482,-.8,.28,false], [482,494,.98,.58,false],
-  [596,603.5,-.7626,.52,true], [840,847.85,-.6696,.54,true], [929,934,.7998,.45,true],
-  [1114,1120,.7626,.5,true], [1289,1299.25,-.744,.52,true]
+  [596,601.5,-.69,.52,true], [929,933,.76,.45,true],
+  [1114,1121.1,.82,.5,true], [1289,1296,-.68,.52,true]
 ]
 const tuning={
   accel:8.4,loose:7.5,decel:7,look:.68,gain:3.35,damping:.16,
@@ -138,7 +139,7 @@ function footprint(c:Car|Solid){
 }
 // Closest horizontal distance of the nominal body rectangles. The physical
 // contact stream is reported separately because the chassis uses multiple hulls.
-function gap(a:Car,b:Solid){
+export function gap(a:Car,b:Solid){
   const one=footprint(a),two=footprint(b)
   function separation(l:typeof one,r:typeof one){
     const x=l.p.x-r.p.x,z=l.p.z-r.p.z
@@ -160,8 +161,8 @@ function gap(a:Car,b:Solid){
   return Math.min(corner(one,two),corner(two,one))
 }
 export async function measure(mode:'descent'|'fare',avoid:boolean|'tour'=true){
-  const t=createTrack(mode),sim=await createPhysics(t),rules=createRules(t)
-  let c=sim.read(),hud=rules.initial()
+  const run=await Run.start(mode),t=run.track as Streets
+  let {car:c,hud}=run.frame
   const record=[]
   const nearest:Record<string,{tick:number;gap:number;p:V;traffic:V;speed:number;station:number}>={}
   const impacts:{tick:number;id:string;speed:number}[]=[]
@@ -173,12 +174,11 @@ export async function measure(mode:'descent'|'fare',avoid:boolean|'tour'=true){
   let maxSlip=0,air=0,longestAir=0,topSpeed=0,drift=0,longestDrift=0,rollDeg=0
   for(let i=0;i<hud.limit;i++){
     const a=decode(encode(pilot(t,c,i,avoid)))
-    const pre=rules.before?.(c,a,sim.traffic?.())
-    if(pre?.recover)sim.recover(pre.recover)
-    c=sim.step(pre?.neutral?neutral():a,rules.traffic(i+1))
-    const response=rules.advance(c,a)
-    hud=response.hud
-    if(response.refill)sim.refill()
+    const before=c,previous=hud
+    const frame=run.step(a)
+    c=frame.car
+    hud=frame.hud
+    const delivery=hud.deliveries!==previous.deliveries
     const path=location(t,c.p)
     maxAcross=Math.max(maxAcross,Math.abs(path.across))
     for(const name of ['kick','clamp','trim'] as const)if(a[name]&&!c.tools[name])tools.push({tick:i+1,name,station:n(path.s)})
@@ -199,7 +199,7 @@ export async function measure(mode:'descent'|'fare',avoid:boolean|'tour'=true){
     if(c.speed>8&&!c.airborne)maxSlip=Math.max(maxSlip,slip)
     air=c.airborne?air+1:0
     if(c.airborne){
-      rollDeg+=(c.omega.x*f.x+c.omega.y*f.y+c.omega.z*f.z)*180/(Math.PI*HZ)
+      rollDeg+=rotation(before.q,c.q).roll*180/Math.PI
       if(process.env.FLIGHT&&i%12===0)console.log('AIR',i,path.s.toFixed(2),rollDeg.toFixed(1),f.y.toFixed(2))
     }
     longestAir=Math.max(air,longestAir)
@@ -207,11 +207,11 @@ export async function measure(mode:'descent'|'fare',avoid:boolean|'tour'=true){
     longestDrift=Math.max(drift,longestDrift)
     topSpeed=Math.max(topSpeed,c.speed)
     for(const x of c.impacts)if(x.direct)impacts.push({tick:i+1,id:x.id,speed:x.speed})
-    for(const s of sim.traffic?.()??[])if(distance(c.p,s.p)<20){
+    for(const s of frame.traffic)if(distance(c.p,s.p)<20){
       const d=gap(c,s)
       if(!nearest[s.id]||d<nearest[s.id].gap)nearest[s.id]={tick:i+1,gap:d,p:c.p,traffic:s.p,speed:c.speed,station:path.s}
     }
-    if(i%Number(process.env.STEP??HZ)===0||hud.status!=='driving'||response.refill||c.impacts.some(j=>j.speed>6)){
+    if(i%Number(process.env.STEP??HZ)===0||hud.status!=='driving'||delivery||c.impacts.some(j=>j.speed>6)){
       const row={tick:i+1,x:c.p.x,y:c.p.y,z:c.p.z,mps:c.speed,air:c.airborne,damage:c.damage,station:path.s,side:path.across,slip,
         mph,steer:a.steer,accelerator:a.throttle,brake:a.brake,lock:a.handbrake,yaw:-c.omega.y,roll:rollDeg,slide,
         contact:c.wheels.filter(w=>w.contact).length,loads:c.wheels.map(w=>n(w.load)),surface:c.wheels.map(w=>w.surface),
@@ -222,9 +222,9 @@ export async function measure(mode:'descent'|'fare',avoid:boolean|'tour'=true){
         n(a.throttle-a.brake),a.handbrake?'HB':'',slide?.active?'drift':'',slide?.boost?'boost':'',c.airborne?'air':'',row.impacts.join(','))
       record.push(row)
     }
-    if(hud.status!=='driving'||response.refill)break
+    if(hud.status!=='driving'||delivery)break
   }
-  sim.dispose()
+  run.dispose()
   return {mode,avoid,elapsed:hud.tick/HZ,score:hud.score,status:hud.status,maxSlip,topSpeed,longestAir,longestDrift,rollDeg,
     nearest,impacts,record,maxAcross:n(maxAcross),slides,boosts,tools,severity:c.severity,
     topMph:n(topSpeed/.44704),exitMph:n(c.speed/.44704)}

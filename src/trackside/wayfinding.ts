@@ -43,7 +43,7 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
   const key=(hud.stage??0)+'|'+(hud.passenger??'')+'|'+options.map(r=>r.id).join(',')
   if(key!==dispatch){
    dispatch=key
-   const left=options.find(r=>r.risk==='safe')?.via.some(m=>m.x< -10)
+   const left=(options.find(r=>r.risk==='safe')?.via[2]?.x??0)<(options.find(r=>r.risk==='fast')?.via[2]?.x??0)
    lines=layout(options,track.endless?{safe:left?0:2,fast:1,stunt:left?2:0}:undefined)
    forks=lines.map((_,i)=>fork(lines,i))
    for(const [i,ref] of routes.entries()){

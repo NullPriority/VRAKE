@@ -41,7 +41,7 @@ for(const index of [0,1,2]){
     }finally{sim.dispose()}
   }
 }
-const dir='docs/work/evidence/endless-geometry'
+const dir='docs/work/evidence/driver-r10'
 mkdirSync(dir,{recursive:true})
 writeFileSync(dir+'/drives.json',JSON.stringify({profile:profile.id,hz:HZ,rows},null,2)+'\n')
 console.table(rows)

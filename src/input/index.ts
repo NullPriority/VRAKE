@@ -45,6 +45,13 @@ export class Adapter{
  deadzone=.12
  glyphs='Auto'
  get pad(){return this.source==='pad'}
+ /** Independent view input, excluded from the normalized recording. */
+ get look(){
+  const g=this.raw
+  if(!this.focused||!this.driving()||!this.armed||this.mode==='Keyboard'||this.testing||this.mapper||!g||g.mapping!=='standard'||g.axes.length<4)return {x:0,y:0}
+  const [x,y]=stick(g.axes[2],g.axes[3],Math.max(.15,this.deadzone))
+  return {x,y}
+ }
  get device(){return this.active}
  get ready(){return this.armed}
  get feedback(){
