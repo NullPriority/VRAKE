@@ -1,0 +1,59 @@
+<!doctype html><title>Tidebreak reference view</title><link rel="icon" href="data:,"><style>body{margin:0}</style><canvas></canvas>
+<script type="module">
+import * as T from 'three/webgpu'
+import {pass} from 'three/tsl'
+import {createSedan} from '../../src/art/vehicles'
+import {createTrack} from '../../src/world'
+import {createEnvironment} from '../../src/art/world'
+import {at,orient} from '../../src/world/streets'
+import {lightBox} from '../../src/lighting'
+const params=new URLSearchParams(location.search)
+const mode=params.get('mode')||'descent'
+const track=createTrack(mode)
+const renderer=new T.WebGPURenderer({canvas:document.querySelector('canvas'),antialias:true})
+await renderer.init()
+renderer.setSize(innerWidth,innerHeight)
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFShadowMap
+renderer.toneMapping=T.NeutralToneMapping
+const camera=new T.PerspectiveCamera(58,innerWidth/innerHeight,.1,1500)
+const scene=new T.Scene()
+scene.background=new T.Color(0x91cef0)
+scene.fog=new T.FogExp2(0xb3d7e9,.0031)
+scene.environment=lightBox(renderer)
+scene.environmentIntensity=.54
+const dir=new T.DirectionalLight(0xffefd3,2.47)
+dir.castShadow=true;dir.shadow.mapSize.set(2048,2048)
+Object.assign(dir.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:.2,far:210})
+dir.shadow.normalBias=.034;dir.shadow.bias=-.00026
+scene.add(dir,dir.target,new T.HemisphereLight(0xffffee,0xbabba0,1))
+const started=performance.now()
+const environment=createEnvironment(track)
+const constructed=performance.now()-started
+let triangles=0,batches=0,geometryBytes=0
+environment.root.traverse(o=>{
+  if(!o.isMesh)return
+  batches++
+  const g=o.geometry
+  triangles+=(g.index?.count??g.getAttribute('position').count)/3
+  geometryBytes+=g.index?.array.byteLength??0
+  for(const a of Object.values(g.attributes))geometryBytes+=a.array.byteLength
+})
+const car=createSedan()
+car.taxi(mode==='fare')
+scene.add(environment.root,car.root)
+const pipe=new T.RenderPipeline(renderer)
+pipe.outputNode=pass(scene,camera).getTextureNode()
+window.shot=async (s=18)=>{
+ const {p,h,g}=mode==='descent'?at(track,s):{p:track.spawn.p,h:0,g:0}
+ const pose=new T.Vector3().copy(p)
+ car.root.position.copy(pose);car.root.quaternion.copy(orient(h,g))
+ const offset=(x,y,z)=>new T.Vector3(x,y,z).applyQuaternion(car.root.quaternion).add(pose)
+ camera.position.copy(offset(0,3.3,7.6))
+ camera.lookAt(offset(0,1.14,-3.58))
+ dir.position.copy(pose).add(new T.Vector3(46,68,57));dir.target.position.copy(pose)
+ pipe.render()
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+ return {constructionMs:constructed,backend:renderer.backend.constructor.name,triangles,batches,geometryBytes,revision:car.revision}
+}
+</script>

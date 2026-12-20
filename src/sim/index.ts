@@ -1,0 +1,329 @@
+import R from '@dimforge/rapier3d-deterministic-compat'
+import type {Actions,Car,CreatePhysics,Impact,Physics,POSE,Solid,Tool,Track,V} from '../contracts'
+import { HZ } from '../contracts'
+import {vec,clamp,cross,dot,identity,invert,limit,mul,norm,rotate,scale,sub,sum,unit} from './math'
+import {profile,dt} from './profile'
+import {Rail,dynamic,coreOffset,environment,group,shell} from './rail'
+import {Contacts} from './contacts'
+import {snapshot} from './snapshot'
+export {profile}
+
+const zero=vec(), UP=vec(0,1,0), forward=vec(0,0,-1)
+const inventory=()=>({kick:true,clamp:true,trim:true})
+const pose=(b:R.RigidBody)=>({p:b.translation(),q:b.rotation()})
+const state=(b:R.RigidBody)=>({p:b.translation(),v:b.linvel(),w:b.angvel()})
+function velocity(s:ReturnType<typeof state>,point:V){return sum(s.v,cross(s.w,sub(point,s.p)))}
+type Traffic={body:R.RigidBody; target:Solid}
+type Part={id:string; shape:R.Collider;body:R.RigidBody}
+type BreakFact=Impact & {tick:number;substep:number;part:string;epoch:number}
+type Strike={body:R.RigidBody;normal:V;event:BreakFact}
+let init:Promise<void>|undefined
+
+export class Simulation implements Physics {
+  readonly world=new R.World(vec(0,-9.81,0))
+  readonly cell:R.RigidBody
+  readonly rails:Rail[]
+  readonly parts:Part[]=[]
+  readonly solids=new Map<number,Solid>()
+  readonly actors=new Map<string,Traffic>()
+  readonly props=new Map<string,R.Collider>()
+  readonly broken=new Set<string>()
+  readonly breaks:BreakFact[]=[]
+  readonly pendingRemoval:string[]=[]
+  readonly contacts=new Contacts()
+  readonly tire=new R.Ball(profile.spring.radius)
+  readonly timer={kick:0,trim:0,clamp:0}
+  readonly air={work:0,impulse:0}
+  tools=inventory()
+  impacts:Impact[]=[]
+  loss=0
+  grounded=0
+  hull=false
+  roof=false
+  blocked?:Car['blocked']
+  reverse=false
+  qualification=0
+  steer=0
+  wreck=false
+  tick=0
+  constructor(readonly track:Track){
+    const w=this.world
+    w.timestep=dt
+    w.numSolverIterations=profile.iterations
+    w.numInternalPgsIterations=profile.pgs
+    for(const s of track.solids){
+      const {p,size,q}=s
+      const shape=R.ColliderDesc.cuboid(size.x*.5,size.y*.5,size.z*.5).setCollisionGroups(environment)
+      let body:R.RigidBody|undefined
+      if(s.kind==='traffic'){
+        body=dynamic(w,p,q,1450,vec(2200,2470,680))
+        body.setGravityScale(0,true)
+        shape.setDensity(0)
+        this.actors.set(s.id,{body,target:s})
+      } else {
+        shape.setTranslation(p.x,p.y,p.z).setRotation(q)
+        if(s.kind==='prop')shape.setSensor(true)
+      }
+      const c=w.createCollider(shape,body)
+      this.solids.set(c.handle,s)
+      if(s.kind==='prop')this.props.set(s.id,c)
+    }
+    const {p,q}=track.spawn
+    const b=this.cell=dynamic(w,sum(p,rotate(q,coreOffset)),q,profile.massKg.cell,vec(710,920,296))
+    this.parts.push(
+      {id:'cell',shape:w.createCollider(shell(.87,.315,1.12),b),body:b},
+      {id:'roof',shape:w.createCollider(shell(.69,.315,1.04).setTranslation(0,.595,.1),b),body:b})
+    this.rails=[0,1,2,3].map(i=>new Rail(i,w,b))
+    for(const r of this.rails)this.parts.push({id:'mount'+r.index,shape:r.shape,body:r.body})
+  }
+
+  get airborne(){return this.loss>=2}
+  snapshot(){return snapshot(this)}
+  traffic(){return Array.from(this.actors.values(),({target,body})=>({...target,...pose(body)}))}
+
+  private moveTraffic(plans:Solid[],step:number){
+    for(const plan of plans){
+      const a=this.actors.get(plan.id)
+      if(!a) continue
+      const b=a.body
+      const targetV=scale(sub(plan.p,a.target.p),HZ)
+      const targetW=scale(mul(plan.q,invert(a.target.q)),2*HZ)
+      const delta=mul(plan.q,invert(b.rotation()))
+      const direction=delta.w<0?-1:1
+      const accel=sum(scale(sub(targetV,b.linvel()),8),scale(sub(plan.p,b.translation()),8))
+      const alpha=sum(scale(sub(targetW,b.angvel()),10),scale(delta,direction*24))
+      // Explicit external trajectory drive, finite mass with capped response.
+      b.applyImpulse(scale(limit(accel,8),1450*dt),true)
+      b.applyTorqueImpulse(scale(limit(alpha,12),950*dt),true)
+      if(step===profile.substeps-1)a.target=plan
+    }
+  }
+
+  private startTick(a:Actions){
+    for(const key of ['throttle','brake','pitch','steer','roll'] as const){
+      if(!Number.isFinite(a[key])||Math.abs(a[key])>1||((key==='brake'||key==='throttle')&&a[key]<0))throw Error('Bad input '+key)
+    }
+    const speed=norm(this.cell.linvel())
+    const turn=-a.steer*.58/(1+.0058*speed*speed)
+    this.steer+=clamp(turn-this.steer,2.4/HZ)
+    if(this.track.mode!=='descent'&&a.brake>0&&!a.throttle&&this.rails.some(r=>r.wheel.contact)){
+      if(!this.reverse) this.qualification=speed<=.5?this.qualification+1:0
+      this.reverse=this.qualification>=42
+    } else { this.reverse=false; this.qualification=0 }
+    for(const key of Object.keys(this.tools) as Tool[]){
+      if(!a[key]||!this.tools[key])continue
+      if(key==='clamp'&&!this.rails.some(r=>r.wheel.contact))continue
+      if(key==='trim'&&!this.airborne)continue
+      this.timer[key]=profile.tools[key];this.tools[key]=false
+    }
+  }
+
+  private tireForces(r:Rail,a:Actions,q:R.Rotation){
+    const {wheel,body}=r, spring=profile.spring
+    const rotation=body.rotation(), mount=sum(body.translation(),rotate(rotation,r.socket))
+    const up=rotate(rotation,UP)
+    // Fixed inboard steering rack. The rod changes angle as the outer socket moves.
+    const shift=dot(sub(r.position(),r.anchor),r.axis)
+    const toe=r.side*Math.atan2(.12*shift,.44)
+    const steer=wheel.steer=(r.index<2?this.steer:0)+toe
+    const steerAxis=rotate(rotation,vec(-Math.sin(steer),0,-Math.cos(steer)))
+    const cast=!wheel.failed&&up.y>.25&&this.world.castShape(mount,identity,scale(up,-1),
+      this.tire,0,spring.extension,true,R.QueryFilterFlags.EXCLUDE_SENSORS,group)
+    const valid=cast&&cast.normal1.y>.35&&dot(up,cast.normal1)>.42
+    const length=valid?cast.time_of_impact:spring.extension
+    const center=sub(mount,scale(up,Math.max(spring.maxBump,length)))
+    wheel.center=sum(coreOffset,rotate(invert(q),sub(center,this.cell.translation())))
+    wheel.contact=false; wheel.load=0
+    if(!valid||!cast)return false
+    const surface=this.solids.get(cast.collider.handle)!
+    const n=cast.normal1
+    const point=sub(sub(mount,scale(up,length)),scale(n,spring.radius))
+    const support=cast.collider.parent()
+    const v=sub(body.velocityAtPoint(point),support?.velocityAtPoint(point)??zero)
+    const approach=-dot(v,n)
+    const load=Math.min(37000,Math.max(0,
+      (spring.extension-length)*spring.k+approach*spring.c+Math.max(0,spring.maxBump-length)*spring.bumpStop))
+    this.contacts.observe('wheel'+r.index,surface.id,approach,point,load*dt)
+    wheel.contact=load>0
+    wheel.load=load
+    if(!load)return false
+    const right=unit(cross(steerAxis,n)), heading=cross(n,right)
+    const long=dot(v,heading), lateral=dot(v,right)
+    wheel.spin=(wheel.spin-long*dt/spring.radius)%(2*Math.PI)
+    const lock=r.index>=2&&a.handbrake
+    const brake=!this.reverse&&a.brake>0||a.throttle>0&&long<-.4
+    const drive=this.reverse?(long>-9?-a.brake*1750:0):a.throttle*2410
+    const longitudinal=lock||brake?-clamp(long*19500,(lock||long<-.4?1:a.brake)*4000)
+      :drive-clamp(long*160,drive?35:115)
+    const grip=load*(lock?.62:1.21)
+    const side=-grip*Math.tanh(lateral/(1.25+.053*Math.abs(long)))
+    const f=sum(scale(heading,clamp(longitudinal,grip)),scale(right,side))
+    const impulse=scale(sum(scale(n,load),limit(f,grip)),dt)
+    body.applyImpulseAtPoint(impulse,point,true)
+    if(support?.isDynamic())support.applyImpulseAtPoint(scale(impulse,-1),point,true)
+    if(this.timer.clamp)this.cell.applyImpulse(scale(n,-2000*dt),true)
+    return true
+  }
+
+  private drive(a:Actions){
+    const b=this.cell,q=b.rotation(),v=b.linvel()
+    let support=false
+    for(const r of this.rails)if(this.tireForces(r,a,q))support=true
+    b.applyImpulse(scale(v,-dt*(9+5.35*norm(v))),true)
+    if(this.timer.kick)b.applyImpulse(scale(rotate(q,forward),dt*21600),true)
+    if(this.airborne&&!support&&!this.hull&&this.air.impulse<profile.air.maxImpulse){
+      const w=rotate(invert(q),b.angvel())
+      const boost=this.timer.trim>0?1.55:1
+      // Torque only, directed by local angular velocity, with no orientation target.
+      function control(rate:number,input:number,limit:number,torque:number){
+        if(!input&&Math.abs(rate)>limit*1.4)return 0
+        const correction=clamp((limit*input-rate)*1.6,1)
+        if(correction*rate>0 && Math.abs(rate)>limit)return 0
+        return torque*boost*dt*correction
+      }
+      const angularImpulse=vec(control(w.x,a.pitch,2.3,6700),
+        control(w.y,-a.steer,1.8,5200),control(w.z,-a.roll,4.4,5350))
+      const work=Math.max(0,dot(w,angularImpulse))
+      if(this.air.work+work<=profile.air.maxWork&&this.air.impulse+norm(angularImpulse)<=profile.air.maxImpulse){
+        b.applyTorqueImpulse(rotate(q,angularImpulse),true)
+        this.air.work+=work;this.air.impulse+=norm(angularImpulse)
+      }
+    }
+    return support
+  }
+
+  private breakProps(before:Map<R.RigidBody,ReturnType<typeof state>>){
+    if(!this.props.size)return
+    const policy=profile.props
+    const strikes:Strike[]=[]
+    const test=(part:string,shape:R.Collider,body:R.RigidBody,direct:boolean)=>{
+      const motion=before.get(body)!
+      this.world.intersectionPairsWith(shape,other=>{
+        const s=this.solids.get(other.handle)
+        if(!s||s.kind!=='prop'||this.broken.has(s.id))return
+        // Sensor pairs do not have solver manifolds. Ask the same shapes
+        // for a witness and project pre-solve relative point motion on it.
+        const hit=shape.contactCollider(other,.015)
+        if(!hit)return
+        const normal=hit.normal2,point=hit.point1
+        const closing=-dot(velocity(motion,point),normal)
+        const mmps=Math.floor(Math.max(0,closing)*1000+.5)
+        if(mmps<policy.breakMmps)return
+        const speed=mmps/1000
+        const impulse=Math.min(policy.capNs,speed*(s.family==='sign'?policy.signImpulseKg:policy.crateImpulseKg))
+        strikes.push({body,normal,event:{part,id:s.id,speed,point,direct,impulse,
+          tick:this.tick,substep:this.contacts.substep,epoch:0}})
+      })
+    }
+    for(const part of this.parts)test(part.id,part.shape,part.body,true)
+    for(const [id,a] of this.actors)test(id,a.body.collider(0),a.body,false)
+    // Earliest substep wins. Ties within a substep use stable parent and
+    // part IDs. Carriers never detach in this fixed-topology profile.
+    const cmp=(a:string,b:string)=>a===b?0:a<b?-1:1
+    strikes.sort(({event:a},{event:b})=>cmp(a.id,b.id)||cmp(a.part,b.part))
+    for(const {body,normal,event} of strikes){
+      const {part,id,speed,point,impulse,direct}=event
+      if(this.broken.has(id))continue
+      this.broken.add(id)
+      this.breaks.push(event)
+      this.pendingRemoval.push(id)
+      if(direct)this.contacts.observe(part,id,speed,point,impulse,true)
+      body.applyImpulseAtPoint(scale(normal,impulse),point,true)
+    }
+  }
+
+  private solve(){
+    const before=new Map<R.RigidBody,ReturnType<typeof state>>()
+    for(const {body} of this.parts)before.set(body,state(body))
+    for(const a of this.actors.values())before.set(a.body,state(a.body))
+    this.world.step()
+    this.hull=this.roof=false; this.blocked=undefined
+    for(const r of this.rails)r.integrate()
+    for(const part of this.parts){
+      const origin=before.get(part.body)!
+      this.world.contactPairsWith(part.shape,other=>{
+        const s=this.solids.get(other.handle)
+        if(!s||s.kind==='prop')return
+        const obj=other.parent()
+        const moving=obj&&before.get(obj)
+        this.world.contactPair(part.shape,other,(m,flipped)=>{
+          const n=scale(m.normal(),flipped?1:-1)
+          for(let i=0;i<m.numSolverContacts();i++){
+            if(m.solverContactDist(i)>.015)continue
+            const p=m.solverContactPoint(i)
+            if(!p)continue
+            const v=sub(velocity(origin,p),moving?velocity(moving,p):zero)
+            const approach=-dot(n,v)
+            this.contacts.observe(part.id,s.id,approach,p,i<m.numContacts()?m.contactImpulse(i):0)
+            if(n.y>=.2&&approach>=-.25){
+              this.hull=true
+              if(part.id==='roof')this.roof=true
+            }
+            if(s.kind==='wall'&&Math.abs(n.y)<.5)this.blocked={id:s.id,normal:n}
+          }
+        })
+      })
+    }
+    this.breakProps(before)
+  }
+
+  step(a:Actions,traffic:Solid[]){
+    if(this.wreck)return this.read()
+    this.startTick(a)
+    for(const id of this.pendingRemoval){
+      this.props.get(id)!.setEnabled(false)
+      this.props.delete(id)
+    }
+    this.pendingRemoval.length=0
+    let supported=false
+    for(let i=0;i<profile.substeps;i++){
+      this.contacts.substep=i
+      this.moveTraffic(traffic,i)
+      const wheelSupport=this.drive(a)
+      this.solve()
+      supported=wheelSupport||this.hull
+    }
+    this.grounded=supported?Math.min(12,this.grounded+1):0
+    if(this.grounded>=12)this.air.impulse=this.air.work=0
+    this.loss=supported?0:Math.min(2,this.loss+1)
+    this.impacts=this.contacts.reduce(this.tick)
+    this.wreck=this.rails.some(r=>r.rest>=profile.rail.intrusion)
+       ||this.rails.filter(r=>r.wheel.failed).length>=2
+    for(const key of Object.keys(this.timer) as Tool[]) if(this.timer[key])this.timer[key]--
+    this.tick++
+    return this.read()
+  }
+
+  read():Car{
+    const {p,q}=pose(this.cell),v=this.cell.linvel()
+    const damage=this.rails.map(r=>Math.min(1,r.rest/profile.rail.intrusion))
+    if(!Number.isFinite(p.x+p.y+p.z+q.w+norm(v)+damage.reduce((a,b)=>a+b)))throw Error('Non-finite simulation')
+    return {p:sub(p,rotate(q,coreOffset)),q,v,omega:this.cell.angvel(),speed:norm(v),
+      rails:this.rails.map(r=>({center:sum(coreOffset,r.position()),rest:r.rest,compression:r.compression})),
+      wheels:this.rails.map(r=>({...r.wheel})),damage,severity:this.wreck?1:Math.max(...damage),
+      airborne:this.airborne,roof:this.roof,hull:this.hull,blocked:this.blocked,
+      reverse:this.reverse,wreck:this.wreck,tools:{...this.tools},impacts:this.impacts,broken:[...this.broken]}
+  }
+  refill(){if(!this.wreck)this.tools=inventory()}
+  recover({p,q}:POSE){
+    if(this.wreck)return
+    const old=this.read()
+    const delta=mul(q,invert(old.q))
+    for(const b of [this.cell,...this.rails.map(r=>r.body)]){
+      b.setTranslation(sum(p,rotate(delta,sub(b.translation(),old.p))),true)
+      b.setRotation(mul(delta,b.rotation()),true)
+      b.setLinvel(zero,true);b.setAngvel(zero,true)
+    }
+    this.qualification=0;this.reverse=false;this.steer=0
+    this.impacts=[];this.grounded=this.loss=0;this.hull=this.roof=false
+    this.blocked=undefined
+    for(const r of this.rails){r.wheel.load=0;r.wheel.spin=0;r.wheel.contact=false}
+    this.world.propagateModifiedBodyPositionsToColliders()
+  }
+  dispose(){this.world.free()}
+}
+
+export const createPhysics:CreatePhysics=async track=>{
+  await (init??=R.init())
+  return new Simulation(track)
+}

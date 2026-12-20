@@ -1,0 +1,29 @@
+{
+ "name": "vrake",
+ "version": "0.1.0",
+ "private": true,
+ "type": "module",
+ "scripts": {
+  "dev": "vite --host 127.0.0.1",
+  "build": "tsc --noEmit && vite build",
+  "preview": "vite preview --host 127.0.0.1",
+  "test": "tsx --test tests/**/*.test.ts",
+  "verify": "node --import tsx tools/verify.ts"
+ },
+ "dependencies": {
+  "@dimforge/rapier3d-deterministic-compat": "0.21.0",
+  "@tweakpane/core": "2.0.5",
+  "jolt-physics": "1.1.2",
+  "three": "0.187.0",
+  "tweakpane": "4.0.5"
+ },
+ "devDependencies": {
+  "@types/node": "26.6.12",
+  "@types/three": "0.187.0",
+  "playwright": "1.66.1",
+  "tsx": "4.23.16",
+  "typescript": "7.1.2",
+  "vite": "8.4.4",
+  "wrangler": "4.176.0"
+ }
+}

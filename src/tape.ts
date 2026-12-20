@@ -1,0 +1,62 @@
+import {encode,decode,FRAME_BYTES} from './codec'
+import type {Actions,Mode,Snapshot} from './contracts'
+import {HZ} from './contracts'
+import {profile} from './sim/profile'
+export const ruleId='tidebreak-01.2/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
+const key=(m:Mode)=>'vrake.run.'+m+'.'+ruleId
+type PoseSample=[number,number,number,number,number,number,number,number]
+export type Recording={rules:string; mode:Mode; lane:number; scope:'personal/local';ticks:number;score:number;status:string;inputs:string;poses:PoseSample[]}
+function to64(data:Uint8Array){
+ let str=''
+ for(let at=0;at<data.length;at+=4096)str+=String.fromCharCode(...data.subarray(at,at+4096))
+ return btoa(str)
+}
+const maxTicks=(mode:Mode)=>(mode==='fare'?90:180)*HZ
+export function unpack(r:Recording){
+ if(!['yard','descent','fare'].includes(r.mode)||r.rules!==ruleId||r.scope!=='personal/local'||!Number.isInteger(r.ticks)||r.ticks<1||r.ticks>maxTicks(r.mode)||typeof r.inputs!=='string'||r.inputs.length>320000)throw Error('Incompatible VRAKE replay')
+ const raw=Uint8Array.from(atob(r.inputs),c=>c.charCodeAt(0))
+ if(raw.length!==r.ticks*FRAME_BYTES)throw Error('Incomplete input log')
+ return Array.from({length:r.ticks},(_,i)=>decode(new DataView(raw.buffer,i*FRAME_BYTES,FRAME_BYTES)))
+}
+const memory=new Map<Mode,Recording>()
+export function personal(mode:Mode){
+ const cached=memory.get(mode)
+ if(cached)return cached
+ try{
+  const str=localStorage.getItem(key(mode))
+  if(!str||str.length>1_600_000)return null
+  const data=JSON.parse(str) as Recording
+  if(data.mode!==mode||!Array.isArray(data.poses)||data.poses.length>5402||data.poses.some((p,i)=>!Array.isArray(p)||p.length!==8||!p.every(Number.isFinite)||p[0]<0||p[0]>data.ticks||(i>0&&p[0]<=data.poses[i-1][0])))return null
+  unpack(data)
+  memory.set(mode,data)
+  return data
+ }catch{return null}
+}
+export class Tape{
+ private ticks=0
+ private bytes=new Uint8Array(180*HZ*FRAME_BYTES)
+ private poses:PoseSample[]=[]
+ constructor(readonly mode:Mode,readonly lane:number){}
+ append(sequence:Actions[],s:Snapshot){
+  if(s.hud.tick>maxTicks(this.mode))return
+  for(const a of sequence){
+   if(this.ticks>=s.hud.tick)break
+   this.bytes.set(new Uint8Array(encode(a).buffer),this.ticks++*FRAME_BYTES)
+  }
+  const {p,q}=s.car
+  if(this.mode==='descent'&&(!this.poses.length||this.ticks-this.poses.at(-1)![0]>=5||s.hud.status==='finished')){
+   this.poses.push([this.ticks,p.x,p.y,p.z,q.x,q.y,q.z,q.w])
+  }
+ }
+ finish(s:Snapshot,save:boolean){
+  if(this.ticks===0||this.ticks!==s.hud.tick)return null
+  const {ticks,mode,lane,poses}=this
+  const r:Recording={mode,lane,scope:'personal/local',ticks,score:s.hud.score,status:s.hud.status,rules:ruleId,inputs:to64(this.bytes.slice(0,ticks*FRAME_BYTES)),poses}
+  const old=personal(mode)
+  if(save&&(mode==='descent'?r.status==='finished'&&(!old||ticks<old.ticks):mode==='fare'&&r.status!=='driving'&&(!old||r.score>old.score))){
+   memory.set(mode,r)
+   try{localStorage.setItem(key(mode),JSON.stringify(r))}catch{/* Session PB remains usable. */}
+  }
+  return r
+ }
+}
