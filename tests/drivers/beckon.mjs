@@ -26,6 +26,7 @@ try{
  await p.goto('http://127.0.0.1:5295/VRAKE/driver.html')
  await p.evaluate(async()=>{
   const T=await import('/VRAKE/node_modules/.vite-beckon/deps/three_webgpu.js')
+  await (await import('/VRAKE/src/drivers/mara.ts')).preloadMara()
   const {createDriver,DRIVERS}=await import('/VRAKE/src/drivers/index.ts')
   const {createSedan}=await import('/VRAKE/src/art/vehicles/index.ts')
   const r=new T.WebGPURenderer({antialias:true})
@@ -49,7 +50,7 @@ try{
    car.root.visible=true
    for(const [i,d] of DRIVERS.entries()){
     const driver=drivers[i];driver.root.visible=true
-    for(const elapsed of (at!==undefined?[at]:trace?[5,63,113,211]:[[70,78,101,100,96,98,78,115][i]])){
+    for(const elapsed of (at!==undefined?[at]:trace?[5,63,113,211]:[[70,78,101,100,96,98,78,115,89][i]])){
      const time=elapsed/120
      c.position.set(-.34+(side===1?.17:-.07),1.28,-1.25)
      c.lookAt(-.34+side*.085,1.15,-.11)
@@ -71,7 +72,7 @@ try{
  })
  for(const [name,side,trace,frame] of [['windshield',1,false,0],['left',-1,false,0],['close',1,false,2],['gesture',1,true,0]]){
   await p.evaluate(([s,t,f])=>window.draw(s,t,f),[side,trace,frame])
-  await p.screenshot({path:output+'/'+name+'.jpg',quality:95,fullPage:true,clip:{x:0,y:0,width:1366,height:trace?1811:451}})
+  await p.screenshot({path:output+'/'+name+'.jpg',quality:95,fullPage:true,clip:{x:0,y:0,width:1366,height:trace?2007:676}})
  }
  if(process.env.FILM==='1'){
   const ff=spawn('ffmpeg',['-y','-v','error','-f','image2pipe','-framerate','30','-vcodec','mjpeg','-i','pipe:0','-vf','format=yuv420p','-c:v','libx264','-crf','14','-movflags','+faststart',output+'/boarding.mp4'],{stdio:['pipe','ignore','inherit']})
@@ -79,7 +80,7 @@ try{
   try{
    for(let t=0;t<240;t+=4){
     await p.evaluate(n=>window.draw(1,false,0,n),t)
-    const image=await p.screenshot({type:'jpeg',quality:96,clip:{x:0,y:0,width:1366,height:452}})
+    const image=await p.screenshot({type:'jpeg',quality:96,clip:{x:0,y:0,width:1366,height:676}})
     if(!ff.stdin.write(image))await once(ff.stdin,'drain')
    }
   }finally{ff.stdin.end()}

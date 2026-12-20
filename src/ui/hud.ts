@@ -433,7 +433,10 @@ class StageChart {
    ctx.setLineDash([])
    for(const f of course.plateau?hillside(course).filter(f=>f.type==='cut'||f.type==='cross'):course.features??[]){
     if(f.kind==='driveway'||f.kind==='median')continue
-    const active=h.diversion?.label===f.name
+    const active=h.diversion?.label===f.name&&h.diversion.active
+    // Hidden side streets reveal their trace only once committed. The
+    // fork map still shows the primary roads and actual intersections.
+    if(course.plateau&&'type' in f&&f.type==='cut'&&!active)continue
     ctx.beginPath()
     for(const p of f.guide)ctx.lineTo(p.x,p.z)
     ctx.lineWidth=Math.max(3/scale,f.width*.54);ctx.strokeStyle='#102838';ctx.stroke()
@@ -525,6 +528,7 @@ class StageChart {
   for(const f of course.plateau?hillside(course).filter(f=>f.type==='cut'||f.type==='cross'):course.features??[]){
    if(f.kind==='median'||f.kind==='driveway')continue
    const active=h.diversion?.label===f.name&&h.diversion.active
+   if(course.plateau&&'type' in f&&f.type==='cut'&&!active)continue
    ctx.setLineDash(active?[]:[3,2])
    trace(f.guide,f.kind==='transfer'?'#ff98d6':'#77dec7',!!active)
    ctx.setLineDash([])
@@ -939,7 +943,7 @@ export class DrivingHud {
         this.text('name'+i,overview?(option.brief?.hazard??option.name):h.endless&&h.plateauSeed===undefined?option.title??option.name:option.name)
         this.text('risk'+i,h.endless?lanes[i]:option.risk)
         const b=option.brief
-        this.text('first'+i,b?(b.cut>20?'Cut −'+yards(b.cut):b.cars>2?b.cars+' cars':b.grade+'% grade'):h.endless?info.description:firstMove(option.via,this.yaw))
+        this.text('first'+i,b?(b.cars>2?b.cars+' cars':b.grade+'% grade'):h.endless?info.description:firstMove(option.via,this.yaw))
         this.text('length'+i,overview?'×'+option.multiplier:yards(option.distance))
         this.text('eta'+i,overview?yards(option.distance):h.endless?'×'+(option.multiplier??1):Math.round(option.seconds)+'s')
       }
@@ -1042,7 +1046,7 @@ export class DrivingHud {
     const catchInput=keys===buttons.keyboard?d.slip>0?'A':'D':keys===buttons.tilt?'Tilt':keys===buttons.touch?'Drag':d.slip>0?'LS ←':'LS →'
     e.drift.classList.toggle('vr-boost',exit)
     e.drift.classList.toggle('vr-charged',d.charge>=1)
-    this.text('slide',exit?'Exit boost':'Drift')
+    this.text('slide',exit?(d.perfect?'Perfect exit':'Exit boost'):'Drift')
     this.text('slip',exit?keys[3].replace('WASD','W')+'  Throttle':
       (d.chain/HZ).toFixed(1)+' s   /   '+angle+'°')
     e.charge.style.transform='scaleX('+clamp01(exit?d.boost:d.charge)+')'
@@ -1108,7 +1112,7 @@ export class DrivingHud {
     const age=h.tick-(c.landing?.tick??Infinity)
     const result=c.landing&&age>=0&&age<1.8*HZ&&!c.airborne&&!c.roof?c.landing:null
     const feedback=prompt?'Hold '+keys[7]+(pinned?' to push off':' to right car'):
-      result?result.grade+' landing   ·   '+Math.round(result.angle)+'°'+(h.landingCredit?.tick===result.tick?' · +'+h.landingCredit.seconds.toFixed(2)+'s tip':''):''
+      result?(result.grade==='Clean'&&result.angle<=3&&h.plateauSeed!==undefined?'Flush':result.grade)+' landing   ·   '+Math.round(result.angle)+'°'+(h.landingCredit?.tick===result.tick?' · +'+h.landingCredit.seconds.toFixed(2)+'s tip':''):''
     e.feedback.hidden=!feedback
     e.rescue.hidden=!prompt
     if(prompt)e.recovery.style.transform='scaleX('+hold+')'
@@ -1183,8 +1187,8 @@ export class DrivingHud {
     e.lives.hidden=!h.endless
     if(h.endless){
       const sold=h.service?.phase==='alighting'
-      text('meterName',h.passenger?h.passenger+' · Speed tip':sold?'Delivered':h.service?'Boarding':'Next rider')
-      text('meterPoints',h.passenger?'+'+money.format(h.bonus??0):sold&&!h.sandbox?'+40 sec':h.service?.name??h.targets[0]?.label??'')
+      text('meterName',h.passenger?h.passenger+' · Speed tip':sold?'Delivered':(h.service?'Boarding':'Next rider')+(h.shiftAward?' · +'+h.shiftAward+'s':''))
+      text('meterPoints',h.passenger?'+'+money.format(h.bonus??0):sold&&h.shiftAward?'+'+h.shiftAward+' sec':h.service?.name??h.targets[0]?.label??'')
       e.meterBar.style.transform='scaleX('+(h.passenger?clamp01(h.fareTicks/(h.fareTotal||1)):1)+')'
       e.lives.classList.toggle('late',!!h.passenger&&h.fareTicks<10*HZ)
     }
@@ -1264,7 +1268,7 @@ export class DrivingHud {
       }
       if(h.diversion&&!h.service&&!c.roof){
         const hint=h.diversion
-        if(hint.active||!h.crossroad?.active)caution=(hint.active?'':hint.side>0?'→ ':'← ')+hint.label+(hint.active?'  ·  +'+hint.points:'  ·  '+yards(hint.distance))
+        if(hint.active||h.plateauSeed===undefined&&!h.crossroad?.active)caution=(hint.active?'':hint.side>0?'→ ':'← ')+hint.label+(hint.active?'  ·  +'+hint.points:'  ·  '+yards(hint.distance))
       }
       if(h.plateauSeed!==undefined&&h.passenger&&!near){
        if(!h.locked)caution='Three roads · One drop'
@@ -1272,7 +1276,7 @@ export class DrivingHud {
        else if(h.diversion?.active&&!c.airborne){
         const road=stage(h.stage??0,h.stageX,h.theme,h.plateauSeed)
         const jump=hillside(road).find(f=>f.type==='cut'&&f.name===h.diversion?.label)
-        if(jump?.launch&&c.p.z>jump.launch.z)caution='Gap · Aim 60–69 mph'
+        if(jump?.launch&&c.p.z>jump.launch.z)caution='Match the landing bank'
        }
       }
       if(h.endless&&!h.service&&target&&distance<26){

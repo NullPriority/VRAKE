@@ -4,9 +4,9 @@ An original single-player driving game set in Tidebreak City. [Play VRAKE](https
 
 ## Plateau shifts
 
-[Play Plateau](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=42) · [Try seed 74](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=74) · [Watch three connected legs](https://nullpriority.com/VRAKE/?watch=tour)
+[Play Plateau](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=42) · [Try seed 74](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=74) · [Watch Mara complete two fares](https://nullpriority.com/VRAKE/?watch=tour)
 
-The default shift starts with 90 seconds. Every drop adds 40. Each passenger has a common drop-off plaza. Read the entire leg on the map while the passenger boards. The colored lines show the main roads and mint dashes mark optional cuts. Judge the turns, length and payout before committing. After the fork, the local map zooms back in. D-pad up and down or + and − adjust map scale.
+The default shift starts with 90 seconds. The first five deliveries add 40 seconds each. From fare six the award drops by two seconds per delivery until it reaches 20. Door sequences pause the timer. Each passenger has a common drop-off plaza. Read the entire leg on the map while the passenger boards. The colored lines show the main roads. Read the roadside openings and landing markers to find the cuts. Their paths appear once you enter. Judge the turns, length and payout before committing. After the fork, the local map zooms back in. D-pad up and down or + and − adjust map scale.
 
 | Color | What to look for |
 |---|---|
@@ -17,6 +17,10 @@ The default shift starts with 90 seconds. Every drop adds 40. Each passenger has
 Each district assembles its routes from the city seed and leg number. The easiest road to recognize may cost the most time. Seed 74 gives Yellow the shortest main road, while Red offers a difficult shortcut. [Station Cut](https://nullpriority.com/VRAKE/?watch=transfer) shows a mid-leg change of route. Switch the layout in **Streets & car** to **Classic** to drive the older independent destinations.
 
 Press the **right stick** or **C** while looking around to hold a view relative to the car. Click again to return to chase. F2 opens Options with Graphics and Audio tabs. Preview the master, engine, turbo, tires, wind, crashes, passengers and game cues separately.
+
+Mara is the default driver. Pickups cut between the driver and the rider before sweeping back behind the car. [Watch both shortcuts](https://nullpriority.com/VRAKE/?watch=foundry), [a handbrake exit](https://nullpriority.com/VRAKE/?watch=drift) or [a 360° stop](https://nullpriority.com/VRAKE/?watch=spin).
+
+On Plateau, a controlled landing within 3° of the receiving road refills the boost. Keep the car aligned and the impact manageable. Brake before the turn, use the handbrake to rotate, then release it and apply power as the tires hook up. A perfect catch can briefly outrun your entry speed.
 
 ## City shortcuts and the custom shop
 

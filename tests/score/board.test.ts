@@ -43,10 +43,11 @@ test('Shared submission only accepts the pinned grid and throws away client poin
  const key=grid('fare','city','awd')
  const body={mode:'fare',theme:'city',seed:42,drive:'awd',driver:0,ticks:2400,rules:ruleId,inputs:Buffer.alloc(2400*11).toString('base64'),score:99999,poses:[[1]],sandbox:true}
  const tape=challenge(body,key)
+ assert.equal(challenge({...body,driver:8},key).options?.driver,8)
  assert.equal(tape.score,0)
  assert.equal(tape.poses.length,0)
  assert.equal(tape.options?.sandbox,undefined)
- for(const bad of [{ticks:100},{ticks:1e7},{seed:9},{driver:8},{drive:'rwd'},{theme:'snow'},{rules:'other'},{inputs:'a'}])assert.throws(()=>challenge({...body,...bad},key))
+ for(const bad of [{ticks:100},{ticks:1e7},{seed:9},{driver:9},{drive:'rwd'},{theme:'snow'},{rules:'other'},{inputs:'a'}])assert.throws(()=>challenge({...body,...bad},key))
 })
 test('A fresh solve of uploaded controls recovers the real fare value and ignores an invented total',async()=>{
  const t=JSON.parse(readFileSync('src/recordings/special-red.json','utf8'))

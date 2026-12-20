@@ -1,3 +1,4 @@
+import {DRIVERS} from '../src/drivers/roster'
 import {FRAME_BYTES} from '../src/codec'
 import {HZ,type SetupOptions} from '../src/contracts'
 import {ruleId,type Recording} from '../src/tape'
@@ -13,7 +14,7 @@ export const apiFor=(mode:string,theme:string,drive:string)=>'/VRAKE/api/runs/'+
 export function challenge(body:any,key:string):Recording{
  if(!body||body.rules!==ruleId||body.seed!==officialSeed||grid(body.mode,body.theme,body.drive,body.plateau===true)!==key)throw Error('Wrong challenge')
  const {ticks,driver,mode,inputs}=body
- if(!Number.isInteger(driver)||driver<0||driver>=8||!Number.isInteger(ticks)||ticks<12*HZ||ticks>(mode==='fare'?600:180)*HZ||
+ if(!Number.isInteger(driver)||driver<0||driver>=DRIVERS.length||!Number.isInteger(ticks)||ticks<12*HZ||ticks>(mode==='fare'?600:180)*HZ||
     typeof inputs!=='string'||inputs.length!==4*Math.ceil(ticks*FRAME_BYTES/3))throw Error('Malformed input')
  // Decoding analog controls is deferred to the verifier.
  if(atob(inputs).length!==ticks*FRAME_BYTES)throw Error('Bad length')

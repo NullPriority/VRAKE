@@ -19,6 +19,62 @@ const offsetPoint=(m:Section,k:number,h:number)=>{
 const heading=(m:Section)=>Math.atan2(m.right.z,m.right.x)
 const turn=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
 
+/** Roadside visual cues are placed from the same stations as collision. */
+function highway(f:PlateauRoad,b:Batch){
+ for(let i=1;i<f.sections.length-1;i++){
+  const q=f.sections[i],next=f.sections[i+1],prev=f.sections[i-1]
+  const at=(x:number,y=0)=>v(q.p.x+x*q.right.x,q.p.y+x*q.right.y+y,q.p.z+x*q.right.z)
+  if(q.median){
+   const side=Math.sign(q.median)
+   if(i%2===0){
+    const a=b.local(at(side*(q.drive*.5+.12)),heading(q))
+    const h=Math.abs(q.median)>.22?.88:.06
+    a.piece(0,h,0,.52,.09,.52,0x363532)
+    a.piece(0,h+.37,0,.46,.74,.46,0xfe571c,0,0,0,'cone')
+    a.piece(0,h+.4,0,.27,.115,.27,cream,0,0,0,'barrel')
+   }
+   if(!prev.median||!next.median){
+    const a=b.local(at(0,.087),heading(q))
+    a.piece(0,0,0,.39,.06,.39,0x3c3d3a)
+    for(let j=0;j<5;j++)a.piece(0,.08+.145*j,0,.105,.145,.105,j%2?cream:0xf46920,0,0,0,'barrel')
+   }
+  }
+  if(f.type!=='cut')continue
+  for(const side of [-1,1]){
+   const x=side*q.width/2
+   if(q.retaining&&q.retaining>2.6){
+    // Retaining walls become terraced service buildings with piers,
+    // plate glass, brick sill bands and an illuminated workshop bay.
+    const h=q.retaining
+    const a=b.local(at(x),heading(q))
+    a.piece(0,h*.5,0,.34,h,.34,0x605d56)
+    for(let z=1.5;z<h-1.55;z+=3.17){
+     const length=Math.min(2.45,next.s-q.s-.12)
+     const t=at(x-side*.10,z)
+     const mid=v((t.x+next.p.x+(x-side*.10)*next.right.x)*.5,(t.y+next.p.y+(x-side*.10)*next.right.y+z)*.5,(t.z+next.p.z+(x-side*.10)*next.right.z)*.5)
+     const row=b.local(mid,heading(q))
+     row.piece(0,0,0,.15,1.76,length,0x363f44)
+     row.piece(-side*.10,.04,0,.10,1.41,length-.23,(i+Math.round(z))%6===1?0xffda82:0x466676)
+     row.piece(-side*.16,0,0,.13,1.6,.09,0x243636)
+     row.piece(-side*.16,-.92,0,.32,.13,length+.24,0xc7b798)
+    }
+   }
+   if(q.p===f.landing){
+    // Cargo on the raised shoulder leaves the full tire path usable. Two stacks
+    // loosely frame the shorter ideal landing zone on the asphalt.
+    const a=b.local(at(x-side*.58,.09),heading(q))
+    for(let j=0;j<2;j++){
+     const h=j*1.21+.6
+     a.piece(0,h,0,1.25,1.18,1.23,j?0xca883a:0xad6828)
+     for(const y of [-.48,.48])a.piece(0,h+y,0,1.31,.14,1.29,0xf7c780)
+     for(const k of [-.51,.51])a.piece(k,h,0,.13,1.18,1.29,0xf4bd66)
+     a.piece(0,h,.637,.89,.16,.053,cream,0,0,.75)
+     a.piece(0,h,.642,.89,.16,.061,cream,0,0,-.75)
+    }
+   }
+  }
+ }
+}
 export function street(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetscape){
  const deck=new Ribbon(),pad=new Ribbon(),marks=new Ribbon(),props=new Batch()
  const uv:number[]=[]
@@ -56,6 +112,7 @@ export function street(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetsca
  if(plaza)group.add(plaza)
  if(strip)group.add(strip)
  for(const b of f.boxes??[])if(b.color!==0x968478)props.piece(b.p,b.size.x,b.size.y,b.size.z,b.color,-(b.yaw??0),b.pitch,b.roll)
+ highway(f,props)
  if(f.boxes?.length)group.add(props.mesh('Parapets',paint.fixtures))
  bounds(f.guide,group,s.pickup.z,60)
  root.add(group)

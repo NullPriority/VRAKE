@@ -26,6 +26,7 @@ try {
  })
  await p.evaluate(async()=>{
   const T=await import('/VRAKE/node_modules/.vite-drivers/deps/three_webgpu.js')
+  await (await import('/VRAKE/src/drivers/mara.ts')).preloadMara()
   const {DRIVERS,createDriver}=await import('/VRAKE/src/drivers/index.ts')
   const r=new T.WebGPURenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
   r.setSize(672,672);await r.init()
@@ -103,10 +104,10 @@ try {
  await p.getByRole('button',{name:'Select',exact:true}).tap()
  if(await p.evaluate(()=>window.chosen)!==6)throw Error('confirm')
  await p.evaluate(()=>{window.nav('up');window.nav('ok')})
- if(await p.evaluate(()=>window.chosen)!==2)throw Error('pad')
+ if(await p.evaluate(()=>window.chosen)!==3)throw Error('pad')
  await p.keyboard.press('ArrowLeft')
  await p.keyboard.press('Enter')
- if(await p.evaluate(()=>window.chosen)!==1)throw Error('keyboard')
+ if(await p.evaluate(()=>window.chosen)!==2)throw Error('keyboard')
  await p.keyboard.press('Escape')
  if(await p.evaluate(()=>window.chosen)!==-1)throw Error('cancel')
 }finally{

@@ -22,6 +22,10 @@ export class Rally {
   sign=0
   arc=0
   start=vec()
+  entry=0
+  sweet=0
+  perfect=false
+  target=0
   lastExit?:V
   outside=0
   preload=0
@@ -32,7 +36,7 @@ export class Rally {
   get boost(){return this.pulse/tune.boostTicks}
   read(){
     const {slip,active,chain,charge,boost,cooldown}=this
-    return {slip,active,chain,charge,boost,cooldown}
+    return {slip,active,chain,charge,boost,cooldown,perfect:this.pulse>0&&this.perfect}
   }
 
   // Sample the previous suspension loads once, including the rear axle.
@@ -77,11 +81,18 @@ export class Rally {
     return {grip,side,longitudinal:thrust}
   }
 
+  extraThrust(speed:number){
+    const t=profile.precision
+    if(!this.pulse)return 0
+    // Taper out approaching the target. Do not set velocity or cap downhill coasting.
+    return t.exitN+(this.perfect?t.driftExtraN*sat((this.target-speed)/2):0)
+  }
+
   private resetChain(){
     this.active=false
-    this.chain=this.charge=this.settled=this.sign=this.arc=0
+    this.chain=this.charge=this.settled=this.sign=this.arc=this.sweet=0
   }
-  finish(a:Actions,p:V,q:Quat,v:V,omega:V,rails:Rail[],hit:boolean){
+  finish(a:Actions,p:V,q:Quat,v:V,omega:V,rails:Rail[],hit:boolean,plateau=false){
     if(this.cooldown>0)this.cooldown--
     if(this.pulse>0)this.pulse--
     const local=rotate(invert(q),v)
@@ -92,7 +103,8 @@ export class Rally {
     const angle=Math.abs(this.slip)
     const yaw=-dot(omega,up)
     if(this.active)this.arc+=yaw*this.sign/HZ
-    if(hit||angle>55||support<2||up.y<.7||speed<8||-local.z<6){
+    const offLine=plateau&&rails.some(r=>r.wheel.failed||r.wheel.contact&&r.wheel.surface==='grass')
+    if(hit||offLine||angle>55||support<2||up.y<.7||speed<8||-local.z<6){
       this.resetChain()
       this.pulse=0
       return
@@ -104,11 +116,12 @@ export class Rally {
         this.resetChain()
         if(Math.abs(yaw)<.21||yaw*dir<=0)return
         this.sign=dir
-        this.start=p
+        this.start=p;this.entry=speed
       }
       this.active=true
       this.settled=0
       this.chain++
+      if(angle>=18&&angle<=43&&yaw*dir>.16)this.sweet++
       this.charge=this.cooldown||this.arc>Math.PI?0:Math.min(1,this.chain/tune.chargeTicks,norm(sub(p,this.start))/6)
       return
     }
@@ -118,6 +131,12 @@ export class Rally {
     if(this.charge>=1&&this.arc>.06&&this.arc<=Math.PI&&support>=3&&!a.handbrake&&a.brake<.1&&
        a.steer*this.sign<.55&&Math.abs(yaw)<1.2&&
        !this.cooldown&&(!this.lastExit||norm(sub(p,this.lastExit))>25)){
+      const skill=profile.precision
+      // A substantial, loaded arc followed by a powered catch. The same
+      // cooldown and spatial lockout cover ordinary and exceptional exits.
+      this.perfect=plateau&&this.sweet>=skill.driftSweetTicks&&this.arc>=skill.driftMinArc&&
+        speed>=this.entry*skill.driftRetain&&a.throttle>=.55
+      this.target=Math.min(skill.bonusCeiling,this.entry*skill.exitTarget)
       this.pulse=tune.boostTicks
       this.cooldown=3*HZ
       this.lastExit=p

@@ -19,6 +19,7 @@ import {signs} from './endless/signs'
 import {frontageMaterial} from './endless/frontage'
 import {configureBiome,dressBiome} from './endless/biome'
 import {paceFurniture} from './endless/pacing'
+import {harbor} from './endless/harbor'
 import {mountTraffic} from '../../flow/render'
 
 /** Materials baked specifically for a district retire with its geometry.
@@ -54,6 +55,7 @@ export function createDownhill(track:Track):Environment{
  function prepare(id:number,x:number){
   const leg=stage(id,x,track.theme,track.plateau?track.seed:undefined),district=new T.Group()
   district.name='District '+id+' · '+leg.title
+  if(id===0)harbor(leg,district,palette)
   district.userData.stage=id
   district.userData.stageX=x
   const jobs=leg.plateau?plateauJobs(leg,district,palette,coast,buildings):[

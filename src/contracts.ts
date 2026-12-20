@@ -20,7 +20,7 @@ export type Dent = {section:number;p:V;n:V;shear:V;depth:number;radius:number}
 export type Rebound = {tick:number;id:string;normal:V;incoming:number;outgoing:number;before:number;after:number}
 export type Impact = {part?:string;normal?:V;relative?:V;breakaway?:boolean;id:string; speed:number; impulse:number; point:V; direct:boolean}
 /** wheel centers in car local space; FL FR RL RR. damage corners normalized in same order. speed in m/s, angular velocity world rad/s */
-export type Drift = {slip:number;active:boolean;chain:number;boost:number;charge:number;cooldown:number}
+export type Drift = {perfect?:boolean;slip:number;active:boolean;chain:number;boost:number;charge:number;cooldown:number}
 export type Car = POSE & Partial<SetupOptions> & {spinStop?:{phase:'turn'|'release'|'catch'|'stopped';degrees:number;entry:number;tick:number};carrier?:POSE;v:V;omega:V;speed:number;airborne:boolean;roof:boolean;wheels:Wheel[]; damage:number[]; severity:number; wreck:boolean; tools:Record<Tool,boolean>; reverse:boolean; impacts:Impact[]; broken:string[];blocked?:{id:string; normal:V}; rebound?:Rebound;hull?:boolean;rails?:{center:V;rest:number;compression:number}[];detached?:DetachedWheel[];flowBoost?:{kind:'landing'|'drift'|'boost';strength:number};boostCharge?:number;drift?:Drift; sections?:number[]; dents?:Dent[]; repaired?:number[]; repairTick?:number; recovery?:number;landing?:{grade:string;tick:number;angle:number};airAim?:{pitch:number;bank:number}}
 export interface Physics {
  repair?():void
@@ -48,7 +48,7 @@ export type HUD = {
   score:number;pending:number;progress:number;dwell:number;fareTicks:number;recovery:number;passenger?:string;guide?:V
   variety?:number;base?:number;bonus?:number;tips?:number;qualified?:boolean;routes?:RouteOption[];fareTotal?:number;choice?:string
   deliveries?:number;routeHint?:string;service?:Service;riders?:{rider:number;bay:number;name:string;curb:V}[];rider?:number
-  riderSide?:-1|1;stage?:number;shiftTicks?:number;smashed?:readonly string[];legTicks?:number;legTotal?:number;mistakes?:number;endless?:boolean
+  riderSide?:-1|1;stage?:number;shiftTicks?:number;shiftAward?:number;smashed?:readonly string[];legTicks?:number;legTotal?:number;mistakes?:number;endless?:boolean
 }
 export interface Rules {
  before?(c:Car,a:Actions,traffic?:Solid[]):{neutral:boolean;hold?:boolean;braking?:boolean;recover?:POSE}

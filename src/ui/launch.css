@@ -14,3 +14,4 @@
 .vr-menu .vr-team{display:flex;gap:.5em;margin-top:.65em;width:94%}.vr-menu .vr-team button{font-size:1em;flex:1;background:#09293ceb;font-weight:750;padding:.62em .75em;gap:.56em;justify-content:center;border-bottom:2px solid #91dfd7}.vr-team img{height:2em;margin:-.38em 0;object-fit:contain}.vr-menu .vr-team button.vr-hot{background:#ff762b;color:#061927}
 @media(max-width:1000px),(max-height:680px){.vr-menu .vr-team{width:100%;gap:.3em}.vr-menu .vr-team button{padding:.65em .18em;font-size:clamp(10px,1.28vw,13px);white-space:nowrap}.vr-team button svg{display:none}}
 @media(max-height:610px){.vr-menu .vr-team{margin-top:4px;font-size:11px}.vr-menu .vr-team button{padding:.5em .3em}}
+.vr-count.boarding>div{left:85%;top:22%;font-size:clamp(11px,1.8vmin,20px)}

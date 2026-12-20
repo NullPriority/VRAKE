@@ -1,6 +1,6 @@
 import { HZ } from '../contracts'
 export const profile={
-  id:'strake-rail-v12', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  id:'strake-rail-v13', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
   masonry:{minimum:1.65,rest: .46,cap:9.5,quietTicks:27},
   trafficCrash:{linearDelta:.14,angularDelta:.12,angularDamping:.48,friction:.86},
   hz:HZ, substeps:2, iterations:6, pgs:1,
@@ -19,6 +19,11 @@ export const profile={
   course:{
     maxWork:44000,maxImpulse:28500,flipRate:5.65,flipTorque:24600,yawRate:4.4,yawTorque:17600,
     landingTicks:54,landingN:8800,dragTicks:48,rechargeTicks:18*HZ,skillCredit:.5
+  },
+  precision:{
+    flushDegrees:3,flushImpact:20,flushExtraN:2600,
+    driftSweetTicks:20,driftMinArc:.45,driftRetain:.67,driftExtraN:13500,
+    exitN:1800,exitTarget:1.09,bonusCeiling:43
   },
   suspension:{k:25600,extension:.45475,bumpDamping:2140,reboundDamping:3070,progressive:250000},
   rally:{

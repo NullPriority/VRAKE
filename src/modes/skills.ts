@@ -1,6 +1,8 @@
 import {HZ,type Actions,type Car,type Solid,type V} from '../contracts'
 import {clamp,dot,invert,mul,rotate,sub,unit,vec} from '../sim/math'
 import {distance} from '../world/streets'
+import {flushAngle} from '../sim/flight'
+import {profile} from '../sim/profile'
 import {forward,rotation,stance} from './style'
 
 const fraction=(x:number)=>Math.max(0,Math.min(1,x))
@@ -148,7 +150,8 @@ export class Skills {
    if(turns)this.pay(turns>1?turns+'× '+label:label,points*turns,label)
   }
   if(grade?.grade==='Clean'&&Math.abs(slip(c))<14){
-   this.pay(grade.angle<=4?'Flush landing':'Clean landing',grade.angle<=4?180:100,'Landing')
+   const flush=c.plateau?flushAngle(grade.angle):grade.angle<=4
+   this.pay(flush?'Flush landing':'Clean landing',flush?180:100,'Landing')
   }
  }
 
@@ -230,7 +233,7 @@ export class Skills {
   // A wheel can touch down above the generic impact threshold. Only
   // the solver's aligned Clean landing can validate such a flight.
   const touchdown=this.jump&&!c.airborne&&c.impacts.length>0&&c.impacts.every(hit=>
-   hit.part?.startsWith('wheel')&&hit.speed<=14&&!traffic.some(actor=>actor.id===hit.id))
+   hit.part?.startsWith('wheel')&&hit.speed<=(c.plateau?profile.precision.flushImpact:14)&&!traffic.some(actor=>actor.id===hit.id))
   if(heavy&&touchdown&&this.jump)this.jump.verify=true
   if((heavy&&!touchdown)||c.wreck||c.roof||c.recovery||c.rebound?.tick===tick+1){
    this.slide=this.jump=this.cut=this.grounded=undefined

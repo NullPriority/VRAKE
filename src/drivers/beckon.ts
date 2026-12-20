@@ -35,6 +35,9 @@ export function beckon(i:number,service?:Service){
   case 6: // Pip scoops three times, each one a little higher.
    invite=pulse(t,.49,.14)+pulse(t,.81,.14)+pulse(t,1.13,.14)
    lift+=.068*invite+.075*(t-.86);swipe=.12*wave(t*3.125);nod=-.088*invite;break
+  case 8: // Mara calls twice before taking the wheel.
+   invite=pulse(t,.745,.22)+pulse(t,1.02,.215)
+   break
   case 7: // Remo salutes, then gives a sharp all-clear.
    invite=pulse(t,1.13,.18);swipe=.4-.82*smooth((t-.67)/.28)
    wristRoll=-.39;lift+=.075-.12*smooth((t-.79)/.19)

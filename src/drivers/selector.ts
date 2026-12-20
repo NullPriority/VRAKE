@@ -1,9 +1,10 @@
 import type {Nav} from '../input'
-import {DRIVERS} from './roster'
+import {DRIVERS,DEFAULT_DRIVER} from './roster'
 import './selector.css'
 
 /** The shared Adapter supplies keyboard and controller edges via nav(). */
 export function createDriverSelector(host:HTMLElement,initial:number,preview:(index:number)=>void,confirm:(index:number)=>void,cancel:()=>void){
+ const order=[DEFAULT_DRIVER,...DRIVERS.map((_,i)=>i).filter(i=>i!==DEFAULT_DRIVER)]
  const panel=document.createElement('section')
  panel.className='driver-screen'
  panel.ariaLabel='Choose your driver'
@@ -16,7 +17,7 @@ export function createDriverSelector(host:HTMLElement,initial:number,preview:(in
   <p></p>
  </div>
  <div class="driver-deck">
-  <div class="driver-line" role="group" aria-label="Drivers">${DRIVERS.map((d,k)=>`
+  <div class="driver-line" role="group" aria-label="Drivers">${order.map(i=>DRIVERS[i]).map((d,k)=>`
    <button type="button" aria-label="${d.name}" style="--swatch:${d.accent}">
     <img width="224" height="224" alt="" draggable="false" src="${import.meta.env.BASE_URL}drivers/${d.id}.webp">
     <span>0${k+1}</span>
@@ -32,9 +33,9 @@ export function createDriverSelector(host:HTMLElement,initial:number,preview:(in
  function choose(k:number){
   if(k===active)return
   active=k
-  const d=DRIVERS[k]
+  const d=DRIVERS[order[k]]
   panel.style.setProperty('--accent',d.accent)
-  panel.querySelector('.driver-count span')!.textContent='0'+(k+1)+' / 08'
+  panel.querySelector('.driver-count span')!.textContent='0'+(k+1)+' / 0'+order.length
   panel.querySelector('h2')!.textContent=d.name
   panel.querySelector('strong')!.textContent=d.signature
   panel.querySelector('p')!.textContent=d.bio
@@ -42,17 +43,17 @@ export function createDriverSelector(host:HTMLElement,initial:number,preview:(in
    b.setAttribute('aria-pressed',String(j===k))
    b.tabIndex=j===k?0:-1
   })
-  preview(k)
+  preview(order[k])
  }
  buttons.forEach((b,k)=>b.onclick=()=>choose(k))
- ok.onclick=()=>confirm(active)
+ ok.onclick=()=>confirm(order[active])
  back.onclick=cancel
- choose(DRIVERS[initial]?initial:0)
+ choose(Math.max(0,order.indexOf(initial)))
  buttons[active].focus({preventScroll:true})
  function nav(action:Nav){
   if(action==='back'||action==='menu')return cancel()
-  if(action==='ok')return document.activeElement===back?cancel():confirm(active)
-  const step=action==='left'?-1:action==='right'?1:action==='up'?-4:action==='down'?4:0
+  if(action==='ok')return document.activeElement===back?cancel():confirm(order[active])
+  const step=action==='left'?-1:action==='right'?1:action==='up'?-3:action==='down'?3:0
   if(step){
    choose((active+step+buttons.length)%buttons.length)
    buttons[active].focus({preventScroll:true})

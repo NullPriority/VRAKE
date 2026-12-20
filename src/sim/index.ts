@@ -11,7 +11,7 @@ import {detach,wheelPose,type Debris} from './detach'
 import {Rally} from './rally'
 import {roadForces} from './drive'
 import {BodyDamage} from './damage'
-import {Flight} from './flight'
+import {Flight,flushAngle} from './flight'
 import {mountCarrier} from '../urban/carrierSim'
 import {normalizeTune,isStockTune,type Tune} from '../garage/build'
 export {profile}
@@ -494,7 +494,8 @@ export class Simulation implements Physics {
     if(this.timer.kick&&(!this.rally||support))b.applyImpulse(scale(rotate(q,forward),dt*21600),true)
     const boost=this.rally?.boost
     if(boost&&support&&!a.handbrake&&a.brake<.1&&!this.rails.some(r=>r.wheel.surface==='grass')){
-      b.applyImpulse(scale(rotate(q,forward),dt*profile.rally.boostN*(.55+.45*boost)*a.throttle),true)
+      const extra=this.track.plateau&&!this.timer.kick&&!this.flight.surge?this.rally!.extraThrust(speed):0
+      b.applyImpulse(scale(rotate(q,forward),dt*(profile.rally.boostN+extra)*(.55+.45*boost)*a.throttle),true)
     }
     const flight=this.flight,tune=profile.course
     if(this.track.endless){
@@ -517,7 +518,9 @@ export class Simulation implements Physics {
       const plane=(v:V)=>sub(v,scale(n,dot(v,n)))
       if(flight.surge&&!a.handbrake&&a.brake<.1&&!this.rails.some(r=>r.wheel.surface==='grass')){
         const strength=.45+.55*flight.surge/tune.landingTicks
-        b.applyImpulse(scale(unit(plane(rotate(q,forward))),dt*tune.landingN*strength),true)
+        const extra=this.track.plateau&&!this.timer.kick&&flight.landing&&flushAngle(flight.landing.angle)?
+          profile.precision.flushExtraN*a.throttle:0
+        b.applyImpulse(scale(unit(plane(rotate(q,forward))),dt*(tune.landingN+extra)*strength),true)
       }
       if(flight.scrub){
         const drag=flight.landing?.grade==='Hard'?1620:800
@@ -758,12 +761,12 @@ export class Simulation implements Physics {
     this.wreck=this.skin.fatal
     if(this.rebound?.tick===this.tick+1)this.flight.interrupted=true
     this.flight.update(this.world,p,q,this.cell.linvel(),this.rails,this.airborne,this.hull,this.tick+1,
-      this.impacts.reduce((hi,e)=>Math.max(hi,e.speed),0),!!this.rally)
-    this.rally?.finish(a,this.cell.translation(),this.cell.rotation(),this.cell.linvel(),this.cell.angvel(),
-      this.rails,this.wreck||this.rebound?.tick===this.tick+1||this.impacts.some(e=>e.speed>=profile.heavyThresholdMmps/1000))
+      this.impacts.reduce((hi,e)=>Math.max(hi,e.speed),0),!!this.rally,!!this.track.plateau)
+    this.rally?.finish(a,this.track.plateau?this.absolute(this.cell.translation()):this.cell.translation(),this.cell.rotation(),this.cell.linvel(),this.cell.angvel(),
+      this.rails,this.wreck||this.rebound?.tick===this.tick+1||this.impacts.some(e=>e.speed>=profile.heavyThresholdMmps/1000||!!this.track.plateau&&e.direct&&!e.breakaway&&e.speed>=4),!!this.track.plateau)
     if(this.rally){
       const road=this.grounded>0&&!this.hull&&!this.wreck&&!this.rails.some(r=>r.wheel.surface==='grass')
-      this.flight.finish(a,this.tick+1,this.timer.kick,this.rally.boost,norm(this.cell.linvel()),road)
+      this.flight.finish(a,this.tick+1,this.timer.kick,this.rally.boost,norm(this.cell.linvel()),road,!!this.track.plateau,this.rally.perfect)
       this.tools.kick=this.flight.charge===1
     }
     for(const key of Object.keys(this.timer) as Tool[]) if(this.timer[key])this.timer[key]--
@@ -832,7 +835,7 @@ export class Simulation implements Physics {
     const {p,q}=pose(this.cell),v=this.cell.linvel()
     const damage=this.rails.map(r=>Math.min(1,r.rest/profile.rail.intrusion))
     if(!Number.isFinite(p.x+p.y+p.z+q.w+norm(v)+damage.reduce((a,b)=>a+b)))throw Error('Non-finite simulation')
-    return {spinStop:this.spin.read(),carrier:this.carrier?.pose(),p:this.absolute(sub(p,rotate(q,coreOffset))),q,v,omega:this.cell.angvel(),speed:norm(v),
+    return {plateau:this.track.plateau,spinStop:this.spin.read(),carrier:this.carrier?.pose(),p:this.absolute(sub(p,rotate(q,coreOffset))),q,v,omega:this.cell.angvel(),speed:norm(v),
       ...(!isStockTune(this.tune)?{tune:this.tune}:{}),
       seed:this.track.seed??42,drivetrain:this.track.drivetrain??'awd',theme:this.track.theme,sandbox:this.track.sandbox,showcase:!!this.track.showcase,
       sections:this.skin.sections.slice(),dents:this.skin.dents.slice(),repaired:this.skin.repaired.slice(),repairTick:this.skin.repairTick,

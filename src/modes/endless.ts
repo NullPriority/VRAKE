@@ -12,7 +12,9 @@ import {streetProps} from '../chaos/layout'
 import {inDispatch,LastStreet,canCoast,precise,stopTicks,crossingAt} from './curb'
 
 const origin=v(0,0,0)
-export const shiftStart=90*HZ,deliveryTime=40*HZ
+export const shiftStart=90*HZ
+// One-based fare number. Independent of seed, skipped stages and the speed tip.
+export const shiftAward=(fare:number)=>Math.max(20,40-2*Math.max(0,fare-5))
 const meterTicks=(s:Stage)=>HZ*(s.theme==='snow'?55:s.theme==='dirt'?50:45)
 const riderNames=jobs.map(j=>j.name)
 const delta=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -194,8 +196,8 @@ export class Endless implements Rules {
     if(commit||offsets[nearest]+1.15<offsets[this.selected])this.selected=nearest
     if(commit){
       this.locked=true
-      // Only the passenger tip depends on course length. The shift always
-      // pays +40s. Lock the allowance once, so weaving cannot farm time.
+      // Only the passenger tip depends on course length. Lock the allowance
+      // once, so weaving cannot farm time.
       if(this.course.plateau){
         const extra=Math.round(Math.max(0,this.route.distance-910)/18+(this.route.brief?.pins??0)*4)*HZ
         this.remaining+=extra
@@ -236,7 +238,8 @@ export class Endless implements Rules {
       service?.phase==='alighting'?'Delivered · '+this.title:
       this.dwell?'Hold still':this.tick<this.expires?this.note:
       a?(this.locked?'Drive to '+this.title:this.course.plateau?'Choose your road':'Choose your destination'):'Pick up '+this.name
-    return {status,tick:this.tick,limit:0,endless:true,shiftTicks:this.shift,prev:this.prev,smashed:this.street.broken,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
+    return {status,tick:this.tick,limit:0,endless:true,shiftTicks:this.shift,
+      shiftAward:this.track.sandbox?undefined:shiftAward(this.deliveries+(this.service?.phase==='alighting'?0:1)),prev:this.prev,smashed:this.street.broken,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
       diversion:a?this.lines.hint:undefined,stageX:s.pickup.x,nextX:this.locked?this.route.nextPickup.x:undefined,locked:this.locked,connector:this.connector,shortcut:this.shortcut,cut:this.cut,
       sandbox:!!this.track.sandbox,theme:s.theme,plateauSeed:s.plateau?s.seed:undefined,crossroad:this.laneChange?.info,roadReturn:this.returned,
       stopHint:this.docking?'Braking to a stop':undefined,
@@ -390,7 +393,11 @@ export class Endless implements Rules {
           this.credit={tick:this.tick+1,label:spin?'360 stop + precision':this.lines.valet?'Valet express + precision':'Precision stop',points:this.precision+this.lines.valet+spin}
           this.event('precision stop',this.precision)
         }
-        if(!this.track.sandbox){this.shift+=deliveryTime;this.event('shift time',deliveryTime)}
+        if(!this.track.sandbox){
+          const added=shiftAward(this.deliveries+1)*HZ
+          this.shift+=added
+          this.event('shift time',added)
+        }
         this.event('delivery',pending)
         this.score+=pending;this.deliveries++;this.ride=undefined;refill=true
       }else{

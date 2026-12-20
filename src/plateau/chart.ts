@@ -35,8 +35,8 @@ export function decisionChart(ctx:CanvasRenderingContext2D,s:Snapshot,leg:Endles
   const r=leg.routes.find(r=>r.risk===f.from)!
   const attach=(p:V)=>r.via.reduce((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2<(b.x-p.x)**2+(b.z-p.z)**2?a:b)
   const via=[attach(f.guide[0]),...f.guide,attach(f.guide.at(-1)!)]
-  line(via,ink,5.5)
-  ctx.setLineDash([3.5,3.4]);line(via,mint,2.8);ctx.setLineDash([])
+  line(via,ink,3.8)
+  ctx.setLineDash([2,4]);line(via,'#a3ccc2',1.65);ctx.setLineDash([])
   if(f.launch){
    const x=X(f.launch),y=Y(f.launch)
    ctx.beginPath();ctx.moveTo(x-5,y+2);ctx.lineTo(x,y-3);ctx.lineTo(x+5,y+2)
@@ -51,7 +51,7 @@ export function decisionChart(ctx:CanvasRenderingContext2D,s:Snapshot,leg:Endles
  for(const t of s.traffic)dot(t.p,2.4,paper)
  dot(leg.drop,6,paper);dot(leg.drop,2,'#9d55fa')
  ctx.textAlign='center';ctx.font='bold 10px Barlow, sans-serif'
- ctx.fillStyle=mint;ctx.fillText('··· CUT',31,16)
+ ctx.fillStyle=mint;ctx.fillText('··· ALLEY',31,16)
  ctx.fillStyle=paper;ctx.fillText('DROP',X(leg.drop),11)
  ctx.translate(X(s.car.p),Y(s.car.p));ctx.rotate(face)
  ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(6,7);ctx.lineTo(0,4);ctx.lineTo(-6,7);ctx.closePath()

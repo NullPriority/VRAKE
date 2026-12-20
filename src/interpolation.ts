@@ -68,7 +68,13 @@ export class Motion {
   if(t===1)return {...b,car:{...b.car,impacts}}
   const smoothed=car(a.car,b.car,t)
   smoothed.impacts=impacts
-  return {...a,car:smoothed,traffic:a.traffic.map((actor,i)=>b.traffic[i]?.id===actor.id?{...actor,...pose(actor,b.traffic[i],t)}:actor)}
+  // Pose the actor, door and camera on the same fractional tick as the car.
+  // Never interpolate across a service boundary or modify the solved HUD.
+  const start=a.hud.service,endService=b.hud.service
+  const hud=start&&endService&&start.start===endService.start&&start.phase===endService.phase
+   ?{...a.hud,service:{...start,elapsed:mix(start.elapsed,endService.elapsed,t)}}
+   :a.hud
+  return {...a,hud,car:smoothed,traffic:a.traffic.map((actor,i)=>b.traffic[i]?.id===actor.id?{...actor,...pose(actor,b.traffic[i],t)}:actor)}
  }
  get time(){return this.cursor}
 }

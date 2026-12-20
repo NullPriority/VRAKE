@@ -3,7 +3,7 @@ import type {DistrictTheme,V} from '../contracts'
 import type {Feature,Road} from '../urban/types'
 import {bake} from './geo/ribbon'
 
-export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean}
+export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;retaining?:number}
 export type PlateauRoad=Feature & {sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
 type Point=[number,number]
 const length=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -187,9 +187,9 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
  const name=areas[(index+Math.floor(random()*areas.length))%areas.length]
  // A rail-yard dogleg can plug into either the middle or the outer lane.
  // The fenced service chute beside it has two open, flush side portals.
- const redLoop=!tutorial&&choice(112,4)<=1
- const sprint=!tutorial&&((redLoop&&choice(103,3)!==0)||choice(114,6)===0)
- const yellowLoop=!tutorial&&!sprint&&choice(113,3)===0
+ const redLoop=!tutorial&&(choice(112,4)<=1||choice(114,6)===0||choice(113,3)!==0&&choice(177,2)===0)
+ const sprint=!tutorial&&((redLoop&&choice(103,3)===2)||choice(114,6)===0)
+ const yellowLoop=!tutorial&&(!redLoop||(!sprint&&choice(113,3)===0&&choice(51,5)>1))
  const redSide=mirror,redX=-25*redSide
  function dogleg(path:Path,side:number,edge:number,slot:number){
   const r=16.5+choice(slot,3),turn=295+choice(slot+1,16),low=237+choice(slot+2,24)
@@ -304,7 +304,7 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   [abyss,8+(abyss-120)*.105+6,.37],[abyss+59,8+(abyss-120)*.105+29,.3],[480,72,.16])
  const spineFall=cascade(choice,60,8,72,3)
  const midEnd=distances(red.path)[red.path.findIndex(v=>v[1]===498)]
- const redRoad=mk('red',redLoop?'Freight Curls':['Gully Express','Balboa Drop','Needle Row','Civic Mile'][tutorial?0:choice(11,4)],'main','fast',red,22,13,(t,s)=>redLoop&&t<498?8+(spineFall(s/midEnd)-8)*(plateau(498)-8)/64:t<480?(!tutorial&&choice(12,2)?spineFall((t-90)/390):dip(t)):plateau(t),.10)
+ const redRoad=mk('red',redLoop?'Freight Curls':['Gully Express','Balboa Drop','Needle Row','Civic Mile'][tutorial?0:choice(11,4)],'main','fast',red,18,9.4,(t,s)=>redLoop&&t<498?8+(spineFall(s/midEnd)-8)*(plateau(498)-8)/64:t<480?(!tutorial&&choice(12,2)?spineFall((t-90)/390):dip(t)):plateau(t),.10)
  if(redLoop)incline(redRoad,redSide,redX,132)
  // The open upper lane divides into two half-width streets. The inside
  // continues straight to the optional ski-jump while the outside contours.
@@ -312,7 +312,7 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
  const blueCenter=bSide*B,outer=bSide*(B+13),inner=bSide*(B-13)
  const blue=new Path(30*bSide,90).line(30*bSide,104).turn(30*bSide,149,blueCenter,155,blueCenter,196).line(blueCenter,210)
  const easeIn=curve([90,8,.103],[183,22,.1],[210,24,.04])
- const blueIn=mk('blue-in','Crestway','main','safe',blue,28,17,easeIn,.071)
+ const blueIn=mk('blue-in','Crestway','main','safe',blue,22,11.4,easeIn,.071)
  const flare=(q:Section,f:number)=>{
   q.width=lerp(q.width,52,f)
   q.drive=lerp(q.drive,44,f)
@@ -345,7 +345,7 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
  const bowl=district===0?curve([0,24,.023],[.29,32,.35],[.57,45,.23],[.89,57,.21],[1,62,.14]):
   curve([0,24,14],[.24,31,41],[.54,42,39],[.85,55,48],[1,62,41])
  const coastFall=tutorial?bowl:cascade(choice,80,24,62,3)
- const blueArc=mk('blue',['Ocean Drive','Twin Coves','Bluff Road','Harbor Chutes'][district],'main','safe',sweep,26,16,(_,s,d)=>coastFall(s/d),.10)
+ const blueArc=mk('blue',['Ocean Drive','Twin Coves','Bluff Road','Harbor Chutes'][district],'main','safe',sweep,26,10.8,(_,s,d)=>coastFall(s/d),.10)
  const lift=tutorial?0:choice(9,4)
  const ramp=[290,266,322,0][lift]
  const lip=lift===2?
@@ -367,12 +367,26 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   const t=origin-section.p.z
   if(t===ramp)express.launch=section.p
   if(t===ramp+55)express.landing=section.p
-  if(t>=ramp&&t<ramp+66)section.gap=true
+  if(ramp&&t>=ramp&&t<ramp+66)section.gap=true
+  // Squared-off shopfronts funnel into a single delivery alley. A late
+  // line needs to cross the deck in flight to match the receiver.
+  const narrow=smooth(Math.min(t-210,444-t)/37)
+  section.width=lerp(26,10.8,narrow)
+  section.drive=lerp(12,7,narrow)
+  if(ramp){
+   const d=t-ramp,k=choice(191,2)?1:-1
+   const fall=smooth((d-6)/42)*(1-smooth((d-74)/42))
+   section.p.x+=k*fall*(tutorial?2.1:2.9)
+   section.right.y=k*fall*(tutorial?.045:.064)
+   // Keep the two outer walls above the flight envelope, including
+   // long landings after a timed boost. There is pavement below every jump.
+   section.retaining=1.15+16*smooth((d+23)/25)*(1-smooth((d-78)/32))
+  }
  }
  const blueEnd=new Path(blueCenter,444).line(blueCenter,504).line(blueCenter,528).line(blueCenter,546)
  finish(blueEnd,blueCenter,dropX+30*bSide)
  const down=curve([444,62,.14],[480,72,.17])
- const blueOut=mk('blue-out','Museum Hill','main','safe',blueEnd,28,17,t=>t<480?down(t):plateau(t))
+ const blueOut=mk('blue-out','Museum Hill','main','safe',blueEnd,22,11.4,t=>t<480?down(t):plateau(t))
  for(const q of blueOut.sections)flare(q,1-smooth((origin-q.p.z-450)/29))
  // Climbing visually back up the valley on a falling grade makes a real
  // folded street: x,z projection is nonmonotone but arc station always grows.
@@ -409,13 +423,49 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
  const crossStart=yd[yellow.path.findIndex(k=>k[1]===480)]
  const turns=curve([0,8,65],[.22,25,60],[.34,32,31],[.53,45,80],[.70,54,43],[1,72,66])
  const rimFall=tutorial?turns:cascade(choice,100,8,72,4)
- const yellowRoad=mk('yellow',sprint?'Chute Slalom':['Corkscrew','Four Sisters','Ridge Return','Camber Way'][tutorial?0:choice(48,4)],'main','stunt',yellow,sprint?19:23,sprint?11:14,(t,s)=>t>=480?plateau(t):rimFall(s/crossStart),.16)
+ const yellowRoad=mk('yellow',sprint?'Chute Slalom':['Corkscrew','Four Sisters','Ridge Return','Camber Way'][tutorial?0:choice(48,4)],'main','stunt',yellow,sprint?16:18,sprint?8.6:9.7,(t,s)=>t>=480?plateau(t):rimFall(s/crossStart),.16)
  if(yellowLoop)incline(yellowRoad,mirror,mirror*heel,138)
+ if(tutorial||(!sprint&&!yellowLoop&&choice(50,5)<2&&choice(51,5)<2&&heel>=96&&Math.abs(endX-heel)<=5)){
+  // Stock Corkscrew gets a second, much less obvious entrance. A narrow
+  // connector cuts through the block under the hairpins and ends at
+  // the station cross street. Both ends use the parent road's stations.
+  const rows=yellowRoad.sections
+  const entry=rows.findIndex(r=>r.p.z===origin-203),exit=rows.findLastIndex(r=>r.p.z===origin-480)
+  const first=entry+14, end=rows.findLastIndex(r=>r.p.z===origin-504)
+  const parent=rows[first],begin=origin-parent.p.z
+  const lane=st*(heel-15),stop=st*(endX-15)
+  const p=new Path(lane,203)
+  for(let i=entry+1;i<=first;i++)p.line(lane,origin-rows[i].p.z)
+  p.line(lane,286).turn(lane,328,lane-st*16,315,lane-st*16,357)
+  p.turn(lane-st*16,408,stop,419,stop,480)
+  for(let i=exit+1;i<=end;i++)p.line(stop,origin-rows[i].p.z)
+  const grade=curve([begin,base-parent.p.y,.11],[304,base-parent.p.y+8,.10],[334,base-parent.p.y+7,-.065],[339,base-parent.p.y+8.8,.38],[375,base-parent.p.y+24,.36],[441,66,.16],[480,72,.17])
+  const bypass=mk('alley','Foundry Row','cut','stunt',p,12,7,t=>t<=begin||t>=480?
+    base-rows.find((r,i)=>Math.abs(origin-r.p.z-t)<1e-6&&(i>=entry&&i<=first||i>=exit&&i<=end))!.p.y:grade(t),0)
+  bypass.kind='cut';bypass.points=370
+  for(const [l,r] of [[entry,first],[exit,end]]){
+   for(let i=l;i<=r;i++){
+    if(i<r){if(st>0)rows[i].leftWall=false;else rows[i].rightWall=false}
+    rows[i].shop=false;rows[i].right=v(1,0,0)
+   }
+  }
+  for(const q of bypass.sections){
+   q.shop=false
+   const t=origin-q.p.z
+   if(t<begin||t>=480){if(st>0)q.rightWall=false;else q.leftWall=false}
+   if(t<=begin||t>=480)q.right=v(1,0,0)
+   q.width=lerp(12,8,smooth(Math.min(t-begin,480-t)/32))
+   q.drive=q.width-2
+   if(t===334)bypass.launch=q.p
+   if(t>389&&!bypass.landing)bypass.landing=q.p
+   if(t>=334&&t<403)q.retaining=9
+  }
+ }
  // Two cross streets share a level seam with each boulevard. Both directions
  // are drivable. No barriers are installed across the flared mouths.
- for(const [from,xx,w] of [['safe',blueCenter,14],['stunt',st*endX,yellowRoad.width*.5]] as const){
+ for(const [from,xx,w] of [['safe',blueCenter,blueOut.width*.5],['stunt',st*endX,yellowRoad.width*.5]] as const){
   const sign=Math.sign(xx)
-  const link=mk('link-'+from,'Station Cut','cross',from,new Path(xx-sign*w,516).line(sign*11,516),24,16,()=>74,0)
+  const link=mk('link-'+from,'Station Cut','cross',from,new Path(xx-sign*w,516).line(sign*redRoad.width*.5,516),24,10.4,()=>74,0)
   link.kind='cut';link.points=110;link.to='fast'
  }
  const finishGrade=curve([650,99,.08],[698,102],[750,102])
@@ -426,8 +476,33 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
  const hand=(nextX>=dropX?1:-1)
  const bend=dropX+hand*roll(42,53)
  const exit=new Path(dropX,750).turn(dropX,793,bend,796,bend,831).turn(bend,873,nextX,866,nextX,908).line(nextX,912)
- const final=mk('next','Orchard Way','out','shared',exit,30,19,curve([750,102],[821,111,.108],[902,120]),.085)
+ const final=mk('next','Orchard Way','out','shared',exit,30,10.6,curve([750,102],[821,111,.108],[902,120]),.085)
  const connector=[...plaza.guide.filter(p=>p.z<drop.z&&p.z>origin-750),...final.guide,nextPickup]
+ // Curving avenues narrow to two ordinary lanes around the bends.
+ for(const road of [blueArc,final]){
+  for(const q of road.sections){
+   q.width=lerp(road.width,road===blueArc?19:18,smooth(Math.min(q.s,road.sections.at(-1)!.s-q.s)/38))
+  }
+ }
+ // Use short, independently seeded roadworks, with no objects in a
+ // hairpin, seam, choice throat, crossing, boarding area or payout zone.
+ for(const [slot,road] of [redRoad,blueArc,yellowRoad].entries()){
+  const rows=road.sections
+  const sites=rows.filter((q,i)=>{
+   if(q.s<64||rows.at(-1)!.s-q.s<78||Math.abs(origin-q.p.z-516)<59||q.width>26)return false
+   return rows.slice(i-6,i+7).every(a=>a.leftWall&&a.rightWall&&a.right.x>.3&&a.right.x*q.right.x+a.right.z*q.right.z>.95)
+  })
+  if(!sites.length)continue
+  const site=sites[choice(215+slot,sites.length)]
+  const side=choice(221+slot,2)?1:-1
+  for(const q of rows){
+   const centre=Math.abs(site.s-q.s)
+   if(centre<17){
+    q.median=side*.24*smooth((17-centre)/7)
+    q.shop=false
+   }
+  }
+ }
  const solids=features.flatMap(f=>{bake(f,theme);return f.solids!})
  const routes=risks.map((risk,i)=>{
   const slot=30*sides[risk]

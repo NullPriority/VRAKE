@@ -1,3 +1,4 @@
+import {Pickup,reducedPickup} from './pickup'
 import * as T from 'three/webgpu'
 import type {Car,Track,Service,Solid} from '../contracts'
 import {stage} from '../world/endless'
@@ -30,6 +31,8 @@ export class Damper {
 }
 type Obstacle={box:T.Box3;into:T.Matrix4;centre:T.Vector3;radiusSq:number;crest:number}
 export class Chase{
+ private pickup=new Pickup()
+ private readonly reduceMotion=reducedPickup()
  private bearing=new Damper()
  private actor=vec()
  private ideal=vec()
@@ -325,7 +328,8 @@ export class Chase{
    // from behind the hinge, then clear the driver's sightline before the taxi leaves.
    const t=service?clamp(service.elapsed/Math.max(service.duration,1),0,1):0
    const pickup=service?.phase==='boarding'
-   const phase=service?smoothstep(t,0,pickup?.365:.222)*(1-smoothstep(t,pickup?.738:.59,.97)):0
+   const sweep=pickup&&service.path.length>=2&&!this.reduceMotion
+   const phase=service&&!sweep?smoothstep(t,0,pickup?.365:.222)*(1-smoothstep(t,pickup?.738:.59,.97)):0
    const framing=this.serviceWeight.step(phase,dt,35,snap)*(1-this.orbit.weight)
    lens.service=framing
    if(service){
@@ -352,7 +356,7 @@ export class Chase{
    }
    // The passenger is already walking at the beginning of a shift.
    // Frame the curb and sedan together before moving up to the door.
-   if(this.endless&&service&&pickup&&t<.47){
+   if(!sweep&&this.endless&&service&&pickup&&t<.47){
     const opening=(1-smoothstep(t,.03,.47))*(1-this.orbit.weight)
     const extent=Math.hypot(service.curb.x-car.p.x,service.curb.z-car.p.z)
     const focus=Math.min(.52,.31+Math.max(0,extent-3)*.044)
@@ -363,6 +367,10 @@ export class Chase{
     const eye=this.start.set(off,2.62,range).applyQuaternion(this.q).add(target)
     ideal.lerp(eye,opening);look.lerp(target,opening)
     camera.fov+=(54-camera.fov)*opening
+   }
+   if(sweep){
+    this.pickup.apply(car,service,t,ideal,look,camera)
+    lens.service=1-smoothstep(t,.58,.92)
    }
    this.orbit.apply(actor,ideal,look)
    this.obstruction(car,dt,snap)

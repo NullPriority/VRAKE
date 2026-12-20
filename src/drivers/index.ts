@@ -4,6 +4,7 @@ import type {Service} from '../contracts'
 import {beckon} from './beckon'
 import {buildWidth,seated} from './body'
 import {portrait} from './portrait'
+import {createMara} from './mara'
 import {DRIVERS} from './roster'
 export {DRIVERS}
 
@@ -24,6 +25,7 @@ const manner=[
 /** One skinned draw. Rest coordinates in millimetres from the seat centreline. */
 export function createDriver(index:number){
  const i=DRIVERS[index]?index:0
+ if(DRIVERS[i].id==='mara')return createMara()
  const root=new T.Group(),bones:T.Bone[]=[]
  root.name='Driver · '+DRIVERS[i].name
  const joint=(parent:T.Group,name:string,p:P)=>{

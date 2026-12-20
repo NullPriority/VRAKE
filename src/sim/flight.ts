@@ -15,6 +15,7 @@ const slope=(s:V,q:Quat)=>{
 /** Predict a support plane for feedback only. Solve a quadratic flight
  * estimate against the local deck height and refine for banked slopes.
  * Drag approximation affects the reticle only, never the trajectory. */
+export const flushAngle=(angle:number)=>angle<=profile.precision.flushDegrees+1e-8
 export class Flight {
  free=0
  first=-1
@@ -63,19 +64,19 @@ export class Flight {
  }
  get yawRate(){return .85+(tune.yawRate-.85)*Math.min(1,Math.max(0,(this.yawHeld-14)/36))}
 
- finish(a:Actions,tick:number,kick:number,drift:number,speed:number,road:boolean){
+ finish(a:Actions,tick:number,kick:number,drift:number,speed:number,road:boolean,plateau=false,perfect=false){
    this.flowBoost=undefined
    if(this.surge>0)this.surge--
    if(this.scrub>0)this.scrub--
    if(this.landing?.tick===tick){
      if(this.landing.grade==='Clean'&&road&&speed>8){
        this.surge=tune.landingTicks
-       this.charge+=tune.skillCredit
+       this.charge+=plateau&&flushAngle(this.landing.angle)?1:tune.skillCredit
      }else if(this.landing.grade!=='Clean'){
        this.scrub=tune.dragTicks
      }
    }
-   if(drift===1&&road)this.charge+=tune.skillCredit
+   if(drift===1&&road)this.charge+=plateau&&perfect?1:tune.skillCredit
    if(!kick&&road&&speed>9&&!a.handbrake)this.charge+=1/tune.rechargeTicks
    this.charge=Math.min(1,this.charge)
    // A brief unloading of the springs can interrupt traction, but the
@@ -99,7 +100,7 @@ export class Flight {
   }
   this.prediction=n
  }
- update(w:R.World,p:V,q:Quat,v:V,rails:Rail[],airborne:boolean,shell:boolean,tick:number,speed:number,course=false){
+ update(w:R.World,p:V,q:Quat,v:V,rails:Rail[],airborne:boolean,shell:boolean,tick:number,speed:number,course=false,plateau=false){
   if(airborne){
    this.first=-1;this.planted=0
    this.free++
@@ -128,7 +129,8 @@ export class Flight {
   const stable=load>=3&&!shell
   this.planted=stable?this.planted+1:0
   if(this.planted>=6||tick-this.first>=16||shell){
-   const grade=!this.interrupted&&this.planted>=6&&this.angle<=8&&this.worst<=14&&(!course||this.aligned)?'Clean':stable&&this.angle<=23?'Rough':'Hard'
+   const safeImpact=plateau&&flushAngle(this.angle)?profile.precision.flushImpact:14
+   const grade=!this.interrupted&&this.planted>=6&&this.angle<=8&&this.worst<=safeImpact&&(!course||this.aligned)?'Clean':stable&&this.angle<=23?'Rough':'Hard'
    this.landing={tick,angle:this.angle,grade}
    if(grade==='Clean')this.lastClean=tick
    this.first=-1

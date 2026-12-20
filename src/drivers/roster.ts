@@ -7,7 +7,11 @@ export const DRIVERS=[
  {id:'brick',name:'Brick Bell',signature:'The uppercut',bio:'Ex-heavyweight. Shadowboxes his reflection at red lights.',accent:'#ff965f'},
  {id:'pip',name:'Pip Frost',signature:'The triple scoop',bio:'Former ice cream vendor. Rates each landing by waffle cone survival.',accent:'#74f4ce'},
  {id:'remo',name:'Remo Red',signature:'The dive bomb',bio:'Stunt pilot turned cabbie. Insists on announcing cruising altitude.',accent:'#ff7564'},
+ {id:'mara',name:'Mara',signature:'The double dare',bio:'Races the number 17 taxi. Two curls of her fingers mean hurry up and buckle in.',accent:'#ff8239'},
 ] as const
+
+// Keep identities stable for existing replays and scoreboards.
+export const DEFAULT_DRIVER=DRIVERS.findIndex(d=>d.id==='mara')
 
 // skin, warm shadow, hair, hair sheen, jacket, trim, iris
 export const suits=[

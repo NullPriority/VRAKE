@@ -23,6 +23,7 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
  const walk=deck('concrete',theme==='snow'?0xcbcdd0:0xb7ab9a)
  const rim=deck('curb',0x918e89)
  const paint=deck('paint',0xfffae3),stripe=deck('paint',color[f.branch])
+ const divider=deck('curb',0xccb89b),amber=deck('paint',0xffc241)
  const abut=deck('wall',0x7e7873)
  f.boxes=[];f.solids=[]
  const a=f.sections
@@ -36,8 +37,42 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
   const left=offset(p,-w),right=offset(p,w),e=offset(q,-z),b=offset(q,z)
   // A one-span ribbon twists the surface at every diagonal in a bank.
   // Six strips limit the vertical interpolation error at tire scale.
+  const island=!!(p.median||q.median)
   const strips=f.type==='main'||f.type==='out'?6:1
-  for(let j=0;j<strips;j++){
+  if(island){
+   // One continuous collision skin with an eased curb. The island
+   // surface itself is paved, so climbing it affects suspension.
+   const profile=(r:Section)=>{
+    const h=Math.abs(r.median??0)
+    return [[-r.width/2,0],[-1.13,0],[-.67,h*.89],[0,h],[.67,h*.89],[1.13,0],[r.width/2,0]]
+      .map(([k,v])=>offset(r,k,v))
+   }
+   const a=profile(p),b=profile(q)
+   for(let j=0;j<a.length-1;j++){
+    quad(road,a[j],a[j+1],b[j],b[j+1])
+    if(j&&j<5){
+     const top=(r:V)=>({...r,y:r.y+.024})
+     quad(j===1||j===4?amber:divider,top(a[j]),top(a[j+1]),top(b[j]),top(b[j+1]))
+    }
+   }
+   // A short concrete works barrier on one shoulder. Taper the
+   // approach, leave the vehicle lane and a full escape route open.
+   for(const side of [-1,1]){
+    lines(amber,i,1.29*side,1.29*side,.098)
+    if(Math.sign(p.median??0)!==side||Math.abs(p.median??0)<.224)continue
+    const k=side*(p.drive*.5-.12),l=side*(q.drive*.5-.12)
+    const a=offset(p,k),b=offset(q,l),yaw=Math.atan2(a.x-b.x,a.z-b.z)
+    const len=Math.hypot(b.x-a.x,b.z-a.z),pitch=Math.atan2(b.y-a.y,len)
+    const center=mix(a,b,.5)
+    const cy=Math.cos(yaw/2),sy=Math.sin(yaw/2),cp=Math.cos(pitch/2),sp=Math.sin(pitch/2)
+    const at=(h:number)=>({...center,y:center.y+h})
+    const size=v(.66,.92,Math.hypot(len,b.y-a.y)+.04)
+    f.solids!.push({id:f.id+'/works/'+i,kind:'wall',family:'facade',p:at(.37),size,q:{x:cy*sp,y:sy*cp,z:-sy*sp,w:cy*cp}})
+    f.boxes!.push({p:at(.25),size:v(.66,.58,size.z),color:0xb9ad9c,yaw,pitch},
+      {p:at(.64),size:v(.46,.39,size.z),color:i%2?0xff6424:0xffedc2,yaw,pitch},
+      {p:at(.88),size:v(.31,.116,size.z),color:0xffbc48,yaw,pitch})
+   }
+  }else for(let j=0;j<strips;j++){
    const k=j/strips,l=(j+1)/strips
    quad(road,mix(left,right,k),mix(left,right,l),mix(e,b,k),mix(e,b,l))
   }
@@ -53,23 +88,23 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
    // Outside collision faces follow the same crowned section as the paving.
    const dx=exit.x-edge.x,dz=exit.z-edge.z,dy=exit.y-edge.y
    const len=Math.hypot(dx,dz),yaw=Math.atan2(-dx,-dz),pitch=Math.atan2(dy,len)
-   const h=p.shop?3.55:1.15
+   const h=Math.max(p.shop?3.55:1.15,p.retaining??0,q.retaining??0)
    const center=mix(edge,exit,.5)
    center.x+=side*(-dz/len)*.19;center.z+=side*dx/len*.19
    center.y+=h*.5-.22
    const size=v(.48,h+.44,Math.hypot(len,dy)+.14)
    const cy=Math.cos(yaw/2),sy=Math.sin(yaw/2),cp=Math.cos(pitch/2),sp=Math.sin(pitch/2)
    f.solids!.push({id:f.id+'/barrier/'+i+'/'+side,kind:'wall',family:'facade',p:center,size,q:{x:cy*sp,y:sy*cp,z:-sy*sp,w:cy*cp}})
-   f.boxes!.push({p:center,size,yaw,pitch,color:p.shop?0x968478:0xb2a391})
-   if(!p.shop)f.boxes!.push({p:{...center,y:center.y+.77},size:v(.57,.135,size.z),yaw,pitch,color:i%5?0xe6dac5:color[f.branch]})
+   f.boxes!.push({p:center,size,yaw,pitch,color:p.shop?0x968478:h>2?0x79766f:0xb2a391})
+   if(!p.shop)f.boxes!.push({p:{...center,y:center.y+h*.5+.195},size:v(.57,.135,size.z),yaw,pitch,color:i%5?0xe6dac5:color[f.branch]})
   }
   const merge=f.id.endsWith('-spur')&&p.s>f.sections.at(-1)!.s-65
-  if(!merge&&(f.type==='main'||f.type==='cut'||f.type==='out')){
+  if(!island&&!merge&&(f.type==='main'||f.type==='cut'||f.type==='out')){
    if(Math.floor(p.s/5)%2===0)lines(stripe,i,0,0,.15)
    if(p.drive>=15)for(const sign of [-1,1])if(i%3===0)lines(paint,i,p.drive*sign*.25,q.drive*sign*.25,.1)
   }
   if(f.launch&&p.p===f.launch){
-   for(let j=-4;j<=4;j++)lines(stripe,i,j*1.55,j*1.55,.89,0,.24,.042)
+   for(let j=-2;j<=2;j++)lines(paint,i,j*1.12,j*1.12,.55,0,.20,.042)
   }
  }
  if(road.points.length)f.solids!.unshift({id:f.id+'/deck',kind:'road',family:'ribbon',p:v(0,0,0),q:{x:0,y:0,z:0,w:1},size:v(1,1,1),points:road.points,surface:skin})

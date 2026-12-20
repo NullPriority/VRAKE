@@ -13,6 +13,8 @@ import {contactPatch} from './lighting'
 import {blueprints} from './garage/catalog'
 import {createGarage} from './garage'
 import {loadBuild,normalizeBuild,normalizeTune,isStockTune,type Build} from './garage/build'
+import {preloadMara} from './drivers/mara'
+import {DEFAULT_DRIVER} from './drivers/roster'
 import {createDriver,DRIVERS} from './drivers'
 import {createDriverSelector} from './drivers/selector'
 import {sidewalks} from './plateau/streets'
@@ -37,6 +39,7 @@ export async function game(setup:Setup){
  const canvas=document.querySelector<HTMLCanvasElement>('#game')!,app=document.querySelector<HTMLElement>('#app')!
  const boot=document.querySelector<HTMLElement>('#boot')!
  const params=new URLSearchParams(location.search)
+ await preloadMara()
  const requested=blueprints.find(b=>b.name.toLowerCase().replaceAll(' ','-')===params.get('look'))?.build
  let build=requested??loadBuild(),shown=build,sedan=createSedan(build)
  let garage:ReturnType<typeof createGarage>|undefined
@@ -79,7 +82,7 @@ export async function game(setup:Setup){
  let lane=0,chosen:RunLine|undefined
  const times:number[]=[],cost:number[]=[]
  const slowImpact=params.has('slow')
- const setupOptions:SetupOptions={...defaultSetup,tune:build.tune,plateau:true}
+ const setupOptions:SetupOptions={...defaultSetup,tune:build.tune,plateau:true,driver:DEFAULT_DRIVER}
  function rebuild(next:Build){
   if(JSON.stringify(next)===JSON.stringify(shown))return
   passengers?.dispose();passengers=undefined
@@ -99,15 +102,15 @@ export async function game(setup:Setup){
   const seed=Number(params.get('seed')??saved.seed)
   if(Number.isInteger(seed)&&seed>=0&&seed<=999999)setupOptions.seed=seed
   if((params.get('class')??saved.drivetrain)==='rwd')setupOptions.drivetrain='rwd'
-  const driver=Number(params.get('driver')??saved.driver)
-  setupOptions.driver=Number.isInteger(driver)&&DRIVERS[driver]?driver:0
+  const driver=Number(params.get('driver')??(saved.roster===2||saved.driver>0?saved.driver:DEFAULT_DRIVER))
+  setupOptions.driver=Number.isInteger(driver)&&DRIVERS[driver]?driver:DEFAULT_DRIVER
   setupOptions.guidance=(params.get('guidance')??saved.guidance)==='full'?'full':'street'
   const theme=params.get('theme')??saved.theme
   if(theme==='snow'||theme==='dirt')setupOptions.theme=theme
   setupOptions.sandbox=params.has('sandbox')?params.get('sandbox')!=='0':saved.sandbox===true
  }catch{/* Browser storage may be unavailable. */}
  let currentSetup={...setupOptions}
- function saveSetup(){try{localStorage.setItem('vrake.setup',JSON.stringify(setupOptions))}catch{}}
+ function saveSetup(){try{localStorage.setItem('vrake.setup',JSON.stringify({...setupOptions,roster:2}))}catch{}}
  function saveResult(){
   if(recorded||imported||playback||!frame||mode==='yard'||(mode==='fare'?(!frame.hud.endless||frame.hud.sandbox||!frame.hud.deliveries):frame.hud.status!=='finished'))return
   recorded=true
@@ -182,7 +185,7 @@ export async function game(setup:Setup){
   const turn=currentSetup.guidance!==options.guidance
   currentSetup={...options,tune:normalizeTune(options.tune)}
   rebuild({...build,tune:currentSetup.tune!})
-  currentSetup.driver??=setupOptions.driver??0
+  currentSetup.driver??=setupOptions.driver??DEFAULT_DRIVER
   seat(currentSetup.driver)
   banked=recorded=false;imported=!!sequence;trail=new Trail()
   ui.launch?.(!home&&(endless||!sequence&&next==='descent'),next==='descent',currentSetup.driver)
@@ -238,7 +241,7 @@ export async function game(setup:Setup){
    const take=await (special?special():name==='wheel'?import('./recordings/wheel.json'):name==='practice'?import('./recordings/fare.json'):name==='fare'?import('./recordings/endless.json'):import('./recordings/descent.json'))
    if(id!==demoRequest)return
    const input=take.default as Recording
-   open(input.mode,false,unpack(input),input.lane,!!input.endless,input.options??defaultSetup)
+   open(input.mode,false,unpack(input),input.lane,!!input.endless,{...(input.options??defaultSetup),driver:setupOptions.driver})
   }catch(e){ fail('Could not load input recording. '+String(e)) }
  }
  function closeBoard(){board?.dispose();board=undefined}
@@ -283,7 +286,7 @@ export async function game(setup:Setup){
    const finish=(i:number)=>{
     selector?.dispose();selector=undefined;seat(i);setupOptions.driver=i;saveSetup();show('home')
    }
-   selector=createDriverSelector(app,setupOptions.driver??0,seat,finish,()=>finish(setupOptions.driver??0))
+   selector=createDriverSelector(app,setupOptions.driver??DEFAULT_DRIVER,seat,finish,()=>finish(setupOptions.driver??DEFAULT_DRIVER))
   },
   board:openBoard,
   canBank:()=>!!frame?.hud.deliveries&&!!frame.hud.endless&&!frame.hud.sandbox&&!imported&&!playback&&!banked,
@@ -299,11 +302,11 @@ export async function game(setup:Setup){
    setupOptions.plateau=plateau
    setupOptions.theme=theme;setupOptions.sandbox=sandbox
    setupOptions.drivetrain=drivetrain;setupOptions.seed=Math.max(0,Math.min(999999,Math.floor(seed)))
-   try{localStorage.setItem('vrake.setup',JSON.stringify(setupOptions))}catch{}
+   saveSetup()
   },
   crash(play){audio.unlock();if(play||!specials['./recordings/special-crash.json'])open('yard',false,null,0,false,{...setupOptions,showcase:true});else void demo('crash')},
   voices(){return audio.riders.toggle()},
-  watch(mode='descent'){audio.unlock();void demo(mode==='fare'?(setupOptions.plateau?'hairpins':setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:'crossover'):mode)},
+  watch(mode='descent'){audio.unlock();void demo(mode==='fare'?(setupOptions.plateau?'tour':setupOptions.theme&&setupOptions.theme!=='city'?setupOptions.theme:'crossover'):mode)},
   practice(){demoRequest++;audio.unlock();open('fare')},
   start(next){demoRequest++;audio.unlock();const ramp=next==='yard'&&screen!=='home'&&!!track?.showcase;open(next,false,null,next==='yard'&&!ramp?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless),{...(screen==='home'?setupOptions:currentSetup),guidance:setupOptions.guidance,showcase:ramp},screen!=='home'&&chosen?.mode===next?chosen:undefined)},
   home(){open('descent',true)},

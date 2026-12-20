@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {HZ,neutral,type Car,type V} from '../../src/contracts'
-import {Endless} from '../../src/modes/endless'
+import {Endless,shiftAward} from '../../src/modes/endless'
 import {serviceTicks} from '../../src/modes/service'
 import {stopTicks as dwellTicks} from '../../src/modes/curb'
 import {createEndlessTrack} from '../../src/world'
@@ -49,7 +49,27 @@ test('Endless uses the actual curb, holds still and starts the fare only after s
     assert.equal(run.frame.hud.routes?.length,3)
   }finally{run.dispose()}
 })
-test('A shift gets 40s per delivery, pauses for doors and counts the next pickup drive',()=>{
+test('The timed shift pays five 40s fares then loses two seconds per rider down to 20s',()=>{
+  const f=new Endless(data)
+  const expected=[40,40,40,40,40,38,36,34,32,30,28,26,24,22,20,20,20]
+  assert.equal(shiftAward(1000),20)
+  let s=first
+  for(const [index,seconds] of expected.entries()){
+    if(index)advance(f,s.pickup,dwellTicks)
+    const before=advance(f,s.pickup,serviceTicks)
+    assert.equal(before.shiftAward,seconds)
+    const drop=advance(f,s.drop,dwellTicks)
+    assert.equal(drop.deliveries,index+1)
+    assert.equal(drop.shiftAward,seconds)
+    assert.equal(drop.shiftTicks,before.shiftTicks!-dwellTicks+seconds*HZ)
+    const next=advance(f,s.drop,serviceTicks)
+    assert.equal(next.shiftTicks,drop.shiftTicks)
+    assert.equal(next.shiftAward,expected[index+1]??20)
+    s=stage(index+1,next.stageX)
+  }
+  assert.deepEqual(f.ledger.filter(e=>e.event==='shift time').map(e=>e.value/HZ),expected)
+})
+test('A shift pays 40s for the first delivery, pauses for doors and counts the next pickup drive',()=>{
   const f=new Endless(data)
   board(f)
   const delivered=advance(f,first.drop,dwellTicks)
