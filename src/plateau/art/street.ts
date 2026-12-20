@@ -7,6 +7,7 @@ import {Ribbon} from '../../art/world/ribbon'
 import {v} from '../../world/streets'
 import {District} from '../../scenery/mesh'
 import {shopFront} from '../../art/world/endless/blocks'
+import {lip} from '../geo/ribbon'
 import {Field,bounds} from './terrain'
 
 const ink=0x153647,cream=0xffedc5
@@ -42,23 +43,6 @@ function highway(f:PlateauRoad,b:Batch){
   if(f.type!=='cut')continue
   for(const side of [-1,1]){
    const x=side*q.width/2
-   if(q.retaining&&q.retaining>2.6){
-    // Retaining walls become terraced service buildings with piers,
-    // plate glass, brick sill bands and an illuminated workshop bay.
-    const h=q.retaining
-    const a=b.local(at(x),heading(q))
-    a.piece(0,h*.5,0,.34,h,.34,0x605d56)
-    for(let z=1.5;z<h-1.55;z+=3.17){
-     const length=Math.min(2.45,next.s-q.s-.12)
-     const t=at(x-side*.10,z)
-     const mid=v((t.x+next.p.x+(x-side*.10)*next.right.x)*.5,(t.y+next.p.y+(x-side*.10)*next.right.y+z)*.5,(t.z+next.p.z+(x-side*.10)*next.right.z)*.5)
-     const row=b.local(mid,heading(q))
-     row.piece(0,0,0,.15,1.76,length,0x363f44)
-     row.piece(-side*.10,.04,0,.10,1.41,length-.23,(i+Math.round(z))%6===1?0xffda82:0x466676)
-     row.piece(-side*.16,0,0,.13,1.6,.09,0x243636)
-     row.piece(-side*.16,-.92,0,.32,.13,length+.24,0xc7b798)
-    }
-   }
    if(q.p===f.landing){
     // Cargo on the raised shoulder leaves the full tire path usable. Two stacks
     // loosely frame the shorter ideal landing zone on the asphalt.
@@ -112,6 +96,17 @@ export function street(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetsca
  if(plaza)group.add(plaza)
  if(strip)group.add(strip)
  for(const b of f.boxes??[])if(b.color!==0x968478)props.piece(b.p,b.size.x,b.size.y,b.size.z,b.color,-(b.yaw??0),b.pitch,b.roll)
+ for(const [i,{p,yaw,side}] of (f.plantings??[]).entries()){
+  const a=props.local(p,yaw)
+  const high=3.8+.8*Math.sin(i*32.71+p.x)
+  const green=s.theme==='snow'?0xa0c1b2:i%3===2?0x649947:0x3b7948
+  for(const k of [-1,1]){
+   props.beam(a.at(0,2.25,0),a.at(.4*k,high,.5*k),.12,0x66503b)
+   a.piece(.36*k,high,k*.52,1.75,1.78,2.02,green,.51*k,0,.22*k,'geo')
+  }
+  a.piece(-side*.12,high+.83,0,1.84,1.76,1.91,s.theme==='snow'?0xe4f5fa:0x7b9b4c,i*.96,.2,.04,'geo')
+  for(let j=-1;j<=1;j++)a.piece(.23*side,1.06,j*.65,.35,.21,.35,j?0xffb132:0xe76232,0,0,0,'geo')
+ }
  highway(f,props)
  if(f.boxes?.length)group.add(props.mesh('Parapets',paint.fixtures))
  bounds(f.guide,group,s.pickup.z,60)
@@ -156,6 +151,17 @@ export function lotClear(s:EndlessStage,x:number,z:number,span:number,depth:numb
 
 export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Streetscape,buildings:T.Material,field:Field){
  const t=f.sections,rng=generator((s.index*32533+73*f.guide.length)^91)
+ // Continue the terraces on the outside of gentler turns. Reserve
+ // cross streets, branching mouths and the water's edge for sightlines.
+ const faces=t.map((p,i)=>{
+  if(f.type!=='main'&&f.type!=='out'||p.shop||p.width>23||p.median||p.s<18||t.at(-1)!.s-p.s<18)return 0
+  const nearby=t.slice(Math.max(0,i-4),i+5)
+  if(nearby.some(q=>!q.leftWall||!q.rightWall||q.width>24))return 0
+  const bend=turn(heading(nearby.at(-1)!)-heading(nearby[0]))
+  if(Math.abs(bend)>.54)return 0
+  const flank=Math.sin((s.seed??42)*.47+s.index+p.s/47)>0?1:-1
+  return Math.abs(bend)>.04?-Math.sign(bend):flank
+ })
  const next=[0,0],until=[0,0],jobs:Array<()=>void>=[]
  for(let start=0;start<t.length-1;start+=32)jobs.push(()=>{
   const group=new T.Group(),shell=new District(),detail=new District(),sides=new Ribbon(),hardware=new Batch()
@@ -167,6 +173,7 @@ export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Stre
    const change=turn(heading(t[Math.min(t.length-1,j+3)])-heading(t[Math.max(j-1,0)]))
    for(const k of [-1,1]){
     const l=edge(a,k),r=edge(b,k)
+    if(a.span||b.span)continue
     // Cover grade changes with only one skin. The baked side wall
     // already extends eight metres below the deck.
     const lower=(q:typeof l)=>v(q.x,Math.min(q.y-8.01,field.at(q.x,q.z)-5),q.z)
@@ -199,22 +206,23 @@ export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Stre
      }
      // Contraction joints and curb scuppers.
      const section=(m:Section,w:number)=>v(m.p.x+k*w*m.right.x,m.p.y+k*w*m.right.y+.074,m.p.z+k*w*m.right.z)
-     if(j%2===0)hardware.beam(section(a,a.drive*.5+.16),section(a,a.width*.5-.12),.025,0x847564)
+     if(j%2===0)hardware.beam(section(a,lip(a,k)+.16),section(a,a.width*.5-.12),.025,0x847564)
      if(j%7===1){
-      const center=section(a,a.drive*.5+.49)
+      const center=section(a,lip(a,k)+.49)
       const drain=hardware.local(center,h)
       drain.piece(0,0,0,.48,.03,1,0x504a40)
       for(let n=-1;n<=1;n++)drain.piece(0,.022,n*.28,.42,.02,.12,0x232825)
      }
     }
-    if(!a.shop||j<until[slot])continue
+    if((!a.shop&&faces[j]!==k)||j<until[slot])continue
     let last=j+1
-    while(last<t.length-1&&t[last].shop&&(k===1?t[last].rightWall:t[last].leftWall)&&t[last].s-a.s<6.2&&Math.abs(turn(heading(t[last])-yaw))<.19)last++
+    while(last<t.length-1&&(t[last].shop||faces[last]===k)&&(k===1?t[last].rightWall:t[last].leftWall)&&t[last].s-a.s<6.2&&Math.abs(turn(heading(t[last])-yaw))<.19)last++
     until[slot]=last
     const tail=edge(t[last],k)
     const frontage=Math.hypot(l.x-tail.x,l.z-tail.z)
     const bearing=Math.atan2(tail.x-l.x,l.z-tail.z)
     const center=v((l.x+tail.x)/2,(l.y+tail.y)/2,(l.z+tail.z)/2)
+    if(!a.shop&&frontage<4.3)continue
     if(frontage<3.7){
      const post=hardware.local(center,bearing)
      post.piece(0,1.27,0,.56,4.14,frontage+.1,0x8f816f)
@@ -231,7 +239,12 @@ export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Stre
     // can extend through a parallel shortcut even if its street face is
     // behind a legal barrier. Test the complete lot including eaves,
     // sill, planting and arcade piers before emitting any of its meshes.
+    if(!a.shop&&(s.features as PlateauRoad[]).some(way=>way.sections.some(q=>{
+     if(way===f&&Math.abs(q.s-a.s)<30)return false
+     return (q.p.x-x)**2+(q.p.z-z)**2<(q.width*.5+6.4)**2
+    })))continue
     if(!lotClear(s,x,z,frontage,depth)){
+     if(!a.shop)continue
      // The physical jamb still deflects contact along the street side.
      // Show a slim stone parapet instead of an invisible shop collider.
      for(let i=j;i<last;i++){

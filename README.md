@@ -4,6 +4,10 @@ An original single-player driving game set in Tidebreak City. [Play VRAKE](https
 
 ## Plateau shifts
 
+[Jump the creek bridge](https://nullpriority.com/VRAKE/?watch=gap&driver=8) or [ride both shortcut bridges](https://nullpriority.com/VRAKE/?watch=foundry&driver=8). The raised planters separate the fork into three streets. Look for the amber edge and brick on the inside of a bend. These aprons let you straighten the turn and rejoin before the next intersection. Their positions, lengths and depth vary with the street. Loose surfaces leave more room to slide on the outside.
+
+The creek layout uses a separate Plateau board. Classic and Descent keep their existing personal records.
+
 [Play Plateau](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=42) · [Try seed 74](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&theme=city&sandbox=0&seed=74) · [Watch Mara complete two fares](https://nullpriority.com/VRAKE/?watch=tour)
 
 The default shift starts with 90 seconds. The first five deliveries add 40 seconds each. From fare six the award drops by two seconds per delivery until it reaches 20. Door sequences pause the timer. Each passenger has a common drop-off plaza. Read the entire leg on the map while the passenger boards. The colored lines show the main roads. Read the roadside openings and landing markers to find the cuts. The overview shows faint hints, and the close map reveals each cut after entry. Judge the turns, length and payout before committing. After the fork, the local map zooms back in. D-pad up and down or + and − adjust map scale.

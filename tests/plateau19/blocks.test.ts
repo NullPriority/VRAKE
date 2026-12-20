@@ -22,11 +22,12 @@ test('District races contain multiple bypasses, works and compact carriageways w
    if(road.launch){
     assert(road.landing)
     const q=road.sections.find(a=>a.p===road.landing)!
-    assert(q.width<=11&&q.drive<=7&&q.leftWall&&q.rightWall)
+    assert(q.width<=17.3&&q.width-q.drive>=5&&q.drive<=7&&q.leftWall&&q.rightWall&&q.span)
     const i=road.sections.indexOf(q)
     for(const k of [-1,1]){
      const side=road.solids!.find(s=>s.id.endsWith('/barrier/'+i+'/'+k))
-     assert(side&&side.size.y>=8)
+     assert(side&&side.size.y>=1.25&&side.size.y<8,"open truss tapers into the landing rail")
+     assert(!road.boxes!.some(b=>b.size.y>2.1),'no solid panels in the air')
     }
     assert(road.decks.some(d=>d.role==='paving'&&!d.visualOnly))
     landings++

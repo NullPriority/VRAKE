@@ -26,5 +26,7 @@ test('The late left correction from the old floating gap hits the receiving stre
   }
   console.log({contact,lastGround,air})
   assert(air>20&&contact&&lastGround>3200)
+  assert(run.frame.car.severity<.5,'the truss cannot turn a glancing correction into a wreck')
+  assert(run.frame.car.p.z< -390,'car must keep progressing beyond the catch')
  }finally{run.dispose()}
 })

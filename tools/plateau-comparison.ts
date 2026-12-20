@@ -82,7 +82,7 @@ async function drive(name:Trial,inputs?:Actions[]){
  }finally{game.dispose()}
 }
 mkdirSync(dir,{recursive:true})
-const names=Object.keys(runs) as Trial[]
+const names=(Object.keys(runs) as Trial[]).filter(k=>!process.env.LINE||k===process.env.LINE)
 const rows=[]
 for(const name of names){
  const result=await drive(name)

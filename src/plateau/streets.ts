@@ -29,6 +29,10 @@ export function sidewalks(s:EndlessStage){
     if(distance(p,s.pickup)<15||distance(p,s.drop)<16)continue
     const cart=a.shop&&rand()<.21
     const kind=cart?vendors[Math.floor(rand()*vendors.length)]:small[Math.floor(rand()*small.length)]
+    if(side*(a.apex??0)>.05){
+     const clear=offset(a,side*(a.width/2-.74),.095)
+     Object.assign(p,clear)
+    }
     props.push({id:f.id+'/side/'+side+'/'+i,...p,kind,yaw:Math.atan2(-a.right.x*side,-a.right.z*side),r:cart?.78:kind==='bench'?.8:.32})
     next=a.s+6.3+rand()*7
    }

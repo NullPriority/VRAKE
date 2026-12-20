@@ -10,6 +10,7 @@ import {cable} from '../../urban/art/terraces'
 import {Ribbon} from '../../art/world/ribbon'
 
 const cream=0xffedd0,slate=0x2c4951,iron=0x172f3d,orange=0xffaf26
+const ease=(u:number)=>{const t=Math.min(1,Math.max(0,u));return t*t*(3-2*t)}
 const colors={safe:0x73c8ff,fast:0xff6635,stunt:0xffc230}
 function offset(a:Section,x:number,above=.043){
  return v(a.p.x+x*a.right.x,a.p.y+x*a.right.y+above,a.p.z+x*a.right.z)
@@ -53,7 +54,7 @@ export function forks(leg:EndlessStage,root:T.Group,palette:Streetscape){
   })
  }
  function stripes(f:PlateauRoad,s:number){
-  const n=Math.floor(point(f,s).drive*.44)
+  const n=Math.floor(Math.min(point(f,s).drive*.44,(point(f,s).curb??12)*.84))
   for(let i=-n;i<n;i++)chart(f,s,s+2.46,i*1.04,i*1.04+.56,cream,.084)
   const w=n*1.04
   chart(f,s-1,s-.62,-w,w,cream,.082)
@@ -77,19 +78,20 @@ export function forks(leg:EndlessStage,root:T.Group,palette:Streetscape){
   for(const k of [-1,1]){
    for(let i=0;i<f.sections.length-1;i++){
     const a=f.sections[i],b=f.sections[i+1]
-    const t=(a.drive-22)/60,u=(b.drive-22)/60
-    if(open?a.s<44:a.s>=60)continue
+    const t=open?ease((a.s-32)/73):1-ease(a.s/67)
+    const u=open?ease((b.s-32)/73):1-ease(b.s/67)
+    if(t<.29||t>.64)continue
     for(const side of [-1,1]){
-     const width=(v:number)=>k*(5.5+v*9.6+side*(v*3.4+.15))
+     const width=(v:number)=>k*(v*15+side*(v-.28)*5.4)
      strip.grid(1,1,(x,z)=>{
       const p=offset(z?b:a,width(z?u:t)+x*.152,.067)
       return [p,p.x,-p.z,cream]
      })
     }
     if(i%2===0&&t>.22){
-     const x=k*(5.5+t*9.6)
+     const x=k*t*15
      strip.grid(1,1,(u,z)=>{
-      const p=offset(z?a:b,x+k*(z?1:-1)*(t*3.3-.12)+u*.62,.062)
+      const p=offset(z?a:b,x+k*(z?1:-1)*((t-.28)*5.4-.12)+u*.62,.062)
       return [p,p.x,-p.z,0xe0b66d]
      })
     }
@@ -98,7 +100,7 @@ export function forks(leg:EndlessStage,root:T.Group,palette:Streetscape){
   for(const r of leg.routes){
    const slot=r.via.reduce((a,b)=>Math.abs(a.z-leg.pickup.z+(open?90:650))<Math.abs(b.z-leg.pickup.z+(open?90:650))?a:b)
    const direction=Math.sign(slot.x-f.sections[open?0:f.sections.length-1].p.x)
-   const x=(m:Section)=>direction*(m.drive-21)*.49
+   const x=(m:Section)=>direction*30*(open?ease((m.s-32)/73):1-ease(m.s/67))
    if(open){
     // Pavement arrows sit beneath the dynamic fork badges. Create the
     // heads in transverse stations to follow the fan through the crest.

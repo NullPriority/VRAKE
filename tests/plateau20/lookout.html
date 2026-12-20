@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><title>Tidebreak • static course inspection</title>
+<style>body{margin:0;background:#86b5d6}canvas{display:block}</style>
+<body><script type=module>
+import * as T from 'three/webgpu'
+import {stage} from '../../src/world/endless'
+import {plateauJobs} from '../../src/plateau/art'
+import {surfaces} from '../../src/art/world/modules/surfacing'
+import {ground} from '../../src/surfaces'
+import {frontageMaterial} from '../../src/art/world/endless/frontage'
+const renderer=new T.WebGPURenderer({antialias:true})
+await renderer.init()
+renderer.setSize(1060,648)
+document.body.appendChild(renderer.domElement)
+const scene=new T.Scene(),root=new T.Group(),camera=new T.PerspectiveCamera(49,1060/648,.25,770)
+const sky=0xc8e2ed
+scene.background=new T.Color(sky)
+scene.fog=new T.FogExp2(sky,.0044)
+scene.add(root,new T.HemisphereLight(0xe4f7ff,0xbba18b,1.35))
+const sun=new T.DirectionalLight(0xffe1b9,2.05)
+sun.position.set(-42,72,37);scene.add(sun)
+const s=stage(0,0,'city',42)
+for(const job of plateauJobs(s,root,surfaces(),ground(),frontageMaterial()))job()
+const launch=s.features.find(r=>r.launch&&r.branch==='safe').launch
+const base=t=>[launch.x+t[0],launch.y+t[1],launch.z+t[2]]
+const rows=[[base([-47,12,-68]),base([1,-16,-34])],[base([28,28,-11]),base([-5,-14,-41])],[[75,101,-206],[129,65,-274]],[[17,131,16],[0,84,-68]]]
+window.lookout=i=>{
+ const [eye,target]=rows[i]
+ camera.position.set(...eye);camera.lookAt(...target)
+ renderer.render(scene,camera)
+}
+window.lookout(0)
+</script></body></html>

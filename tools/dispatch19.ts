@@ -36,8 +36,9 @@ function line(h:Snapshot['hud'],option:RouteOption,choice:string,theme:DistrictT
   const i=via.findIndex(p=>z0-p.z===203),j=via.map(p=>z0-p.z).lastIndexOf(504)
   return [...via.slice(0,i),...cut.guide.map(p=>{
    const t=z0-p.z
-   return {...p,x:p.x+side*15*(1-smooth((t-198)/42)+smooth((t-480)/48))}
-  }),...via.slice(j+1).map(p=>({...p,x:p.x-side*15*(1-smooth((z0-p.z-480)/48))}))]
+   if(t>285&&t<384)return {...p,x:cut.guide[0].x-side*(15.8*smooth((t-292)/47)-1.4*smooth((t-341)/44))}
+   return {...p,x:p.x+side*15*(1-smooth((t-198)/42)+smooth((t-465)/54))}
+  }),...via.slice(j+1).map(p=>({...p,x:p.x-side*15*(1-smooth((z0-p.z-465)/54))}))]
  }
  const start=cut.guide[0],end=cut.guide.at(-1)!
  const index=(p:typeof start)=>via.map((v,i)=>({i,d:Math.hypot(v.x-p.x,v.z-p.z)})).sort((l,r)=>l.d-r.d)[0].i

@@ -7,6 +7,7 @@ const v=(x:number,y:number,z:number)=>({x,y,z})
 const lerp=(a:number,b:number,u:number)=>a+(b-a)*u
 const mix=(a:V,b:V,u:number)=>v(lerp(a.x,b.x,u),lerp(a.y,b.y,u),lerp(a.z,b.z,u))
 export const offset=(a:Section,x:number,rise=0)=>v(a.p.x+a.right.x*x,a.p.y+a.right.y*x+rise,a.p.z+a.right.z*x)
+export const lip=(p:Section,side:number)=>(p.curb??p.drive/2)+Math.max(0,side*(p.apex??0))
 function quad(d:Deck,a:V,b:V,c:V,e:V){
  if((b.z-a.z)*(c.x-a.x)<(b.x-a.x)*(c.z-a.z))d.points.push(a,c,b,c,e,b)
  else d.points.push(a,b,c,c,b,e)
@@ -25,6 +26,9 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
  const paint=deck('paint',0xfffae3),stripe=deck('paint',color[f.branch])
  const divider=deck('curb',0xccb89b),amber=deck('paint',0xffc241)
  const abut=deck('wall',0x7e7873)
+ const granite=deck('concrete',theme==='snow'?0xacb6bc:0x887771)
+ const brick=deck('concrete',theme==='snow'?0xb4bcc0:0xaa7b62)
+ const planting=deck('concrete',theme==='snow'?0xe3edfa:theme==='dirt'?0xbc935e:0x767e45)
  f.boxes=[];f.solids=[]
  const a=f.sections
  const lines=(d:Deck,i:number,x:number,y:number,w:number,t=0,u=1,h=.025)=>{
@@ -79,29 +83,69 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
   for(const side of [-1,1]){
    const edge=side<0?left:right,exit=side<0?e:b
    const closed=side===-1?p.leftWall:p.rightWall
-   const k=side*p.drive*.5,l=side*q.drive*.5
+   const k=side*lip(p,side),l=side*lip(q,side)
    if(!closed)continue
    quad(walk,offset(p,k,.043),offset(p,side*w,.043),offset(q,l,.043),offset(q,side*z,.043))
    lines(rim,i,k,l,.31,0,1,.058)
-   lines(paint,i,k-side*.27,l-side*.27,.115)
-   quad(abut,edge,exit,{...edge,y:edge.y-8},{...exit,y:exit.y-8})
+   const apron=side*(p.apex??0)>.02||side*(q.apex??0)>.02
+   if(apron){
+    const a=side*p.curb!,b=side*q.curb!
+    quad(brick,offset(p,a,.032),offset(p,k,.032),offset(q,b,.032),offset(q,l,.032))
+    if(i%2===0)lines(paint,i,a,b,.09,.13,.86,.048)
+    lines(amber,i,k-side*.24,l-side*.24,.14,0,1,.049)
+   }else lines(paint,i,k-side*.27,l-side*.27,.115)
+   // A narrow planting verge absorbs the surplus width at a flare.
+   // Keep the continuous public walk and both sides of a cut mouth clear.
+   if(!apron&&f.type!=='cut'&&f.type!=='cross'){
+    const free0=w-Math.abs(k),free1=z-Math.abs(l)
+    if(Math.min(free0,free1)>3.5){
+     const u=k+side*.65,t=l+side*.65
+     const r=side*(w-2.05),s=side*(z-2.05)
+     const material=(p.shop||q.shop||p.width<17)?granite:planting
+     quad(material,offset(p,u,.057),offset(p,r,.057),offset(q,t,.057),offset(q,s,.057))
+     lines(rim,i,r,s,.14,0,1,.066)
+     if(i%5===0)quad(walk,offset(p,u,.069),offset(p,r,.069),offset(q,t,.069),offset(q,s,.069))
+    }
+   }
+   const over=!!(p.span||q.span)
+   const fascia=(k:Section)=>8-7.34*(k.span??0)
+   quad(abut,edge,exit,{...edge,y:edge.y-fascia(p)},{...exit,y:exit.y-fascia(q)})
    // Outside collision faces follow the same crowned section as the paving.
    const dx=exit.x-edge.x,dz=exit.z-edge.z,dy=exit.y-edge.y
    const len=Math.hypot(dx,dz),yaw=Math.atan2(-dx,-dz),pitch=Math.atan2(dy,len)
-   const h=Math.max(p.shop?3.55:1.15,p.retaining??0,q.retaining??0)
+   // A through-truss contains a sideways launch. Its X braces divide
+   // the web into openings smaller than the vehicle cross-section.
+   const web=Math.max(p.arch??0,q.arch??0)
+   const h=p.shop?3.55:1.15+web
    const center=mix(edge,exit,.5)
    center.x+=side*(-dz/len)*.19;center.z+=side*dx/len*.19
    center.y+=h*.5-.22
    const size=v(.48,h+.44,Math.hypot(len,dy)+.14)
    const cy=Math.cos(yaw/2),sy=Math.sin(yaw/2),cp=Math.cos(pitch/2),sp=Math.sin(pitch/2)
-   f.solids!.push({id:f.id+'/barrier/'+i+'/'+side,kind:'wall',family:'facade',p:center,size,q:{x:cy*sp,y:sy*cp,z:-sy*sp,w:cy*cp}})
-   f.boxes!.push({p:center,size,yaw,pitch,color:p.shop?0x968478:h>2?0x79766f:0xb2a391})
+   // Keep the web upright on a grade: pitching a tall collider also
+   // displaces its top edge along the road, exposing an end cap at the lip.
+   const extent=over?v(.48,h+.44+Math.abs(dy),len+.16):size
+   const rotation=over?{x:0,y:sy,z:0,w:cy}:{x:cy*sp,y:sy*cp,z:-sy*sp,w:cy*cp}
+   f.solids!.push({id:f.id+'/barrier/'+i+'/'+side,kind:'wall',family:'facade',p:center,size:extent,q:rotation})
+   if(over){
+    // Open guardrail: parapet, two structural rails and uprights.
+    const trim=(rise:number,w:number,height:number,color:number)=>{
+     f.boxes!.push({p:{...center,y:center.y-h/2+.22+rise},size:v(w,height,size.z),yaw,pitch,color})
+    }
+    trim(.13,.48,.35,0x9c8d79)
+    trim(.48,.13,.117,0x38575a)
+    trim(.86,.19,.16,0xb54d30)
+    trim(1.11,.22,.085,0xf9bc65)
+    f.boxes!.push({p:{...edge,y:edge.y+.52},size:v(.23,1.29,.23),yaw,color:0x254755})
+    continue
+   }
+   f.boxes!.push({p:center,size,yaw,pitch,color:p.shop?0x968478:0xb2a391})
    if(!p.shop)f.boxes!.push({p:{...center,y:center.y+h*.5+.195},size:v(.57,.135,size.z),yaw,pitch,color:i%5?0xe6dac5:color[f.branch]})
   }
   const merge=f.id.endsWith('-spur')&&p.s>f.sections.at(-1)!.s-65
   if(!island&&!merge&&(f.type==='main'||f.type==='cut'||f.type==='out')){
    if(Math.floor(p.s/5)%2===0)lines(stripe,i,0,0,.15)
-   if(p.drive>=15)for(const sign of [-1,1])if(i%3===0)lines(paint,i,p.drive*sign*.25,q.drive*sign*.25,.1)
+   if((p.curb??p.drive/2)>=7.5)for(const sign of [-1,1])if(i%3===0)lines(paint,i,p.drive*sign*.25,q.drive*sign*.25,.1)
   }
   if(f.launch&&p.p===f.launch){
    for(let j=-2;j<=2;j++)lines(paint,i,j*1.12,j*1.12,.55,0,.20,.042)

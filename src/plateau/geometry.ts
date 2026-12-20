@@ -1,10 +1,11 @@
 import type {EndlessStage} from '../world/endless'
 import type {DistrictTheme,V} from '../contracts'
 import type {Feature,Road} from '../urban/types'
+import {alignStreets,blocks} from './geo/avenues'
 import {bake} from './geo/ribbon'
 
-export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;retaining?:number}
-export type PlateauRoad=Feature & {sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
+export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;curb?:number}
+export type PlateauRoad=Feature & {plantings?:{p:V;yaw:number;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
 type Point=[number,number]
 const length=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t
@@ -378,9 +379,13 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
    const fall=smooth((d-6)/42)*(1-smooth((d-74)/42))
    section.p.x+=k*fall*(tutorial?2.1:2.9)
    section.right.y=k*fall*(tutorial?.045:.064)
-   // Keep the two outer walls above the flight envelope, including
-   // long landings after a timed boost. There is pavement below every jump.
-   section.retaining=1.15+16*smooth((d+23)/25)*(1-smooth((d-78)/32))
+   // A low, open viaduct. The landing fans out onto two pitched
+   // shoulders instead of boxing the airborne car in between towers.
+   section.span=smooth((d+36)/22)*(1-smooth((d-84)/24))
+   section.arch=7.9*Math.max(0,1-((d-22)/41)**2)
+   // The concrete shoulders flare under the landing but leave the
+   // two-lane asphalt and its ideal line narrow.
+   section.width+=6.4*smooth((d-9)/31)*(1-smooth((d-71)/32))
   }
  }
  const blueEnd=new Path(blueCenter,444).line(blueCenter,504).line(blueCenter,528).line(blueCenter,546)
@@ -458,7 +463,9 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
    q.drive=q.width-2
    if(t===334)bypass.launch=q.p
    if(t>389&&!bypass.landing)bypass.landing=q.p
-   if(t>=334&&t<403)q.retaining=9
+   q.span=smooth((t-297)/22)*(1-smooth((t-403)/28))
+   q.arch=5.9*Math.max(0,1-((t-353)/37)**2)
+   q.width+=4*smooth((t-340)/34)*(1-smooth((t-394)/36))
   }
  }
  // Two cross streets share a level seam with each boulevard. Both directions
@@ -503,7 +510,8 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
    }
   }
  }
- const solids=features.flatMap(f=>{bake(f,theme);return f.solids!})
+ alignStreets(features,seed,index)
+ const solids=features.flatMap(f=>{bake(f,theme);blocks(f,seed,index,theme==='city');return f.solids!})
  const routes=risks.map((risk,i)=>{
   const slot=30*sides[risk]
   const entry=start.sections.filter(q=>q.s>=24&&q.s<114).map(q=>world(slot*smooth((q.s-32)/73),q.s-24,base-q.p.y))
