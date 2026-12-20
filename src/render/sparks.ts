@@ -38,6 +38,11 @@ export function sparks(renderer:T.WebGPURenderer,scene:T.Scene){
  }
  return {
   reset,
+  warm(){
+   for(const v of sources)v.set(0,-2200,0,0)
+   mesh.count=1;mesh.visible=true
+   renderer.compute(compute)
+  },
   info:()=>({bursts,count:mesh.visible?mesh.count:0,detachedMask:shed}),
   apply(f:Snapshot,n:number){
    const {car,hud}=f,tick=hud.tick
@@ -46,8 +51,9 @@ export function sparks(renderer:T.WebGPURenderer,scene:T.Scene){
     last=tick
     const hits=car.impacts as Strike[]
     // Contact episodes are already coalesced by the solver. Keep the strongest two in a presentation frame.
-    const strong=hits.filter(h=>h.speed>=3&&h.direct&&!h.part?.startsWith('wheel')).sort((a,b)=>b.speed-a.speed)
-    for(const hit of strong.slice(0,2)){
+    const strong=hits.length?hits.filter(h=>h.speed>=3&&h.direct&&!h.part?.startsWith('wheel')).sort((a,b)=>b.speed-a.speed):hits
+    for(let i=0;i<Math.min(strong.length,2);i++){
+     const hit=strong[i]
      const time=(hit.tick??tick)+(hit.substep??0)*.5
      birth(time,hit.point,car.v,Math.min(4.3,.85+hit.speed*.19+hit.impulse*.00016))
     }

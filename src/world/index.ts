@@ -2,9 +2,18 @@ import type { Mode, Rules, Track } from '../contracts'
 import {Descent} from '../modes/descent'
 import {Fare} from '../modes/fare'
 import {buildStreets,type Streets} from './streets'
+import {stage} from './endless'
+import {Endless} from '../modes/endless'
 
 export const createTrack=(mode:Mode):Streets=>buildStreets(mode)
+export function createEndlessTrack(index=0):Track&{startStage:number}{
+  const first=stage(index)
+  return {mode:'fare',endless:true,startStage:index,
+    spawn:{p:{...first.pickup,y:first.pickup.y+.08},q:{x:0,y:0,z:0,w:1}},
+    solids:[...first.solids,...stage(index+1).solids]}
+}
 export function createRules(track:Track):Rules{
+  if(track.endless)return new Endless(track)
   if(!('links' in track))throw new Error('createRules requires Tidebreak street data')
   return track.mode==='descent'?new Descent(track as Streets):new Fare(track as Streets)
 }

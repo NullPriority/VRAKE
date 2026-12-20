@@ -23,11 +23,17 @@ body{overflow:hidden;background:#092333}
 .vr-menu :is(.vr-mode,.vr-choice).vr-hot,.vr-menu :is(.vr-mode,.vr-choice):focus-visible{color:#061d2b;background:linear-gradient(105deg,#ff9845,#ff6924);transform:translateX(.33em);box-shadow:inset 4px 0 #ffe897}
 .vr-menu nav,.vr-menu [data-options]{display:flex;align-items:center;flex-wrap:wrap;gap:1.42em;margin-top:3vh;font-size:clamp(12px,.99vw,18px)}
 .vr-menu nav button,.vr-menu [data-options] button{gap:.5em;padding:.6em 0;font-weight:700}
+.vr-menu .vr-practice{margin:.45em 0 0;padding:.3em 0;font-weight:700;font-size:.91em;color:#b4e0df}
+.vr-menu .vr-practice svg{width:1.1em}
+@media(max-height:510px){.vr-menu .vr-practice{font-size:10px;margin:0}.vr-menu[data-screen=home] .vr-logo{margin-bottom:2.5vh}}
 .vr-menu kbd{font:700 .76em monospace;border:1px solid;border-radius:3px;padding:2px;opacity:.83}
 .vr-footer{position:absolute;bottom:4vh;left:5.6vw;right:5.6vw;display:flex;justify-content:space-between;letter-spacing:.1em;color:#dfeef4}
-.vr-footer button[data-go=watch]{position:absolute;bottom:-.75em;left:50%;transform:translateX(-50%);text-transform:uppercase;letter-spacing:.1em;padding:.7em 1em;color:var(--cream);background:#06283ddb;border:1px solid #f2f5e066;white-space:nowrap}
-.vr-footer button[data-go=watch] i{width:0;height:0;border-left:.83em solid var(--orange);border-block:.55em solid transparent}
-.vr-footer button[data-go=watch].vr-hot{color:var(--orange);border-color:currentColor}
+.vr-shows{display:flex;align-items:center;position:absolute;bottom:-.75em;left:50%;transform:translateX(-50%);gap:.5em}
+.vr-shows button{font:inherit;text-transform:uppercase;letter-spacing:.06em;padding:.78em .92em;color:var(--cream);background:#06283ddb;border:1px solid #f2f5e066;white-space:nowrap}
+.vr-shows i{width:0;height:0;border-left:.83em solid var(--orange);border-block:.55em solid transparent}
+.vr-shows button.vr-hot{color:var(--orange);border-color:currentColor}
+@media(max-width:1100px){.vr-menu[data-screen=home] .vr-footer>span{visibility:hidden}.vr-shows{bottom:0}}
+@media(max-width:510px){.vr-shows button{letter-spacing:0;padding:.6em .42em;gap:.35em;font-size:9px}}
 @media(max-width:960px){.vr-footer>span:first-child{max-width:30vw;letter-spacing:0}.vr-footer>span:last-child{max-width:25vw;text-align:right}}
 .vr-badge{position:absolute;right:5.6vw;bottom:13vh;text-shadow:0 2px 7px #041a28;display:flex;align-items:center;gap:.55em;font:italic 900 clamp(18px,1.55vw,30px)/1 var(--face);text-transform:uppercase}
 .vr-badge b{font-size:1.8em;color:var(--orange);border-right:3px solid;padding-right:.35em}

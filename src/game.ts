@@ -4,13 +4,16 @@ import type {Callbacks,Presentation,Screen,Setup} from './presentation'
 import type {Environment} from './assets'
 import {createSedan} from './art/vehicles'
 import {createEnvironment} from './art/world'
-import {createTrack} from './world'
+import {createTrack,createEndlessTrack} from './world'
+import {createDownhill} from './art/world/endless'
 import {createYard} from './yard'
 import {proving} from './proving'
 import {contactPatch} from './lighting'
 import {createGhost} from './ghost'
 import {personal,Tape,unpack,type Recording} from './tape'
 import {Motor} from './audio'
+import {Motion} from './interpolation'
+import {createPassengers} from './passengers/animation'
 
 export async function game(setup:Setup){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,1200)
@@ -20,6 +23,8 @@ export async function game(setup:Setup){
  scene.add(sedan.root,shade)
  if(sedan.debris)scene.add(sedan.debris)
  const audio=new Motor()
+ const motion=new Motion()
+ let passengers:ReturnType<typeof createPassengers>|undefined
  const replayLabel=document.createElement('div')
  replayLabel.textContent='●   INPUT REPLAY'
  replayLabel.style.cssText='position:fixed;left:50%;top:1.4vh;transform:translateX(-50%) skewX(-9deg);color:#fff3d9;background:#0a293bf5;padding:6px 12px;font:800 clamp(9px,1vw,14px) system-ui;letter-spacing:.12em;border-left:3px solid #ff7136;pointer-events:none;z-index:4'
@@ -31,7 +36,7 @@ export async function game(setup:Setup){
  function toast(msg:string){notice.textContent=msg;notice.hidden=false;clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>notice.hidden=true,2300)}
  let frame:Snapshot|null=null, mode:Mode='descent',screen:Screen='home',panel=false
  let env:Environment|undefined,track:Track|undefined,ui:Presentation
- let worker:Worker|undefined,ready=false,busy=false,warmFrames=0
+ let worker:Worker|undefined,ready=false,busy=false,warmFrames=0,steady=0
  let lastTime=0,accumulator=0,edge=neutral(),sent:Actions[]=[],tape:Tape
  let ghost:ReturnType<typeof createGhost>|undefined,opacity=.24
  let playback:Actions[]|null=null,latest:Recording|null=null
@@ -40,6 +45,7 @@ export async function game(setup:Setup){
  const params=new URLSearchParams(location.search)
  const show=(next:Screen)=>{
   edge=neutral();accumulator=0;screen=next
+  if(frame)motion.reset(frame)
   if(next!=='driving')audio.stop()
   ui.screen(next,mode,personal('descent')?.ticks??null)
  }
@@ -57,13 +63,21 @@ export async function game(setup:Setup){
    if(screen==='home'&&frame.hud.tick===0){post({type:'step',a:neutral(),count:60});return}
    if(screen!=='home')tape.append([],frame)
    show(screen)
+   motion.reset(frame,true)
    // Resolve shadow and postprocessing pipelines on a stationary simulation.
    // Startup time does not belong to the driver's clock or input recording.
-   warmFrames=2
+   warmFrames=30;steady=0
   }else{
    if(cost.length<24000)cost.push(...data.cost)
    if(mode!=='yard'||frame.hud.tick<=180*HZ)tape.append(sent,frame)
-   if(screen==='driving'&&!panel)audio.update(frame,prev,sent[0]??neutral())
+   let previous=prev
+   let sample=0
+   for(const solved of [...(data.history??[]),frame]){
+    motion.push(solved)
+    if(screen==='driving'&&!panel)audio.update(solved,previous,sent[sample]??neutral())
+    previous=solved
+    sample++
+   }
    if(frame.hud.status!=='driving'){
     latest=tape.finish(frame,!playback)
     present(0)
@@ -74,14 +88,14 @@ export async function game(setup:Setup){
    }
   }
  }
- function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0){
+ function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0,endless=false){
   // An idle Worker can rebuild its world without recompiling WASM. Never reuse
   // one with a message outstanding because that reply belongs to the old run.
   if(busy||!ready){worker?.terminate();worker=undefined}
-  const switching=track?.mode!==next
+  const switching=track?.mode!==next||!!track.endless!==endless
   ready=false;busy=false;warmFrames=0;audio.reset()
   panel=false;mode=next;screen=home?'home':'driving';lane=next==='yard'?offset:0
-  playback=sequence;tape=new Tape(mode,lane);frame=null;edge=neutral();sent=[]
+  playback=sequence;tape=new Tape(mode,lane,endless);frame=null;edge=neutral();sent=[]
   cost.length=0;times.length=0
   ghost?.dispose();ghost=undefined
   if(!home&&mode==='descent'&&!sequence){
@@ -90,14 +104,16 @@ export async function game(setup:Setup){
   }
   worker??=new Worker(new URL('./bridge.ts',import.meta.url),{type:'module',name:'vrake-physics'})
   worker.onmessage=accept;worker.onerror=e=>fail(e.message)
-  post({type:'start',mode,lane})
-  if(track?.mode!==mode){
+  post({type:'start',mode,lane,endless})
+  if(switching||!track){
    env?.dispose()
-   track=mode==='yard'?createYard():createTrack(mode)
-   env=mode==='yard'?proving(track):createEnvironment(track)
+   track=mode==='yard'?createYard():endless?createEndlessTrack():createTrack(mode)
+   env=mode==='yard'?proving(track):endless?createDownhill(track):createEnvironment(track)
    scene.add(env.root)
   }
   sedan.taxi(mode==='fare')
+  if(mode==='fare')passengers??=createPassengers(scene,sedan)
+  else if(passengers){passengers.dispose();passengers=undefined}
   ui.track(track)
   boot.hidden=!switching;boot.textContent='VRAKE　/　Loading '+(mode==='yard'?'the proving ground':mode==='fare'?'Lowerworks':'Tidebreak City')+'…'
  }
@@ -105,28 +121,32 @@ export async function game(setup:Setup){
  async function demo(name:string){
   const id=++demoRequest
   try{
-   const take=await (name==='wheel'?import('./recordings/wheel.json'):name==='fare'?import('./recordings/fare.json'):import('./recordings/descent.json'))
+   const take=await (name==='wheel'?import('./recordings/wheel.json'):name==='practice'?import('./recordings/fare.json'):name==='fare'?import('./recordings/endless.json'):import('./recordings/descent.json'))
    if(id!==demoRequest)return
    const input=take.default as Recording
-   open(input.mode,false,unpack(input),input.lane)
+   open(input.mode,false,unpack(input),input.lane,!!input.endless)
   }catch(e){ fail('Could not load input recording. '+String(e)) }
  }
  const callbacks:Callbacks={
-  watch(){audio.unlock();void demo('descent')},
-  start(next){demoRequest++;audio.unlock();open(next,false,null,next==='yard'?Number(params.get('lane')||0):0)},
+  voices(){return audio.riders.toggle()},
+  watch(mode='descent'){audio.unlock();void demo(mode)},
+  practice(){demoRequest++;audio.unlock();open('fare')},
+  start(next){demoRequest++;audio.unlock();open(next,false,null,next==='yard'?Number(params.get('lane')||0):0,next==='fare'&&(screen==='home'||!!track?.endless))},
   home(){open('descent',true)},
   pause(){if(screen==='driving')show('pause')},
   resume(){if(screen==='pause')show('driving')},
-  graphics(v){panel=v;edge=neutral();accumulator=0;if(v)audio.stop()},
+  graphics(v){panel=v;edge=neutral();accumulator=0;if(v)audio.stop();if(frame)motion.reset(frame)},
   mute(v){audio.mute(v)},horn(){audio.horn()}
  }
  const flat=new T.Vector3()
  function present(dt:number){
   if(!frame)return
   replayLabel.hidden=!playback||panel||screen!=='driving'
-  const {car}=frame
+  const visible=screen==='driving'&&!panel&&dt>0?motion.sample(dt,frame):frame
+  const {car}=visible
   sedan.apply(car)
-  env?.apply(frame)
+  passengers?.apply(visible)
+  env?.apply(visible)
   shade.position.copy(car.p)
   shade.quaternion.copy(car.q)
   const supported=car.wheels.filter(w=>w.contact)
@@ -134,16 +154,17 @@ export async function game(setup:Setup){
   const lift=supported.length?supported.reduce((n,w)=>n+w.center.y-.375,0)/supported.length:-.036
   shade.position.add(flat.set(0,lift+.012,0).applyQuaternion(shade.quaternion))
   shade.rotateX(-Math.PI/2)
-  ghost?.show(frame.hud.tick,opacity)
-  ui.draw(dt,frame,audio.info)
+  ghost?.show(visible===frame?frame.hud.tick:motion.time,opacity)
+  ui.draw(dt,visible,audio.info)
  }
  function animate(now:number){
   const elapsed=Math.max(0,(now-lastTime)/1000)
-  lastTime=now
+  lastTime=Math.max(lastTime,now)
   if(warmFrames&&frame){
    present(0)
-   if(--warmFrames===0){
-    lastTime=performance.now();ready=true;boot.hidden=true
+   steady=elapsed>0&&elapsed<.034?steady+1:0
+   if(--warmFrames===0||steady>=4){
+    warmFrames=0;lastTime=performance.now();ready=true;boot.hidden=true
    }
   }else if(ready&&frame){
    const dt=Math.min(.1,elapsed)
@@ -174,7 +195,7 @@ export async function game(setup:Setup){
    const saved=JSON.parse(await file.text()) as Recording
    const sequence=unpack(saved)
    audio.unlock()
-   open(saved.mode,false,sequence,saved.lane)
+   open(saved.mode,false,sequence,saved.lane,!!saved.endless)
   }catch{toast('Incompatible VRAKE replay')}
  }
  window.addEventListener('dragover',e=>{if(!panel)e.preventDefault()})
@@ -212,16 +233,18 @@ export async function game(setup:Setup){
  }
  // Read-only, structured-clone telemetry for repeatable smoke checks. No car write or pose injection.
  Object.assign(window,{vrake:{
-  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent')?.ticks??null,render:ui.info(),audio:audio.info,tickMs:metrics(cost),frameMs:metrics(times)}),
+  pace:()=>({displayTick:motion.time,solvedTick:frame?.hud.tick,samples:motion.samples,held:motion.freezes}),
+  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent')?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
  }})
  const target=params.get('mode')
  const watch=params.get('watch')
- if(watch==='wheel'||watch==='descent'||watch==='fare'){
-  document.addEventListener('pointerdown',()=>audio.unlock(),{once:true})
-  document.addEventListener('keydown',()=>audio.unlock(),{once:true})
+ if(watch==='wheel'||watch==='descent'||watch==='fare'||watch==='practice'){
   await demo(watch)
  }
- else if(target==='yard'||target==='descent'||target==='fare')open(target,false,null,Number(params.get('lane')||0))
+ else if(target==='yard'||target==='descent'||target==='fare')open(target,false,null,Number(params.get('lane')||0),target==='fare'&&!params.has('practice'))
  else open('descent',true)
+ const unlock=()=>{if(screen==='driving')audio.unlock()}
+ document.addEventListener('pointerdown',unlock)
+ document.addEventListener('keydown',unlock)
  requestAnimationFrame(animate)
 }

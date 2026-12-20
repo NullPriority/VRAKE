@@ -1,0 +1,82 @@
+import * as T from 'three/webgpu'
+import type {Car,HUD,Track} from '../contracts'
+import {distance,streetHeight} from '../world/streets'
+import {refuges} from './refuges'
+import {delivery,faceSign} from './drop'
+import {badge} from './farePaint'
+import {layout,trail,type Ground} from './trails'
+
+type RouteRows=ReturnType<typeof layout>
+/** Anchor a badge on the far side of the first fork. A common approach
+ * should show separate strips without piling names on top of one another. */
+function fork(rows:RouteRows,i:number){
+ const {marks}=rows[i]
+ const candidates=marks.filter(m=>m.s>11&&m.s<64)
+ let best=candidates[0],score=-Infinity
+ for(const m of candidates){
+  let gap=Infinity
+  for(const [j,r] of rows.entries())if(j!==i){
+   for(const n of r.marks)gap=Math.min(gap,distance(m.p,n.p))
+  }
+  const value=Math.min(7.2,gap)-Math.abs(m.s-17)*.062
+  if(value>score){score=value;best=m}
+ }
+ return best
+}
+
+/** All state is derived from the read-only routing snapshot. Placement is
+ * stable while driving and all meshes release with their environment. */
+export function createWayfinding(track:Track,ground:Ground=streetHeight){
+ const root=new T.Group()
+ root.name='Lowerworks · physical islands and taxi guidance'
+ refuges(root,track)
+ const destination=delivery(root,ground)
+ const routes=Array.from({length:3},()=>{
+  const arrows=trail(ground,track.endless),flag=badge()
+  root.add(arrows.mesh,flag.mesh)
+  return {arrows,flag}
+ })
+ let dispatch='',lines:RouteRows=[],forks:ReturnType<typeof fork>[]=[]
+ function apply(car:Car,hud:HUD){
+  destination.apply(car,hud)
+  const options=(hud.routes??[]).filter(r=>r.via.length>1).slice(0,3)
+  const key=(hud.stage??0)+'|'+(hud.passenger??'')+'|'+options.map(r=>r.id).join(',')
+  if(key!==dispatch){
+   dispatch=key
+   const left=options.find(r=>r.risk==='safe')?.via.some(m=>m.x< -10)
+   lines=layout(options,track.endless?{safe:left?0:2,fast:1,stunt:left?2:0}:undefined)
+   forks=lines.map((_,i)=>fork(lines,i))
+   for(const [i,ref] of routes.entries()){
+    const line=lines[i]
+    ref.flag.mesh.visible=false
+    ref.arrows.mesh.visible=!!line
+    if(!line)continue
+    ref.flag.set(line.route.risk,line.route.name)
+    ref.arrows.write(line.marks,line.route.risk)
+   }
+  }
+  for(let i=0;i<lines.length;i++){
+   const {marks,route}=lines[i],{arrows,flag}=routes[i]
+   const anchor=forks[i]
+   let closest=0,gap=Infinity
+   for(const mark of marks){
+    const d=distance(car.p,mark.p)
+    if(d<gap){gap=d;closest=mark.s}
+   }
+   const active=hud.choice===route.id
+   const relevant=1-T.MathUtils.smoothstep(gap,10,28)
+   const primary=!hud.choice||active||closest<20
+   const opacity=(primary?1:.64)*relevant
+   arrows.mesh.visible=opacity>.025
+   if(arrows.mesh.visible)arrows.pulse(hud.tick,closest-2.7,opacity)
+   if(!anchor)continue
+   const d=distance(car.p,anchor.p)
+   const opacityTag=T.MathUtils.smoothstep(d,4.2,10)*(1-T.MathUtils.smoothstep(d,40,68))*relevant
+   const width=Math.min(track.endless?6.6:5.56,2.076+d*.111)
+   const y=(track.endless?3.2:2.16)+.014*d+.056*Math.sin(.034*hud.tick+i)
+   const hit={...anchor.p,y:ground(anchor.p.x,anchor.p.z)}
+   faceSign(flag.mesh,hit,car,y,width,closest>anchor.s+2?0:opacityTag)
+  }
+ }
+ return {root,apply}
+}

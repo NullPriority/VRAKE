@@ -1,6 +1,7 @@
 import {lerp, rect, rounded, samples, scale, tau, type Finish, type Part, type P, type UV} from '../forge'
 import {strake} from '../spec'
 import {deck} from '../body'
+import {bench} from './door'
 
 /** Swept, two-tone mirror bowl and a recessed, slightly convex silver backing. */
 export function mirror(m:Part,s:number){
@@ -38,8 +39,8 @@ export function mirror(m:Part,s:number){
 export function interior(m:Part){
  for(const k of [-1,1]){
   for(const front of [true,false]){
-   const z=front?.13:.904
-   const x=k*.34
+   const z=front?.13:.937
+   const x=k*(front?.34:.388)
    const at=(u:number,y:number,d:number):P=>[x+u,y+(front?0:-.052),z+.16*(y-.74)+d]
    const back=rounded([[-.227,.55],[.227,.55],[.225,.895],[.17,1.07],[.116,1.099],[-.116,1.099],[-.17,1.07],[-.225,.895]],.065,2)
    const head=rounded([[-.144,1.094],[.144,1.094],[.119,1.28],[-.119,1.28]],.046)
@@ -63,18 +64,21 @@ export function interior(m:Part){
  const bolster=(a:number,z:number)=>scale(centerHead,a).map(([x,y]):P=>[x,y,z])
  m.solid('seat',bolster(.92,.86),bolster(1,.948))
  m.solid('soft',bolster(1,.948),bolster(.84,.98))
- m.box('graphite',[0,.54,0],[1.382,.14,1.796])
+ m.box('graphite',[0,.505,-.424],[1.382,.156,.938])
+ bench(m)
  m.box('soft',[0,.946,1.203],[1.352,.124,.616])
  for(const s of [-1,1]){
-  m.box('seat',[s*.681,.701,0],[.093,.464,1.798])
-  m.grid('soft',22,2,(u,v)=>{
-   const z=lerp(-.985,1.5,u)
+  m.box('seat',[s*.681,.701,-.368],[.093,.464,1.05])
+  for(const [a,b] of [[-.985,.175],[.826,1.5]]){
+  m.grid('soft',14,2,(u,v)=>{
+   const z=lerp(a,b,u)
    return [lerp(.627,.746,v)*s,deck(z)-.022-.039*(1-v)**3,z]
   })
-  m.grid('graphite',22,1,(u,v)=>{
-   const z=lerp(-.985,1.5,u)
+  m.grid('graphite',14,1,(u,v)=>{
+   const z=lerp(a,b,u)
    return [s*.731,deck(z)-.021+.026*v,z]
   })
+  }
  }
  // Dashboard wraps down under the windshield. Raised binnacle on the left.
  m.grid('soft',16,7,(u,v)=>{

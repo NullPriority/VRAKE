@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="../../vrake.svg">
+<title>Tidebreak · Coastal inspection</title><style>body{margin:0;overflow:hidden}output{font:700 13px/1.3 system-ui;position:absolute;left:18px;bottom:18px;color:white;padding:8px 13px;background:#071c2cb8;letter-spacing:.1em}</style>
+<canvas></canvas><output></output>
+<script type="module">
+import * as T from 'three/webgpu'
+import {atmosphereTime} from '../../src/render/daylight.ts'
+import {atmosphere} from '../../src/render/coast.ts'
+import {daylight} from '../../src/dev/graphics/settings.ts'
+import {createTrack} from '../../src/world/index.ts'
+import {scenery} from '../../src/art/world/harbor.ts'
+const params=new URLSearchParams(location.search)
+const renderer=new T.WebGPURenderer({canvas:document.querySelector('canvas'),antialias:true,forceWebGL:params.has('gl')})
+await renderer.init()
+renderer.toneMapping=T.NeutralToneMapping
+renderer.setSize(innerWidth,innerHeight)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(52,innerWidth/innerHeight,.15,1800)
+const sun=new T.DirectionalLight(0xffd7ac,3.41)
+sun.position.set(.461,.309,-.832)
+scene.add(sun,new T.HemisphereLight(0xb2d5ef,0xd68756,.74))
+const sky=atmosphere(renderer,scene)
+sky.apply(daylight,sun.position)
+const group=new T.Group()
+const t=createTrack(params.has('fare')?'fare':'descent')
+scenery(t,group,new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.86,metalness:.025}))
+scene.add(group)
+const views=t.mode==='fare'?{
+ pier:[84,16,-168,82,1,-251],
+ channel:[200,35,-152,242,2,-201]
+}:{
+ launch:[7,110,-86,208,4,-180],
+ needle:[161,104,-456,268,0,-508],
+ wharf:[256,49,-206,405,1,-137],
+ finish:[684,19,-472,782,0,-556],
+ harbor:[132,32,-155,178,0,-41],
+ pilot:[314,12,-65,340,0,-43],
+ sun:[222,21,-102,328,0,-331]
+}
+window.show=(key,seconds)=>{
+ const [x,y,z,a,b,c]=views[key]
+ atmosphereTime.value=seconds
+ camera.position.set(x,y,z);camera.lookAt(a,b,c)
+ document.querySelector('output').textContent='BROWSER_ASSET　/　'+key.toUpperCase()+'　/　'+renderer.backend.constructor.name+'　/　'+seconds.toFixed(1)+' s'
+ renderer.info.reset()
+ renderer.render(scene,camera)
+ return {backend:renderer.backend.constructor.name,view:views[key],seconds,calls:renderer.info.render.drawCalls,triangles:renderer.info.render.triangles}
+}
+window.views=Object.keys(views)
+window.show(window.views[0],0)
+</script></html>

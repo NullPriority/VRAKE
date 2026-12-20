@@ -18,13 +18,13 @@ try{
  await capture('drive')
  if(!process.argv[3]){
   await page.waitForFunction(()=>window.vrake.frame().car.airborne,null,{timeout:9000})
-  await page.keyboard.down('e');await page.keyboard.press('3')
+  await page.keyboard.down('d');await page.keyboard.press('3')
   const t=await page.evaluate(()=>window.vrake.frame().hud.tick)
   await capture('launch')
   await page.waitForFunction(t=>window.vrake.frame().hud.tick>=t+84,t)
   await capture('roll')
-  await page.waitForFunction(t=>window.vrake.frame().hud.tick>=t+164,t)
-  await page.keyboard.up('e')
+  await page.waitForFunction(t=>window.vrake.frame().hud.tick>=t+184,t)
+  await page.keyboard.up('d')
   await page.waitForFunction(()=>!window.vrake.frame().car.airborne)
   await capture('landing')
   await page.keyboard.up('w');await page.keyboard.down('s')
@@ -45,3 +45,4 @@ try{
  await capture('reset')
  await writeFile(dir+'/yard.json',JSON.stringify(result,null,2))
 }finally{await browser.close()}
+

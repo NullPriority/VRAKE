@@ -37,9 +37,10 @@ function exhaust(scene:T.Scene){
  const cores=[new T.Mesh(geometry,hot),new T.Mesh(geometry,hot)]
  group.add(...cores);group.visible=false
  scene.add(group)
- return (frame:Snapshot|null)=>{
+ return (frame:Snapshot|null,warm=false)=>{
   const boost=frame?.car.drift?.boost??0
-  group.visible=!!frame&&boost>.035
+  group.visible=warm||!!frame&&boost>.035
+  if(warm){group.position.set(0,-2200,0);for(const m of cores)m.frustumCulled=false;return}
   if(!frame||!group.visible)return
   group.position.copy(frame.car.p);group.quaternion.copy(frame.car.q)
   for(const [i,m] of cores.entries()){
@@ -141,7 +142,9 @@ export function traces(scene:T.Scene,camera:T.Camera){
     normal.crossVectors(sx,delta).normalize()
     position.addVectors(t.p,p).multiplyScalar(.5).addScaledVector(normal,.017)
     matrix.makeBasis(sx,delta,normal).scale(scale.set(.187+.057*pressure,d+.002,1)).setPosition(position)
-    marks.setMatrixAt(next++%MAX,matrix)
+    const index=next++%MAX
+    marks.setMatrixAt(index,matrix)
+    marks.instanceMatrix.addUpdateRange(index*16,16)
     marks.count=Math.min(next,MAX);marks.instanceMatrix.needsUpdate=true;total++
    }
    t.tick=tick;t.p.copy(p)
@@ -193,5 +196,13 @@ export function traces(scene:T.Scene,camera:T.Camera){
   chips.count=flying
   if(flying){chips.instanceMatrix.needsUpdate=chips.instanceColor!.needsUpdate=true}
  }
- return {apply,reset,info:()=>({segments:marks.count,total,smoke:smoke.count,puffs:puff,stones,gravel:chips.count,boost,detachedMask:shed})}
+ function prewarm(){
+  // Compile the first material variants before their first visible tire contact.
+  exhaustFX(null,true)
+  matrix.makeTranslation(0,-2200,0)
+  for(const obj of [marks,shadow,smoke,chips]){
+   obj.count=1;obj.setMatrixAt(0,matrix);obj.instanceMatrix.needsUpdate=true
+  }
+ }
+ return {apply,reset,warm:prewarm,info:()=>({segments:marks.count,total,smoke:smoke.count,puffs:puff,stones,gravel:chips.count,boost,detachedMask:shed})}
 }

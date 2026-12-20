@@ -4,13 +4,14 @@ import {createPhysics} from '../../src/sim'
 import {createTrack} from '../../src/world'
 import {Fare} from '../../src/modes/fare'
 import {forward} from '../../src/modes/style'
+import {serviceTicks} from '../../src/modes/service'
 
 function clip(d:number){return Math.max(-1,Math.min(1,d))}
-export function stuntPilot(roll=166,kick=30,speed=24,pitch=27){
+export function stuntPilot(roll=188,kick=30,speed=26,pitch=30){
   let flight=0,landed=false
   return (c:Car,i:number)=>{
     const a=neutral(), z=-c.p.z
-    if(i>60){
+    if(i>60+serviceTicks){
       a.throttle=Math.max(0,clip((speed-c.speed)*.65))
       if(kick&&z>=kick&&c.tools.kick&&!landed)a.kick=true
       const f=forward(c.q)
@@ -35,17 +36,17 @@ export function stuntPilot(roll=166,kick=30,speed=24,pitch=27){
   }
 }
 
-export async function launch(roll=166,kick=30,speed=24,pitch=27,verbose=false){
+export async function launch(roll=188,kick=30,speed=26,pitch=30,verbose=false){
   const t=createTrack('fare')
   const sim=await createPhysics(t), rules=new Fare(t)
   const drive=stuntPilot(roll,kick,speed,pitch)
   let flight=0,landing=0,rollAngle=0,minUp=1,maxImpact=0
   let c=sim.read(),h=rules.initial()
   const takeoff:Partial<Car>={}
-  for(let i=0;i<1700;i++){
+  for(let i=0;i<1700+serviceTicks;i++){
     const a=drive(c,i)
-    rules.before(c,a,sim.traffic?.())
-    c=sim.step(a,rules.traffic(i+1))
+    const pre=rules.before(c,a,sim.traffic?.())
+    c=sim.step('hold' in pre&&pre.hold?{...neutral(),handbrake:true}:a,rules.traffic(i+1))
     const result=rules.advance(c,a)
     h=result.hud
     if(result.refill)sim.refill()
@@ -67,8 +68,8 @@ export async function launch(roll=166,kick=30,speed=24,pitch=27,verbose=false){
 }
 if(typeof process!=='undefined'&&process.argv[1]?.endsWith('stunts.ts')){
   for(const kick of (process.env.KICKS??'30').split(',').map(Number))
-  for(const speed of (process.env.SPEEDS??'24').split(',').map(Number))
-  for(const pitch of (process.env.PITCHES??'27').split(',').map(Number)){
-    console.log(JSON.stringify(await launch(Number(process.env.ROLL??166),kick,speed,pitch,!process.env.QUIET)))
+  for(const speed of (process.env.SPEEDS??'26').split(',').map(Number))
+  for(const pitch of (process.env.PITCHES??'30').split(',').map(Number)){
+    console.log(JSON.stringify(await launch(Number(process.env.ROLL??188),kick,speed,pitch,!process.env.QUIET)))
   }
 }

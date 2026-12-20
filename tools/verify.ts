@@ -57,7 +57,7 @@ for(const mode of ['descent','fare'] as const){
  console.log(mode,end.hud.status,end.hud.tick,end.hud.score,minUp,maxRoll,stats)
  assert.equal(end.hud.status,'finished')
  if(mode==='descent')assert(end.hud.tick>=7200&&end.hud.tick<=10800)
- else {assert(end.hud.score>4000);assert.equal(end.hud.tick,10800)}
+ else {assert(end.hud.score>2000&&(end.hud.deliveries??0)>=3);assert.equal(end.hud.tick,10800)}
  save(mode+'.vrake',recording)
  const second=await simulate(mode,recording)
  assert.deepEqual(second.checks,checks)

@@ -7,12 +7,13 @@ import {generator} from './kit'
 import {cell,flush,Ribbon,type Finishes} from './ribbon'
 import {course,shoulder,jump} from './descent'
 import {landscape} from './terrain'
+import {foliage} from '../../scenery/flora'
 
 export function rally(t:Streets,root:T.Group){
  const r=generator(109357)
  const base=new T.MeshStandardNodeMaterial({vertexColors:true,side:T.DoubleSide,roughness:.94})
  const surfaces=ground()
- const materials:Finishes={...surfaces,rock:stone(),tuft:base,groundCover:base,
+ const materials:Finishes={...surfaces,rock:stone(),tuft:foliage(),groundCover:base,
   tire:new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.43,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide})}
  const shoulders=new Map<string,Solid[]>()
  for(const s of t.solids){

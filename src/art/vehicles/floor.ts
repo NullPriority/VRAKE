@@ -21,10 +21,13 @@ export function floor(add:Add){
  }
  // Wall clearance is limited to |x|<.465 at the axle. The wings start
  // 440 mm from each wheel center, beyond the swept tire radius.
- pan.box('black',[0,.475,0],[.898,.54,3.95])
- pan.box('graphite',[0,.559,0],[1.59,.614,1.797])
+ // Keep the engine and trunk volumes. The rear footwell must be hollow.
+ for(const [a,b] of [[-1.975,-.07],[.885,1.975]]){
+  pan.box('black',[0,.475,(a+b)/2],[.898,.54,b-a])
+  pan.box('graphite',[0,.765,(a+b)/2],[.88,.17,b-a])
+ }
+ pan.box('graphite',[0,.559,-.447],[1.59,.614,.898])
  pan.box('trim',[0,.227,0],[1.59,.078,1.808])
- pan.box('graphite',[0,.765,0],[.88,.17,3.823])
  for(const k of [-1,1]){
   pan.box('black',[0,.466,k*1.89],[1.497,.514,.194])
   pan.box('graphite',[0,.171,k*1.892],[1.54,.046,.204])

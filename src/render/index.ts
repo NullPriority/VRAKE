@@ -11,7 +11,7 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
  fault.className='vr-fault';fault.hidden=true;app.append(fault)
  const gfx=await setScene(scene,camera,canvas,text=>{fault.textContent=text;fault.hidden=false})
  const chase=new Chase(camera)
- const input=new Adapter(()=>menu.state==='driving'&&!panel.open,navigate)
+ const input=new Adapter(()=>menu.state==='driving'&&!panel.open,navigate,dir=>hud.zoomStep?.(dir))
  const toast=document.createElement('div')
  toast.className='vr-pad-toast';toast.hidden=true;toast.setAttribute('role','status');app.append(toast)
  let lastStatus=input.feedback,linger=0
@@ -55,7 +55,6 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
   screen(state,mode,bestTicks){
    input.clear();best=bestTicks
    menu.screen(state,mode,bestTicks)
-   if(state==='driving')chase.reset()
    hud.visible(!panel.open&&state==='driving')
    if(panel.open)menu.root.hidden=true
   },
@@ -63,7 +62,9 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
   draw(dt,f,motor){
    panel.frame(dt,gfx.apply,gfx.status(),input.pad?input.family:'Keyboard')
    if(f){
-    chase.show(f.car,panel.open?0:dt,panel.settings,menu.state==='home')
+    const frozen=panel.open||menu.state==='pause'||menu.state==='result'
+    chase.stream(f.hud.stage??0)
+    chase.show(f.car,frozen?0:dt,panel.settings,menu.state==='home',f.hud.tick,f.hud.service)
     if(menu.state==='driving'&&!panel.open)hud.update(f,input.pad?input.family:'Keyboard',best,motor)
    }
    menu.update(f)
@@ -71,7 +72,7 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
     lastStatus=input.feedback;toast.textContent=lastStatus;linger=2.25
    }
    linger-=dt;toast.hidden=panel.open||menu.state!=='driving'||linger<=0
-   gfx.draw(f,menu.state==='home',chase.lens)
+   gfx.draw(f,menu.state==='home',chase.lens,panel.open||menu.state==='pause'||menu.state==='result'?0:dt)
   },
   info:()=>({...gfx.info(),preset:panel.name,modified:panel.modified,input:input.pad?input.family:'Keyboard',controller:input.feedback,pad:input.diagnostics()})
  }

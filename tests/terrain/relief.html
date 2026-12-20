@@ -1,0 +1,52 @@
+<!doctype html><title>Tidebreak • field inspection</title>
+<style>body{margin:0}canvas{display:block}</style><link rel="icon" href="data:,"><canvas></canvas>
+<script type="module">
+import * as T from 'three/webgpu'
+import {createTrack} from '../../src/world'
+import {createEnvironment} from '../../src/art/world'
+import {at,orient} from '../../src/world/streets'
+import {setScene} from '../../src/render/scene'
+import {createSedan} from '../../src/art/vehicles'
+import {daylight} from '../../src/dev/graphics/settings'
+import {createDownhill} from '../../src/art/world/endless'
+import {stage,streetPoint} from '../../src/world/endless'
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(59,innerWidth/innerHeight,.09,1300)
+const profile=await setScene(scene,camera,document.querySelector('canvas'),s=>console.warn(s))
+const streamed=location.search.includes('stream')
+const t=createTrack(streamed?'fare':'descent')
+const env=streamed?createDownhill(t):createEnvironment(t),sedan=createSedan()
+sedan.taxi(streamed)
+scene.add(env.root,sedan.root)
+const parts=[]
+env.root.traverse(o=>{
+ if(o.isMesh&&/volcanic ridge|treeline|wave-cut/.test(o.name))parts.push({id:o.name,triangles:o.geometry.index.count/3})
+})
+profile.track(t)
+const lens={rush:0,boost:0,yaw:0,projection:new T.Vector2(.5,.5),service:0,drift:0}
+window.ridge=async (station,angle=0)=>{
+ let {p,h,g}=at(t,station)
+ if(streamed){
+  const m=stage(0).pieces.find(m=>m.station<=station&&m.endStation>=station&&(m.branch==='shared'||m.branch==='fast'))
+  p=streetPoint(m,(station-m.station)/(m.endStation-m.station))
+  h=m.h;g=Math.atan2(m.b.y-m.a.y,Math.hypot(m.b.x-m.a.x,m.b.z-m.a.z))
+ }
+ const pos=new T.Vector3().copy(p)
+ sedan.root.position.copy(pos);sedan.root.quaternion.copy(orient(h,g))
+ const side=angle!==0
+ sedan.root.visible=!side
+ const forward=new T.Quaternion().copy(orient(h+angle*Math.PI/180,side?0:g))
+ const offset=(x,y,z)=>new T.Vector3(x,y,z).applyQuaternion(forward).add(pos)
+ camera.position.copy(offset(0,side?9.6:3.2,side?0:7.1))
+ if(!camera.position.toArray().every(Number.isFinite))throw Error('Invalid terrain inspection camera')
+ camera.lookAt(offset(0,side?9.3:1.1,side?-10:-4.9))
+ camera.updateProjectionMatrix()
+ const frame={mode:'descent',hud:{tick:0},car:{p:pos,q:sedan.root.quaternion,v:{x:0,y:0,z:0},speed:0,wheels:[],impacts:[],damage:[0,0,0,0],broken:[]},traffic:[]}
+ for(let i=0;i<3;i++){
+  profile.draw(frame,false,lens,0)
+  await new Promise(requestAnimationFrame)
+ }
+ const info=profile.info()
+ return {station,angle,pose:camera.position,parts,backend:info.backend,settings:info.settings,adapter:info.adapter}
+}
+await window.ridge(18)
+</script>

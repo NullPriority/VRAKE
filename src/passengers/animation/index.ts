@@ -1,0 +1,214 @@
+import * as T from 'three/webgpu'
+import {HZ,type Snapshot,type Service,type V} from '../../contracts'
+import type {Sedan} from '../../assets'
+import {createPassenger,type PassengerRig} from '../model'
+import {doorFraction,type DoorSide} from '../door'
+import {articulate,basePose,doorPose,ease,overPlane,vec,alignDoor,type Basis} from './pose'
+
+const clamp=(x:number)=>Math.max(0,Math.min(1,x))
+const yaw=(dir:V)=>Math.atan2(-dir.x,-dir.z)
+const blend=(a:number,b:number,u:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*u
+const home=(i:number,endless?:boolean)=>endless?1.4:-i*Math.PI/2-1.4
+const aim=(a:number)=>vec(-Math.sin(a),0,-Math.cos(a))
+function waitingPose(bay:number,tick:number,endless?:boolean){
+ const t=tick/HZ+bay*.79
+ const stance=Math.sin(1.84*t)
+ const phase=t%5.8
+ const pose=basePose(vec(.034*stance,.851+.003*stance,0),home(bay,endless))
+ pose.lean=.035+.017*Math.cos(3*t)
+ pose.weight=.02*stance
+ pose.twist=-.11*stance
+ pose.look=.24*Math.sin(.85*t)
+ pose.nod=.067*Math.sin(1.68*t)
+ pose.wave=ease(phase,.16,.72)*(1-ease(phase,1.17,1.99))*(1+.12*Math.sin(phase*13))
+ return pose
+}
+function idle(r:PassengerRig,v:V,bay:number,tick:number,endless?:boolean){
+ const pose=waitingPose(bay,tick,endless)
+ articulate(r,{p:vec().copy(v),q:new T.Quaternion()},pose,[-1,1].map(k=>overPlane(vec(),pose.yaw,k)))
+}
+
+// Arc-length route, quarter-step arrival ramps and an explicit transfer of
+// support. Ankles are solved at fixed station targets, not parented to the hip.
+function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boolean){
+ const {side,phase}=service
+ const leaving=phase==='alighting'
+ const inverse=basis.q.clone().invert()
+ const path=service.path.map(p=>vec().copy(p).sub(basis.p).applyQuaternion(inverse))
+ const cumulative=path.map(()=>0)
+ let length=0
+ for(let i=1;i<path.length;i++)cumulative[i]=length+=path[i].distanceTo(path[i-1])
+ function at(d:number){
+  let i=1
+  while(i<path.length-1&&cumulative[i]<d)i++
+  return path[i-1].clone().lerp(path[i],clamp((d-cumulative[i-1])/Math.max(.0001,cumulative[i]-cumulative[i-1])))
+ }
+ const standing=yaw(aim(home(service.bay,endless)).applyQuaternion(inverse))
+ const travel=(u:number)=>{
+  const a=.123
+  return u<a?.5*u*u/a/(1-a):u>1-a?1-.5*(1-u)**2/a/(1-a):(u-a*.5)/(1-a)
+ }
+ function atTime(u:number){
+  const distance=travel(u)*length
+  const point=alignDoor(at(distance),side,leaving?1-u:u)
+  // Clear the small raised waiting pad, then plant on the flat service bay.
+  if(!leaving)point.y=path.at(-1)!.y+.14*(1-ease(distance,.45,.86))
+  const direction=yaw(at(distance+.38).sub(at(distance-.38)))
+  const start=leaving?side*1.08:standing
+  const end=leaving?direction:side*1.08
+  const facing=blend(blend(start,direction,ease(u,0,.25)),end,ease(u,.77,1))
+  return {point,facing}
+ }
+ const u=clamp(leaving?1-t/.4:t/.4)
+ const n=Math.max(2,Math.ceil(length/.613)+1)
+ const stride=Math.min(n-.000001,n*u),beat=Math.floor(stride),progress=stride-beat
+ const {point,facing}=atTime(u)
+ const feet=[-1,1].map((k,i)=>{
+  const moving=i===beat%2
+  const swing=moving?progress:0
+  const previous=beat-(moving?0:1)
+  const planted=(interval:number)=>interval<0?0:interval>=n-2?1:(interval+1.5)/n
+  const from=atTime(planted(moving?beat-2:previous))
+  const to=atTime(planted(beat))
+  const s=ease(swing)
+  const foot=overPlane(from.point,from.facing,k)
+  const goal=overPlane(to.point,to.facing,k)
+  foot.p.lerp(goal.p,s)
+  const arc=Math.sin(Math.PI*swing)
+  foot.p.y+=arc*(.094+.038*(1-s))
+  foot.q.slerp(goal.q,s).multiply(new T.Quaternion().setFromAxisAngle(vec(1),-.18*Math.sin(2*Math.PI*swing)))
+  return foot
+ })
+ const run=Math.sin(Math.PI*stride)
+ const weight=ease(u,0,.16)*(1-ease(u,.85,1))
+ const hip=point.clone().addScaledVector(vec(Math.cos(facing),0,-Math.sin(facing)),run*.032*weight)
+ hip.y+=.851-.076*weight+.045*run*run*weight
+ for(const [i,foot] of feet.entries()){
+  const x=hip.x+Math.cos(facing)*(i?1:-1)*.092-foot.p.x
+  const z=hip.z-Math.sin(facing)*(i?1:-1)*.092-foot.p.z
+  hip.y=Math.min(hip.y,foot.p.y+Math.sqrt(Math.max(.36,.811**2-x*x-z*z)))
+ }
+ const pose=basePose(hip,facing)
+ pose.lean=.04+.162*weight
+ pose.nod=-.06*weight
+ pose.swing=Math.cos(stride*Math.PI)*weight
+ pose.twist=-.17*pose.swing
+ pose.weight=.04*run*weight
+ const near=ease(t,.305,.4)
+ const meet=doorPose(.4,side)
+ pose.hip.lerp(meet.pose.hip,ease(t,.37,.4))
+ pose.lean=T.MathUtils.lerp(pose.lean,meet.pose.lean,near)
+ pose.nod=T.MathUtils.lerp(pose.nod,meet.pose.nod,near)
+ pose.side=side
+ pose.reach=ease(t,.325,.397)
+ if(!leaving&&u<.22){
+  const idle=waitingPose(service.bay,service.start+service.elapsed,endless)
+  const w=1-ease(u,0,.22)
+  pose.hip.addScaledVector(vec(idle.hip.x,0,0).applyQuaternion(inverse),w)
+  pose.nod+=idle.nod*w
+  pose.wave=idle.wave*w
+  pose.look=idle.look*w
+  pose.twist+=idle.twist*w
+ }
+ articulate(r,basis,pose,feet)
+}
+
+// Narrow contact shadows beneath the boots prevent an overcast curb from
+// reading as an airborne stride. They disappear before the feet enter the car.
+function bootContact(scene:T.Scene){
+ const bytes=new Uint8Array(32*32*4)
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+  const d=((x-15.5)**2+(y-15.5)**2)/250
+  bytes.set([8,10,16,220*Math.max(0,1-d)**2],(y*32+x)*4)
+ }
+ const map=new T.DataTexture(bytes,32,32)
+ map.magFilter=T.LinearFilter;map.needsUpdate=true
+ const geometry=new T.PlaneGeometry(.48,.64)
+ const planes=[0,1].map(()=>{
+  const m=new T.MeshBasicNodeMaterial({map,transparent:true,depthWrite:false})
+  const shadow=new T.Mesh(geometry,m)
+  shadow.visible=false;scene.add(shadow)
+  return shadow
+ })
+ return {
+  clear(){for(const p of planes)p.visible=false},
+  update(r:PassengerRig,s:Service){
+   r.root.updateMatrixWorld(true)
+   for(const [i,foot] of [r.left.foot,r.right.foot].entries()){
+    const center=foot.localToWorld(vec(0,-.053,-.05))
+    const lift=Math.max(0,center.y-s.door.y)
+    if(lift>.155)continue
+    const q=foot.getWorldQuaternion(new T.Quaternion()),shadow=planes[i]
+    shadow.position.set(center.x,s.door.y+.014,center.z)
+    shadow.rotation.set(-Math.PI/2,yaw(vec(0,0,-1).applyQuaternion(q)),0,'YXZ')
+    shadow.material.opacity=1-ease(lift,0,.16)
+    shadow.visible=true
+   }
+  },
+  dispose(){
+   for(const m of planes){m.removeFromParent();m.material.dispose()}
+   map.dispose();geometry.dispose()
+  }
+ }
+}
+
+/** A renderer-owned pose evaluation. Service decisions, motion clock and
+ * available passengers all come from the same incoming Worker snapshot. */
+export function createPassengers(scene:T.Scene,sedan:Sedan){
+ const riders=[0,1,2,3].map(i=>{
+  const r=createPassenger(i)
+  r.root.visible=false
+  scene.add(r.root)
+  return r
+ })
+ const shadows=bootContact(scene)
+ let last:DoorSide|undefined
+ function shut(){
+  if(last)sedan.door?.(last,0)
+  last=undefined
+ }
+ return {
+  apply(frame:Snapshot){
+   shadows.clear()
+   for(const r of riders)r.root.visible=false
+   const {hud,car}=frame,service=hud.service
+   if(last&&last!==service?.side)shut()
+   if(frame.mode!=='fare')return
+   for(const person of hud.riders??[]){
+    const rig=riders[person.rider]
+    if(!rig||person.rider===service?.rider||person.rider===hud.rider)continue
+    rig.root.visible=true
+    idle(rig,person.curb,person.bay,hud.tick,hud.endless)
+   }
+   const i=service?.rider??hud.rider
+   if(i===undefined||!riders[i])return
+   const rig=riders[i]
+   rig.root.visible=true
+   const basis={p:vec().copy(car.p),q:new T.Quaternion().copy(car.q)}
+   const t=service?clamp(service.phase==='boarding'?service.elapsed/service.duration:1-service.elapsed/service.duration):1
+   const side=service?.side??hud.riderSide??-1
+   if(service){
+    last=side
+    sedan.door?.(side,doorFraction(t))
+    if(t<.4){
+     walk(rig,basis,service,t,hud.endless)
+     shadows.update(rig,service)
+     return
+    }
+   }
+   const {pose,feet}=doorPose(t,side,Math.sin(hud.tick/HZ*2.8))
+   if(!service){
+    pose.look+=.064*Math.sin(hud.tick/HZ*1.7)
+    pose.tilt+=T.MathUtils.clamp(-car.omega.y*.064,-.105,.105)
+    pose.nod+=T.MathUtils.clamp(car.omega.x*.048,-.12,.12)
+   }
+   articulate(rig,basis,pose,feet)
+   if(service&&t<.745)shadows.update(rig,service)
+  },
+  dispose(){
+   shut()
+   shadows.dispose()
+   riders.forEach(r=>r.dispose())
+  }
+ }
+}

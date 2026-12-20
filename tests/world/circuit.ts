@@ -24,6 +24,7 @@ export function circuitPilot(){
   let k=0
   return (frame:Snapshot)=>{
     const {car:c,hud:h}=frame
+    if(h.service)return {...neutral(),handbrake:true}
     if(!h.score)return initial(c,h.tick)
     const a=neutral()
     while(k<circuit.length){

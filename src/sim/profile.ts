@@ -1,6 +1,6 @@
 import { HZ } from '../contracts'
 export const profile={
-  id:'strake-rail-v4', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  id:'strake-rail-v5', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
   hz:HZ, substeps:2, iterations:6, pgs:1,
   massKg:{cell:850,corner:100,total:1250},
   // This allocation is included in the original 100 kg carrier, never added on top.
@@ -12,11 +12,11 @@ export const profile={
   heavyThresholdMmps:11000,
   episode:{quiet:650,minimum:1800,rise:400,quietTicks:12,absentTicks:2},
   props:{breakMmps:3000,crateImpulseKg:10,signImpulseKg:5,capNs:240},
-  tools:{kick:42,clamp:72,trim:96},
-  air:{maxWork:44000,maxImpulse:16000},
+  tools:{kick:42,clamp:72,trim:68},
+  air:{maxWork:17500,maxImpulse:10400,roll:2980,trimRoll:5100,rollRate:3.72,trimRate:4.45},
+  suspension:{k:25600,extension:.45475,bumpDamping:2140,reboundDamping:3070,progressive:250000},
   rally:{
-    enter:12,exit:7,chargeTicks:48,settleTicks:12,flickTicks:76,boostTicks:54,boostN:6100,
-    k:43000,damping:3800,extension:.4063,
+    enter:12,exit:7,chargeTicks:48,settleTicks:12,boostTicks:54,boostN:4800,
     surfaces:{
       asphalt:{grip:1.31,relaxation:1,drag:0},
       gravel:{grip:1.05,relaxation:1.17,drag:130},

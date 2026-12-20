@@ -1,5 +1,6 @@
 import type { Mode, POSE, Quat, Solid, Track, V, Surface } from '../contracts'
 import { HZ } from '../contracts'
+import { lowerworks, moduleAt, rows, type Connection, type StreetModule } from './kit'
 
 export const v = (x:number, y:number, z:number):V => ({x,y,z})
 export const orient = (angle:number, pitch=0,bank=0):Quat => {
@@ -16,10 +17,11 @@ export const mix = (a:V,b:V,d:number) => v(a.x+(b.x-a.x)*d,a.y+(b.y-a.y)*d,a.z+(
 export type Link = {
  id:string; a:V; b:V; h:number; grade:number; width:number; length:number; start:number;
  bend:number; deck:Solid; hA:number; hB:number; bankA:number; bankB:number; bank:number; surface:Surface
+ module?:StreetModule
 }
 export type Sector = {name:string; at:number}
 export type Streets = Track & {
- links:Link[]; sectors:Sector[]; finish:number
+ links:Link[]; sectors:Sector[]; finish:number;modules?:StreetModule[];connections?:Connection[]
 }
 const names=['Upper Terraces','Cliff Run','Clay Cut','Copper Row','Needle Point','The Switchback','Upper Wharf','Launch Deck','Kiln Market','Freight Chicane','Lowerworks','Breakwater','Tideglass','Harbor Sprint','Harbor Finish']
 const box=(id:string,kind:Solid['kind'],p:V,size:V,h=0,g=0):Solid=>({id,p,size,kind,q:orient(h,g)})
@@ -38,7 +40,7 @@ function guard(t:Streets,l:Link,side:number,offset=l.width/2,height=1.12) {
   const d=offset*side, g=l.grade, k=Math.tan(l.bend/2)
   const length=(l.length-2*d*k)/Math.cos(g)
   const midpoint=point(mix(l.a,l.b,.5),l.h,d,-.48*Math.sin(g),.48*Math.cos(g))
-  t.solids.push(box('rail/'+l.id+'/'+side,'wall',midpoint,v(.5,height,length+.18),l.h,g))
+  t.solids.push({...box('rail/'+l.id+'/'+side,'wall',midpoint,v(.5,height,length+.18),l.h,g),family:'rail'})
 }
 function item(t:Streets,p:V,heading:number,family:'crate'|'sign'){
   const size=family==='crate'?v(1.1,.98,.95):v(1.6,1.12,.56)
@@ -199,7 +201,7 @@ function descent(t:Streets){
 
 // Two distinct terraces and a central transfer deck, joined by powered avenues.
 // All junctions are one flat collision patch each. Slots between decks are filled by grades.
-export const levels=[[23,12],[-24,12],[-58,8],[-84,8],[-118,4],[-165,4]]
+export const levels=rows
 export function height(z:number){
   for(let i=1;i<levels.length;i++){
     const [a,y]=levels[i-1],[b,u]=levels[i]
@@ -212,37 +214,73 @@ export const nodes=[onRoad(0,0),onRoad(0,-142),onRoad(164,-142),onRoad(164,0)]
 export const bays=[onRoad(0,0),onRoad(23,-147),onRoad(169,-120),onRoad(141,5)]
 export const stops=[onRoad(18,5),onRoad(0,-124),onRoad(145,-147)]
 export const shelters=bays.map((p,i)=>({p:point(p,i*Math.PI/2,-7.6,0),h:i*Math.PI/2}))
-function district(t:Streets) {
-  for(let i=0;i<5;i++){
-    const [z,y]=levels[i],[b,u]=levels[i+1]
-    if(i%2===0){
-      const street=road(t,'plaza'+i,v(82,y,z),v(82,u,b),210)
-      guard(t,street,-1);guard(t,street,1)
-    }else{
-      for(let k=0;k<3;k++){
-        const x=k*82, street=road(t,'avenue'+k+'.'+i,v(x,y,z),v(x,u,b),k===1?21:46)
-        guard(t,street,-1);guard(t,street,1)
-      }
+export const waiting=bays.map((p,i)=>point(p,i*Math.PI/2,-4.65,-.7,.14))
+export const pickupZone={halfWidth:2.2,halfLength:3.6}
+
+function launchKit(){
+  const pieces:StreetModule[]=[]
+  function stack(id:string,p:V,h:number,width:number,zone:StreetModule['zone'],profile:number[][]){
+    for(const [i,[length,rise]] of profile.entries()){
+      const module=moduleAt('leap-'+id+(profile.length===1?'':'.'+i),p,h,{
+        kind:rise<0&&id==='receiver'?'receiver':'launch',risk:'stunt',width,length,rise,zone
+      })
+      pieces.push(module)
+      p=module.b
     }
   }
+  stack('kiln',onRoad(-7.25,-32),0,7,'market',[-.055,.045,.15,.25].map(s=>[6,s*6]))
+  stack('approach',onRoad(-7.25,-72),0,8,'canal',[[13,2]])
+  stack('receiver',v(-7.25,10,-85),0,8,'canal',[[18,height(-103)-10]])
+  stack('spillway',onRoad(82,-86),0,8,'canal',[[14,2.4]])
+  stack('quay',onRoad(52,-157),Math.PI/2,7,'harbor',[[6,.4],[6,.85],[6,1.16]])
+  stack('cinema',onRoad(177,-99),Math.PI,7,'canal',[[6,1.12],[6,1.59],[6,1.61]])
+  return pieces
+}
+const ramps=launchKit()
+/** Elevation of the topmost driveable deck. Supports world-space navigation marks. */
+export function streetHeight(x:number,z:number):number{
+  let y=height(z)
+  for(const r of ramps){
+    const dx=r.b.x-r.a.x,dz=r.b.z-r.a.z,n=dx*dx+dz*dz
+    const f=((x-r.a.x)*dx+(z-r.a.z)*dz)/n
+    if(f>=0&&f<=1&&Math.abs((x-r.a.x)*dz-(z-r.a.z)*dx)<=r.width*.5*Math.sqrt(n)){
+      y=Math.max(y,r.a.y+(r.b.y-r.a.y)*f)
+    }
+  }
+  return y
+}
+
+function district(t:Streets) {
+  const district=lowerworks()
+  t.modules=[...district.pieces,...launchKit()]
+  t.connections=district.connections
+  for(const module of t.modules){
+    const l=road(t,module.id,module.a,module.b,module.width,0,module.kind==='receiver'?.005:.035)
+    l.module=module
+    if(module.kind==='grade'||module.kind==='junction'&&l.a.x===0)guard(t,l,-1)
+    if(module.kind==='grade'||module.kind==='junction'&&l.a.x===164)guard(t,l,1)
+  }
   // Low outer sea walls; high infill keeps service courtyards physically closed.
-  t.solids.push(box('north','wall',v(82,4.56,-165),v(210,1.3,.5)),box('south','wall',v(82,12.56,23),v(210,1.3,.5)))
+  t.solids.push({...box('north','wall',v(82,4.56,-165),v(210,1.3,.5)),family:'rail'},{...box('south','wall',v(82,12.56,23),v(210,1.3,.5)),family:'rail'})
   for(const x of [47.25,116.75])for(const z of [-41,-101]){
     t.solids.push(box('block/'+x+'/'+z,'wall',v(x,height(z)+3,z),v(48.5,12,34)))
   }
   for(const [i,{p,h}] of shelters.entries()){
     t.solids.push(box('shelter/'+i,'wall',point(p,h,0,0,.65),v(3.45,1.3,6.75),h))
+    t.solids.push({...box('waiting/'+i,'wall',point(waiting[i],h,0,0,.25),v(1.3,.86,1.75),h),family:'waiting'})
   }
-  let lip=onRoad(-7.25,-32)
-  for(const [i,slope] of [-.055,.045,.15,.25].entries()){
-    const next=point(lip,0,0,6,slope*6)
-    road(t,'leap-kiln.'+i,lip,next,7)
-    lip=next
+  // Separate the launch decks, quick slalom and wide traffic lanes. The
+  // lowered edges are walls as well as visual refuges, never stunt credit.
+  for(const [x,z,w,d] of [
+    [-2.6,-43,1.2,21],[3.25,-35,1.7,14],[-2.35,-98,1.3,19],[3.3,-109,1.8,11],
+    [46,-141,14,2],[81,-151.5,24,1.45],[112,-141.5,18,2.6],
+    [159,-98,2.5,12],[184,-42,2.5,17],[161,-44,1.6,11],
+    [119,-3,17,3],[67,12,19,2.8],[45,-6,14,2.2],
+    [48,-76,12,2.5],[116,-66,14,2.5]
+  ]){
+    const grade=Math.atan((height(z-d*.5)-height(z+d*.5))/d)
+    t.solids.push({...box('island/'+x+'/'+z,'wall',v(x,height(z)+.36,z),v(w,.87,d/Math.cos(grade)),0,grade),family:'island'})
   }
-  const crest=v(-7.25,10,-85)
-  road(t,'leap-approach',onRoad(-7.25,-72),crest,8)
-  road(t,'leap-receiver',crest,onRoad(-7.25,-103),8,0,.005)
-  road(t,'leap-spillway',onRoad(82,-86),v(82,height(-86)+2.4,-100),8)
   for(const [x,z,f] of [[-7,-25,1],[6,-40,0],[6,-43,0],[26,-66,1],[123,-67,0],[123,-69,0],[80,-31,1],
     [80,-42,0],[82,-81,0],[84,-81,0],[44,-149,1],[157,-96,0],[160,-96,0],[161,-92,1],[102,4,0],[80,4,1]]){
     item(t,onRoad(x,z),z===-66||z===-149||z===4?Math.PI/2:0,f?'sign':'crate')

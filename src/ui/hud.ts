@@ -1,5 +1,6 @@
-import { HZ, type Snapshot, type Track, type Tool, type V } from '../contracts'
+import { HZ, type Snapshot, type Track, type Tool, type V, type RouteOption } from '../contracts'
 import type {Streets} from '../world/streets'
+import {stage,streetPoint,type Branch,type EndlessPiece,type EndlessStage} from '../world/endless'
 import './hud.css'
 
 const cream = '#fff5e4', ink = '#071c27', orange = '#ff883f', mint = '#7cf3ce'
@@ -24,12 +25,27 @@ const buttons = {
   playstation: ['×','○','△','R2','□','Options','L1 / R1','D-pad ↓','L2'],
   generic: ['↓','→','↑','RT','←','Menu','LB / RB','D-pad ↓','LT'],
 }
-const passengers:Record<string,[string,string]> = {
-  Nori: ['#ed7131','My valve kit’s in the back.'],
-  Kei: ['#3b9ab3','Last ferry in a minute!'],
-  Mina: ['#a4436c','Market opens any second.'],
-  Sato: ['#d69b3a','Watch the film reels!'],
+const colors=['#e95717','#116d91','#ffefd3','#91489d']
+// Match the three signs on the roads. Shape, label and line pattern all work
+// independently of the color. These are directions to drive, not menu buttons.
+const directions={
+  safe: {color:'#27e7be',icon:'M12 2L21 6V12Q21 18 12 22Q3 18 3 12V6ZM8 12L11 15L16 9',dash:[7,3]},
+  fast: {color:'#ff6526',icon:icons[0],dash:[3.4,3.4]},
+  stunt:{color:'#ffd22a',icon:'M3 21H21M4 17L18 3M8 3H19V14',dash:[10,3,2,3]}
 }
+const goalColor='#b67aff'
+const routeLegend=Array.from({length:3},(_,i)=>`
+  <div class="vr-route" data-v="route${i}" hidden>
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path data-v="icon${i}"/></svg>
+   <div class="vr-option">
+    <b data-v="name${i}"></b>
+    <span><strong data-v="risk${i}"></strong><i data-v="first${i}"></i></span>
+   </div>
+   <div class="vr-estimate">
+    <b data-v="eta${i}"></b>
+    <span data-v="length${i}"></span>
+   </div>
+  </div>`).join('')
 
 const arrows={
   straight:'M26 46V6 M10 22L26 6L42 22',
@@ -69,17 +85,20 @@ function instrument(){
 const template = `
  <div class="vr-corner vr-left">
   <section class="vr-clock">
-   <div class="vr-kicker vr-discipline"><i></i><b data-v="mode"></b><span>Practice</span></div>
+   <div class="vr-kicker vr-discipline"><i></i><b data-v="mode"></b><span data-v="tier">Practice</span></div>
    <div class="vr-time"><b data-v="time"></b><span data-v="frac"></span><small data-v="unit"></small></div>
    <div class="vr-progress" data-v="progress"><i data-v="distance"></i></div>
    <div class="vr-small" data-v="best"></div>
    <div class="vr-balance" data-v="balance">
     <div>Banked <b data-v="score"></b></div>
     <div>Pending <b data-v="pending"></b></div>
+    <div>Jobs <b data-v="jobs"></b></div>
    </div>
-   <div class="vr-small" data-v="tipline"></div>
+   <div class="vr-chances" data-v="lives" hidden><span data-v="mistakes"></span><i data-v="chance1"></i><i data-v="chance2"></i></div>
+   <div class="vr-small vr-tipline" data-v="tipline"></div>
   </section>
   <div class="vr-note" role="status" data-v="note"></div>
+
  </div>
  <div class="vr-corner vr-right">
   <section class="vr-waypoint" data-v="waypoint">
@@ -93,10 +112,16 @@ const template = `
       <path data-v="pointer" stroke="currentColor" fill="none" stroke-width="6" stroke-linejoin="round"/>
     </svg>
   </section>
+  <div class="vr-guidance" data-v="guidance" hidden>
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path data-v="guidedIcon"/></svg>
+   <span data-v="nextTurn"></span><b data-v="turnLength"></b>
+  </div>
   <div class="vr-caution" data-v="caution"></div>
   <div class="vr-rider" data-v="rider">
-   <svg viewBox="0 0 38 38" aria-hidden="true">
+   <svg viewBox="-5 -5 48 48" aria-hidden="true">
     <circle cx="19" cy="19" r="19" fill="#163849"/>
+    <circle cx="19" cy="19" r="21.5" fill="none" stroke="#05141eef" stroke-width="3.7"/>
+    <circle cx="19" cy="19" r="21.5" fill="none" stroke-width="3" pathLength="100" stroke-dasharray="100" transform="rotate(-90 19 19)" data-v="deadlineRing"/>
     <path fill="#df9d70" d="M8 14H30V21Q30 31 19 31T8 21Z"/>
     <path fill="currentColor" d="M4 36Q5 29 14 28L19 32L24 28Q33 29 34 36ZM6 14Q6 3 18 3Q30 3 30 12L36 14V16H6Z"/>
     <path stroke="#10222d" stroke-width="2.6" d="M17 18V21M25 18V21M19 25H24"/>
@@ -105,10 +130,14 @@ const template = `
    <div><div class="vr-kicker"><b data-v="ridername"></b><span>Fare time</span></div>
    <b data-v="deadline"></b></div>
   </div>
-  <div class="vr-note" role="status" data-v="speech"></div>
  </div>
  <div class="vr-map">
+  <div class="vr-map-label"><span data-v="pace"></span><span data-v="zoom"></span></div>
   <canvas data-v="map" width="480" height="480" role="img" aria-label="Road map, car points up"></canvas>
+  <section class="vr-routes" data-v="routes" aria-label="Trip routes" hidden>
+    <div class="vr-route-label"><span data-v="decision">Steer to choose</span><b>Est. trip</b></div>
+    ${routeLegend}
+  </section>
  </div>
  <div class="vr-speed">
    <div class="vr-failure" data-v="failure" role="status"></div>
@@ -133,6 +162,337 @@ function bearing(frame:Snapshot, last:number) {
   const {q}=frame.car
   const x=-2*(q.x*q.z+q.y*q.w), z=1-2*(q.x*q.x+q.y*q.y)
   return x*x+z*z>.03 ? Math.atan2(x,z) : last
+}
+
+const chartHeight=188
+const viewWidth=196
+const forks:Branch[]=['shared','safe','fast','stunt']
+const branchInk=(key:Branch)=>key==='shared'?'#e4f2fc':directions[key].color
+const lengthXZ=(a:V,b:V)=>Math.hypot(a.x-b.x,a.z-b.z)
+const headingXZ=(a:V,b:V)=>Math.atan2(b.x-a.x,a.z-b.z)
+
+function traceRoad(course:EndlessStage){
+ const lanes=forks.map(key=>{
+  const parts=course.pieces.filter(m=>m.kind!=='launch'&&m.branch===key)
+  const deck=new Path2D(),edge=new Path2D(),line=new Path2D()
+  let prev:EndlessPiece|undefined
+  for(const m of parts){
+    const a=streetPoint(m,0,-m.widthA/2),b=streetPoint(m,0,m.widthA/2)
+    const c=streetPoint(m,1,m.widthB/2),d=streetPoint(m,1,-m.widthB/2)
+    deck.moveTo(a.x,a.z);deck.lineTo(b.x,b.z);deck.lineTo(c.x,c.z);deck.lineTo(d.x,d.z);deck.closePath()
+    if(m.leftWall){edge.moveTo(a.x,a.z);edge.lineTo(d.x,d.z)}
+    if(m.rightWall){edge.moveTo(b.x,b.z);edge.lineTo(c.x,c.z)}
+    if(!prev||lengthXZ(prev.b,m.a)>.01)line.moveTo(m.a.x,m.a.z)
+    line.lineTo(m.b.x,m.b.z)
+    prev=m
+  }
+  return {key,parts,deck,edge,line}
+ })
+ const ramp=new Path2D()
+ for(const m of course.pieces.filter(m=>m.kind==='launch')){
+  for(const t of [.05,.55]){
+   const a=streetPoint(m,t,-m.widthA*.41),b=streetPoint(m,t+.28,0),c=streetPoint(m,t,m.widthA*.41)
+   ramp.moveTo(a.x,a.z);ramp.lineTo(b.x,b.z);ramp.lineTo(c.x,c.z)
+  }
+ }
+ return {course,lanes,ramp}
+}
+
+/** Upcoming note and distance are measured along the branch, not as the
+ * crow flies. The turn arrow uses the sign of the change in road heading. */
+function roadCue(s:Snapshot,lane:ReturnType<typeof traceRoad>['lanes'][number],bend:(p:V,angle:number)=>void){
+ const {car:{p},hud:h}=s
+ const target=h.targets[0]
+ if(!target)return ''
+ const dist=lengthXZ(target.p,p)
+ if(target.type==='pickup'||dist<39)return (dist<8?'Stop':target.type==='drop'?'Drop':'Pickup')+' · '+yards(dist)
+ const segments=lane.parts
+ let i=0,nearest=Infinity,ahead=0
+ for(const [j,m] of segments.entries()){
+  const length=lengthXZ(m.a,m.b)
+  const dx=m.b.x-m.a.x,dz=m.b.z-m.a.z
+  const fraction=clamp01(((p.x-m.a.x)*dx+(p.z-m.a.z)*dz)/(length*length||1))
+  const d=Math.hypot(m.a.x+fraction*dx-p.x,m.a.z+fraction*dz-p.z)
+  if(d<nearest){nearest=d;i=j;ahead=(1-fraction)*length+(fraction===0?d:0)}
+ }
+ if(!segments[i])return 'Junction'
+ const first=headingXZ(segments[i].a,segments[i].b)
+ for(let j=i+1;j<segments.length&&ahead<84;j++){
+  const m=segments[j]
+  const theta=headingXZ(m.a,m.b)-first
+  const turn=Math.atan2(Math.sin(theta),Math.cos(theta))
+  if(Math.abs(turn)>.29){
+    bend(m.a,headingXZ(m.a,m.b))
+    return (turn>0?'Right':'Left')+' · '+yards(ahead)
+  }
+  ahead+=lengthXZ(m.a,m.b)
+ }
+ return lane.key==='stunt'?'Jump route':'Ahead · '+yards(dist)
+}
+
+/** True-scale heading-up detail plus an independent, complete stage overview.
+ * Build once at a stage boundary. Only the current and its neighbors survive. */
+class StageChart {
+ private cache:ReturnType<typeof traceRoad>[]
+ constructor(readonly index:number){
+  this.cache=[index,index+1,index-1].filter(i=>i>=0).map(i=>traceRoad(stage(i)))
+ }
+ paint(ctx:CanvasRenderingContext2D,s:Snapshot,yaw:number,zoom:number,face:number){
+  const {car:{p},hud:h}=s
+  const current=this.cache[0],course=current.course
+  const risk=h.routes?.find(r=>r.id===h.choice)?.risk
+  const live=current.lanes.find(l=>l.key===risk)??current.lanes[0]
+  const scale=1.22*zoom,x=viewWidth/2,y=chartHeight*.77
+  const co=Math.cos(yaw),si=Math.sin(yaw)
+  const project=(v:V)=>({x:x+scale*((v.x-p.x)*co+(v.z-p.z)*si),y:y+scale*((v.z-p.z)*co-(v.x-p.x)*si)})
+  ctx.setTransform(3,0,0,3,0,0)
+  ctx.clearRect(0,0,mapWidth,chartHeight)
+  ctx.save();ctx.beginPath();ctx.rect(0,0,viewWidth,chartHeight);ctx.clip()
+  ctx.translate(x,y);ctx.rotate(-yaw);ctx.scale(scale,scale);ctx.translate(-p.x,-p.z)
+  ctx.lineCap='round';ctx.lineJoin='round'
+  const sx=Math.floor(p.x/20)*20,sz=Math.floor(p.z/20)*20
+  ctx.beginPath()
+  for(let i=-360;i<=360;i+=20){
+   ctx.moveTo(sx+i,sz-360);ctx.lineTo(sx+i,sz+360)
+   ctx.moveTo(sx-360,sz+i);ctx.lineTo(sx+360,sz+i)
+  }
+  ctx.strokeStyle='#a7cbd61f';ctx.lineWidth=.7/scale;ctx.stroke()
+  for(const layer of this.cache){
+   const focus=layer===current
+   ctx.globalAlpha=focus?1:.62
+   for(const lane of layer.lanes){
+    ctx.fillStyle=lane===live?'#617782':'#3a5363';ctx.fill(lane.deck)
+    ctx.strokeStyle='#bcd1d9';ctx.lineWidth=.85/scale;ctx.stroke(lane.edge)
+   }
+   for(const lane of layer.lanes){
+    const color=branchInk(lane.key)
+    const selected=focus&&lane===live
+    ctx.strokeStyle=color;ctx.lineWidth=selected?Math.min(3.7/scale,4):1.75/scale
+    ctx.setLineDash(selected||lane.key==='shared'?[]:[4/scale,3/scale]);ctx.stroke(lane.line)
+   }
+   ctx.setLineDash([])
+   ctx.lineWidth=1.6/scale;ctx.strokeStyle='#ffdf41';ctx.stroke(layer.ramp)
+   for(const solid of layer.course.solids){
+    if(solid.kind!=='prop'||s.car.broken.includes(solid.id))continue
+    ctx.fillStyle='#ffb568';const d=2.8/scale
+    ctx.fillRect(solid.p.x-d/2,solid.p.z-d/2,d,d)
+   }
+   const pick=layer.course.pickup,drop=layer.course.drop
+   ctx.globalAlpha=1;ctx.lineWidth=1.8/scale
+   ctx.fillStyle='#ff8e29bb';ctx.strokeStyle='#ffd291'
+   ctx.fillRect(pick.x-2.2,pick.z-3.6,4.4,7.2);ctx.strokeRect(pick.x-2.2,pick.z-3.6,4.4,7.2)
+   ctx.fillStyle='#ae73eeaa';ctx.strokeStyle='#efd8ff';ctx.beginPath()
+   ctx.arc(drop.x,drop.z,9,0,Math.PI*2);ctx.fill();ctx.stroke()
+  }
+  ctx.restore()
+  const cue=roadCue(s,live,(v,angle)=>{
+   const q=project(v)
+   if(q.x<9||q.x>viewWidth-9||q.y<9||q.y>chartHeight-9||Math.hypot(x-q.x,y-q.y)<22)return
+   ctx.save();ctx.translate(q.x,q.y);ctx.rotate(angle-yaw)
+   ctx.beginPath();ctx.moveTo(-5.5,3);ctx.lineTo(0,-3);ctx.lineTo(5.5,3)
+   ctx.lineJoin='round';ctx.lineWidth=5;ctx.strokeStyle=ink;ctx.stroke()
+   ctx.lineWidth=2.6;ctx.strokeStyle=cream;ctx.stroke();ctx.restore()
+  })
+  const beacon=(v:V,title:string,color:string,primary:boolean)=>{
+   const q=project(v)
+   if(!primary&&(q.y<14||q.y>chartHeight-14||q.x<18||q.x>viewWidth-18))return
+   const far=q.x<0||q.y<0||q.x>viewWidth||q.y>chartHeight
+   if(far&&primary){
+    const chosen=h.routes?.find(r=>r.id===h.choice)
+    title+='  '+yards((chosen&&remaining(p,chosen,h.guide))??lengthXZ(p,v))
+   }
+   const w=title.length*6.3+9
+   const bx=bound(q.x,w/2+3,viewWidth-w/2-3),by=bound(q.y,19,chartHeight-14)
+   ctx.save();ctx.translate(bx,by)
+   ctx.fillStyle=color;ctx.strokeStyle=ink;ctx.lineWidth=1.5
+   ctx.beginPath();ctx.roundRect(-w/2,-14,w,13,1.7);ctx.fill();ctx.stroke()
+   ctx.fillStyle='#071523';ctx.textAlign='center';ctx.font='700 10px Barlow,Arial'
+   ctx.fillText(title,0,-4)
+   ctx.restore()
+  }
+  if(h.passenger)beacon(this.cache[1].course.pickup,'NEXT',orange,false)
+  else beacon(course.drop,'DROP',goalColor,false)
+  const target=h.targets[0]
+  if(target)beacon(target.p,lengthXZ(target.p,p)<8?'STOP':h.passenger?'DROP':'PICKUP',h.passenger?'#d6a6ff':'#ffaf55',true)
+  ctx.save();ctx.translate(x,y);ctx.rotate(face-yaw)
+  ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(8,8);ctx.lineTo(0,5);ctx.lineTo(-8,8);ctx.closePath()
+  ctx.fillStyle=cream;ctx.strokeStyle=ink;ctx.lineWidth=2.4;ctx.fill();ctx.stroke();ctx.restore()
+  // Full leg schematic remains visible even when zooming into a single bend.
+  ctx.fillStyle='#051621dc';ctx.fillRect(viewWidth,0,mapWidth-viewWidth,chartHeight)
+  const chartX=218,chartZ=chartHeight-16,denom=Math.max(1,course.pickup.z-course.drop.z)
+  const k=(chartHeight-32)/denom
+  const extent=Math.max(16,...course.pieces.map(m=>Math.abs(m.a.x)))
+  const X=(v:V)=>chartX+bound(v.x/extent,-1,1)*16
+  const Y=(v:V)=>chartZ-bound((course.pickup.z-v.z)*k,0,chartHeight-32)
+  for(const lane of current.lanes){
+   ctx.beginPath()
+   for(const m of lane.parts){ctx.moveTo(X(m.a),Y(m.a));ctx.lineTo(X(m.b),Y(m.b))}
+   ctx.strokeStyle=branchInk(lane.key);ctx.lineWidth=lane===live?2.65:1.3
+   ctx.globalAlpha=lane===live?1:.75;ctx.stroke()
+  }
+  ctx.globalAlpha=1
+  for(const v of [course.pickup,course.drop,p]){
+   ctx.fillStyle=v===p?cream:v===course.drop?goalColor:orange
+   ctx.beginPath();ctx.arc(X(v),Y(v),v===p?4.2:3.3,0,Math.PI*2)
+   ctx.lineWidth=1.4;ctx.strokeStyle=ink;ctx.fill();ctx.stroke()
+  }
+  return cue
+ }
+}
+function bound(value:number,a:number,b:number){return Math.max(a,Math.min(b,value))}
+
+type Point={x:number;y:number}
+const routePaths=new Map<RouteOption['risk'],Path2D>()
+const mapWidth=240,mapHeight=152
+
+// Offset near-coincident segments slightly so choices along opposite sides of
+// one avenue remain legible even when they share the same first junction.
+function offsetLine(points:Point[],amount:number){
+  return points.map((p,i)=>{
+    const prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)]
+    const dx=next.x-prev.x,dy=next.y-prev.y,ratio=amount/(Math.hypot(dx,dy)||1)
+    return {x:p.x-dy*ratio,y:p.y+dx*ratio}
+  })
+}
+
+function firstMove(via:V[],heading:number){
+  for(let i=1;i<via.length;i++){
+    const a=via[i-1],b=via[i]
+    if(Math.hypot(a.x-b.x,a.z-b.z)<1)continue
+    const h=Math.atan2(b.x-a.x,a.z-b.z)
+    const delta=Math.atan2(Math.sin(h-heading),Math.cos(h-heading))
+    if(Math.abs(delta)>2.55)return 'Turn back'
+    if(Math.abs(delta)>.18)return (i>1?'Then ':'Start ')+(delta>0?'right':'left')
+    heading=h
+  }
+  return 'Straight'
+}
+
+function remaining(p:V,route:RouteOption,guide?:V){
+  if(!guide)return
+  const i=route.via.findIndex(q=>q.x===guide.x&&q.z===guide.z)
+  if(i<0)return
+  let length=0
+  for(let k=i;k<route.via.length;k++){
+    const next=route.via[k]
+    length+=Math.hypot(next.x-p.x,next.y-p.y,next.z-p.z)
+    p=next
+  }
+  return length
+}
+
+// Fit every advertised branch plus the driver and service markers in the
+// heading-up view. No destination arrows are clipped to an arbitrary radius.
+function taxiMap(ctx:CanvasRenderingContext2D,s:Snapshot,yaw:number,roads:Path2D,blocks:Path2D,ramps:Path2D,zoom:number){
+  const {hud:h,car:{p}}=s
+  const routes=h.routes??[]
+  const co=Math.cos(yaw),si=Math.sin(yaw)
+  const rotate=(v:V)=>({x:(v.x-p.x)*co+(v.z-p.z)*si,y:(v.z-p.z)*co-(v.x-p.x)*si})
+  let left=-12,right=12,top=-12,bottom=12
+  const include=(v:V)=>{
+    const q=rotate(v)
+    left=Math.min(left,q.x);top=Math.min(top,q.y)
+    right=Math.max(right,q.x);bottom=Math.max(bottom,q.y)
+  }
+  for(const r of routes)for(const v of r.via)include(v)
+  for(const t of h.targets)include(t.p)
+  if(h.guide)include(h.guide)
+  const scale=zoom*Math.min(1.55,(mapWidth-40)/(right-left),(mapHeight-42)/(bottom-top))
+  const tx=bound((mapWidth-scale*(right+left))*.5,25,mapWidth-25),ty=bound((mapHeight-scale*(bottom+top))*.5+3,26,mapHeight-17)
+  const screen=(v:V)=>{
+    const q=rotate(v)
+    return {x:tx+q.x*scale,y:ty+q.y*scale}
+  }
+  ctx.setTransform(3,0,0,3,0,0)
+  ctx.clearRect(0,0,mapWidth,mapHeight)
+  ctx.save()
+  ctx.translate(tx,ty);ctx.rotate(-yaw);ctx.scale(scale,scale);ctx.translate(-p.x,-p.z)
+  // Subdued marine grid shows the map's rotation over the harbor.
+  ctx.beginPath()
+  const gx=Math.floor(p.x/26)*26,gz=Math.floor(p.z/26)*26
+  for(let i=-546;i<=546;i+=26){
+    ctx.moveTo(gx+i,gz-546);ctx.lineTo(gx+i,gz+546)
+    ctx.moveTo(gx-546,gz+i);ctx.lineTo(gx+546,gz+i)
+  }
+  ctx.strokeStyle='#87c4cf21';ctx.lineWidth=.8/scale;ctx.stroke()
+  ctx.fillStyle='#47616f';ctx.fill(roads)
+  ctx.fillStyle='#172e39';ctx.fill(blocks)
+  ctx.strokeStyle='#9cc2c7';ctx.lineWidth=.7/scale;ctx.stroke(blocks)
+  ctx.fillStyle='#cfb571';ctx.fill(ramps)
+  ctx.restore()
+  ctx.lineCap='round';ctx.lineJoin='round'
+  for(const t of s.traffic){
+    const marker=screen(t.p)
+    ctx.fillStyle=cream;ctx.strokeStyle=ink;ctx.lineWidth=1
+    ctx.beginPath();ctx.arc(marker.x,marker.y,2.4,0,Math.PI*2);ctx.fill();ctx.stroke()
+  }
+  const ways=routes.map(r=>{
+    const lane={stunt:-3.8,safe:0,fast:3.8}[r.risk]
+    const pts=offsetLine(r.via.map(screen),lane)
+    const path=new Path2D()
+    for(const [index,v] of pts.entries()){
+      if(index===0)path.moveTo(v.x,v.y)
+      else path.lineTo(v.x,v.y)
+    }
+    return {path,pts,r,chosen:r.id===h.choice}
+  }).sort((a,b)=>Number(a.chosen)-Number(b.chosen))
+  for(const {path,chosen} of ways){
+    ctx.strokeStyle=ink;ctx.lineWidth=chosen?6.4:4.8;ctx.stroke(path)
+  }
+  for(const {r,path,chosen} of ways){
+    const style=directions[r.risk]
+    ctx.strokeStyle=style.color;ctx.lineWidth=chosen?4.1:2.5
+    ctx.setLineDash(chosen?[]:style.dash)
+    ctx.stroke(path)
+  }
+  ctx.setLineDash([])
+  // Icons are anchored to the most distinct part of each route, avoiding
+  // overlap near shared departure and arrival points.
+  const occupied=[{x:tx,y:ty},...h.targets.map(t=>screen(t.p))]
+  for(const {pts,r,chosen} of ways){
+    let best:Point|undefined,space=0
+    for(let i=1;i<pts.length;i++){
+      for(const k of [.25,.5,.75]){
+        const a=pts[i-1],b=pts[i]
+        const x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k
+        const margin=Math.min(x,y,mapWidth-x,mapHeight-y)
+        const score=Math.min(2*margin,...occupied.map(o=>Math.hypot(o.x-x,o.y-y)))
+        if(score>space){space=score;best={x,y}}
+      }
+    }
+    if(!best||space<19)continue
+    occupied.push(best)
+    ctx.save();ctx.translate(best.x,best.y)
+    ctx.beginPath();ctx.arc(0,0,8.6,0,2*Math.PI)
+    ctx.fillStyle=chosen?directions[r.risk].color:ink;ctx.fill()
+    ctx.lineWidth=1.4;ctx.strokeStyle=chosen?ink:directions[r.risk].color;ctx.stroke()
+    ctx.scale(.58,.58);ctx.translate(-12,-12)
+    if(!routePaths.has(r.risk))routePaths.set(r.risk,new Path2D(directions[r.risk].icon))
+    ctx.lineWidth=3;ctx.stroke(routePaths.get(r.risk)!);ctx.restore()
+  }
+  if(h.guide){
+    const t=screen(h.guide)
+    ctx.strokeStyle=cream;ctx.setLineDash([2,3]);ctx.lineWidth=1.6
+    ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(t.x,t.y);ctx.stroke();ctx.setLineDash([])
+  }
+  for(let i=h.targets.length-1;i>=0;i--){
+    const target=h.targets[i],marker=screen(target.p),goal=target.type==='drop'
+    ctx.save();ctx.translate(marker.x,marker.y)
+    ctx.lineWidth=1.65;ctx.strokeStyle=i===0?cream:ink
+    ctx.fillStyle=goal?goalColor:orange
+    ctx.beginPath();ctx.arc(0,0,goal?9.4:i===0?7.8:5.3,0,2*Math.PI);ctx.fill();ctx.stroke()
+    if(goal){
+      ctx.strokeStyle=ink;ctx.lineWidth=1.7
+      ctx.beginPath();ctx.moveTo(-3.7,5.5);ctx.lineTo(-3.7,-5)
+      ctx.lineTo(4.6,-3);ctx.lineTo(-3.7,.5);ctx.fillStyle=cream;ctx.fill();ctx.stroke()
+    }else{
+      ctx.fillStyle=ink;ctx.beginPath();ctx.arc(0,0,i===0?3.1:2.1,0,2*Math.PI);ctx.fill()
+    }
+    ctx.restore()
+  }
+  ctx.fillStyle=cream;ctx.strokeStyle=ink;ctx.lineWidth=2.4
+  ctx.beginPath();ctx.moveTo(tx,ty-10);ctx.lineTo(tx+7,ty+7);ctx.lineTo(tx,ty+4.6);ctx.lineTo(tx-7,ty+7)
+  ctx.closePath();ctx.fill();ctx.stroke()
 }
 
 type Bend={entry:number;exit:number;side:'right'|'left';radius:number;surface:string;sweep:number}
@@ -204,10 +564,17 @@ class Atlas {
     return {side,meters:Math.max(0,bend.entry-along),hairpin:radius<1/.045,sweep:radius>58,
       target:Math.sqrt(grip*radius),surface}
   }
-  draw(ctx:CanvasRenderingContext2D, s:Snapshot, yaw:number){
+  private stageMap?:StageChart
+  draw(ctx:CanvasRenderingContext2D, s:Snapshot, yaw:number,zoom:number,face:number){
+    if(s.hud.endless){
+      const index=s.hud.stage??0
+      if(this.stageMap?.index!==index)this.stageMap=new StageChart(index)
+      return this.stageMap.paint(ctx,s,yaw,zoom,face)
+    }
+    if(s.mode==='fare')return taxiMap(ctx,s,yaw,this.roads,this.blocks,this.ramps,zoom)
     const {hud,car:{p}}=s
     const race=s.mode==='descent'
-    const scale=s.mode==='fare'?.58:race?.48:.86
+    const scale=(race?.48:.86)*zoom
     const home=race?110:92
     ctx.setTransform(3,0,0,3,0,0)
     ctx.clearRect(0,0,160,160)
@@ -228,11 +595,6 @@ class Atlas {
     }
     ctx.fillStyle=orange;ctx.fill(this.ramps)
     ctx.strokeStyle=cream;ctx.lineWidth=.9/scale;ctx.stroke(this.ramps)
-    if(hud.guide&&s.mode==='fare'){
-      ctx.strokeStyle=mint;ctx.lineWidth=1.6/scale;ctx.setLineDash([3/scale,3/scale])
-      ctx.beginPath();ctx.moveTo(p.x,p.z);ctx.lineTo(hud.guide.x,hud.guide.z);ctx.stroke()
-      ctx.setLineDash([])
-    }
     ctx.strokeStyle=ink;ctx.lineWidth=1.4/scale
     for(const t of s.traffic){
       ctx.fillStyle=cream
@@ -273,6 +635,14 @@ class Atlas {
 }
 
 export class DrivingHud {
+  private level=2
+  private zoom=1
+  private mapYaw=0
+  private readonly steps=[.5,.75,1,1.5,2,3]
+  zoomStep(dir:1|-1){
+    this.level=Math.max(0,Math.min(this.steps.length-1,this.level+dir))
+    this.lastMap=-100
+  }
   private root=document.createElement('div')
   private el:Record<string,HTMLElement>={}
   private map:CanvasRenderingContext2D|null
@@ -282,11 +652,9 @@ export class DrivingHud {
   private lastMap=-100
   private yaw=0
   private family=''
+  private offerKey=''
+  private selected=''
   private best:number|null=null
-  private rider=''
-  private speechUntil=0
-  private lastSpeech=-Infinity
-  private lines=new Set<string>()
   constructor(parent:HTMLElement){
     this.root.className='vr-hud'
     this.root.innerHTML=template
@@ -300,8 +668,18 @@ export class DrivingHud {
     this.lastSurface="Asphalt"
     this.el.progress.querySelectorAll("span").forEach(stamp=>stamp.remove())
     this.el.progress.insertAdjacentHTML("beforeend",this.atlas.sectors())
-    this.tick=-1;this.lastMap=-100;this.yaw=0
-    this.rider='';this.lastSpeech=-Infinity;this.speechUntil=0;this.lines.clear()
+    const taxi=track.mode==='fare'
+    const canvas=this.el.map as HTMLCanvasElement
+    canvas.width=taxi?mapWidth*3:480
+    canvas.height=taxi?mapHeight*3:480
+    this.offerKey=this.selected=''
+    this.el.routes.hidden=true
+    this.el.guidance.hidden=true
+    this.tick=-1;this.lastMap=-100;this.yaw=0;this.mapYaw=0
+    this.zoom=this.steps[this.level]
+    this.root.classList.toggle('vr-downhill',!!track.endless)
+    if(track.endless)canvas.height=3*chartHeight
+
   }
   visible(show:boolean){this.root.hidden=!show}
   dispose(){this.root.remove()}
@@ -309,34 +687,66 @@ export class DrivingHud {
     const e=this.el[key]
     if(e.textContent!==s)e.textContent=s
   }
-  private dialog(s:Snapshot){
-    const {hud:h,car:c}=s
-    const rider=h.passenger||''
-    const changed=this.rider!==rider
-    this.rider=rider
-    this.el.rider.hidden=!rider
-    if(!rider){
-      this.el.speech.textContent=''
-      return
+  private choices(s:Snapshot,near:boolean){
+    const {hud:h,car:{p}}=s
+    const e=this.el,routes=h.routes||[]
+    const route=routes.find(r=>r.id===h.choice)
+    const offerKey=routes.map(r=>r.id).join('|')
+    if(this.offerKey!==offerKey){
+      this.offerKey=offerKey
+      this.lastMap=-100
+      for(let i=0;i<3;i++){
+        const option=routes[i]
+        const row=e['route'+i]
+        row.hidden=!option
+        if(!option)continue
+        const style=directions[option.risk]
+        row.style.setProperty('--route',style.color)
+        e['icon'+i].setAttribute('d',style.icon)
+        this.text('name'+i,option.name)
+        this.text('risk'+i,option.risk)
+        this.text('first'+i,firstMove(option.via,this.yaw))
+        this.text('length'+i,yards(option.distance))
+        this.text('eta'+i,Math.round(option.seconds)+'s')
+      }
     }
-    const [color,intro]=passengers[rider]||[orange,'Let’s go!']
-    this.el.rider.style.color=color
-    this.text('ridername',rider)
-    this.text('deadline',time(h.fareTicks,true))
-    this.el.rider.classList.toggle('vr-urgent',h.fareTicks<5*HZ)
-    let line=''
-    if(changed)line=intro
-    else if(c.roof)line='We’re upside down!'
-    else if(h.fareTicks<5*HZ)line='We’re cutting it close.'
-    else if(c.airborne)line='That’s quite a view!'
-    else if(c.impacts.some(i=>i.speed>7))line='Easy on the corners!'
-    else if(c.speed>26)line='Now we’re moving!'
-    if(line&&!this.lines.has(line)&&h.tick-this.lastSpeech>=6*HZ){
-      this.text('speech',line)
-      this.lines.add(line)
-      this.lastSpeech=h.tick
-      this.speechUntil=h.tick+2.55*HZ
-    }else if(h.tick>=this.speechUntil)this.text('speech','')
+    if(this.selected!==(h.choice||'')||this.lastMap===-100){
+      this.lastMap=-100
+      this.selected=h.choice||''
+      for(let i=0;i<3;i++){
+        e['route'+i].setAttribute('aria-current',String(routes[i]?.id===this.selected))
+      }
+      if(route)e.guidedIcon.setAttribute('d',directions[route.risk].icon)
+    }
+    const goal=route?.via.at(-1)
+    const arriving=!!goal&&Math.hypot(goal.x-p.x,goal.z-p.z)<21
+    e.routes.hidden=!routes.length
+    e.routes.classList.toggle('vr-arriving',arriving)
+    if(route){
+      const start=route.via[0]
+      this.text('decision',Math.hypot(p.x-start.x,p.z-start.z)<18?'Steer to choose':'Trip routes')
+    }
+    const live=!!route&&!near&&!h.qualified&&!h.recovery
+    e.guidance.hidden=!live
+    this.root.style.setProperty('--route-accent',live?directions[route.risk].color:h.passenger?goalColor:orange)
+    if(live){
+      this.text('nextTurn',h.routeHint||route.name)
+      const atGoal=h.guide?.x===goal?.x&&h.guide?.z===goal?.z
+      this.text('turnLength',h.guide&&!atGoal?yards(Math.hypot(h.guide.x-p.x,h.guide.z-p.z)):'')
+    }
+    this.text('jobs',String(h.deliveries??0))
+    return route
+  }
+  private dialog(s:Snapshot){
+    const {hud:h}=s,e=this.el
+    e.rider.hidden=!h.passenger||!!h.endless
+    if(!h.passenger||h.endless)return
+    e.rider.style.color=colors[h.rider??0]??orange
+    this.text('ridername',h.passenger)
+    this.text('deadline',Math.ceil(Math.max(0,h.fareTicks)/HZ)+'s')
+    const fraction=h.fareTotal?clamp01(h.fareTicks/h.fareTotal):1
+    e.deadlineRing.setAttribute('stroke-dashoffset',String(100*(1-fraction)))
+    e.rider.classList.toggle('vr-urgent',h.fareTicks<5*HZ)
   }
   private drift(s:Snapshot,keys:string[]){
     const {drift:d}=s.car
@@ -399,7 +809,7 @@ export class DrivingHud {
     const family=input.toLowerCase()
     if(h.tick===this.tick&&input===this.family&&bestTicks===this.best)return
     if(h.tick<this.tick){
-      this.lastMap=-100;this.yaw=0;this.rider='';this.lines.clear();this.lastSpeech=-Infinity;this.speechUntil=0
+      this.lastMap=-100;this.yaw=0
     }
     this.tick=h.tick;this.family=input;this.best=bestTicks
     const keys=family==='keyboard'?buttons.keyboard:family==='xbox'?buttons.xbox:family==='playstation'?buttons.playstation:buttons.generic
@@ -409,36 +819,58 @@ export class DrivingHud {
     if(this.root.dataset.mode!==mode)this.root.dataset.mode=mode
     this.yaw=bearing(s,this.yaw)
     text('mode',fare?'Fare Frenzy':yard?'Driving Yard':'Daily Descent')
-    text('time',fare?time(h.limit-h.tick,true):time(h.tick))
+    const leg=h.endless?Math.max(0,h.legTicks??0):h.limit-h.tick
+    const riding=h.passenger||h.service?.phase==='alighting'
+    this.root.classList.toggle('vr-service',!!h.service)
+    text('tier',h.endless?'Endless '+two((h.stage??0)+1):'Practice')
+    text('time',fare?time(leg,true):time(h.tick))
     text('frac',fare?'':'.'+two(Math.floor(h.tick%HZ*100/HZ)))
-    text('unit',fare?'Shift':race?Math.floor(100*h.progress)+'%':'')
-    e.time.classList.toggle('vr-urgent',fare&&h.limit-h.tick<10*HZ)
+    text('unit',h.endless?(riding?'Delivery':'Pickup'):fare?'Shift':race?Math.floor(100*h.progress)+'%':'')
+    e.time.classList.toggle('vr-urgent',fare&&!h.service&&leg<(h.endless?4:10)*HZ)
     e.progress.hidden=yard
-    e.distance.style.transform='scaleX('+(fare?1-h.progress:h.progress)+')'
+    const progress=h.endless?clamp01(leg/Math.max(1,h.legTotal??1)):fare?1-h.progress:h.progress
+    e.distance.style.transform='scaleX('+progress+')'
+    e.lives.hidden=!h.endless
+    if(h.endless){
+      const remaining=Math.max(0,2-(h.mistakes??0))
+      text('mistakes',remaining===1?'1 mistake left':remaining+' mistakes left')
+      e.chance1.classList.toggle('vr-spent',remaining<1)
+      e.chance2.classList.toggle('vr-spent',remaining<2)
+    }
     text('best',race&&bestTicks!==null?'Local best   '+time(bestTicks)+'.'+two(Math.floor(bestTicks%HZ*100/HZ))+(keys===buttons.keyboard?'   ·   G  Ghost':''):'')
     e.balance.hidden=!fare
     text('score',money.format(h.score))
     text('pending',h.passenger?'+'+money.format(h.pending):'—')
     const mult=1+Math.max(0,(h.variety??0)-1)*.25
-    text('tipline',h.passenger?`Fare ${h.base??0}  ·  Speed +${h.bonus??0}  ·  Tips +${h.tips??0}`+(mult>1?`  ·  Style ×${mult}`:''):'')
+    text('tipline',h.passenger?`Fare ${h.base??0}  ·  Speed +${h.bonus??0}  ·  Tips +${h.tips??0}`+(mult>1?`  · Style ×${mult}`:''):'')
     this.dialog(s)
     const target=h.targets[0]
     const aim=h.guide??target?.p
     const distance=target?Math.hypot(target.p.x-c.p.x,target.p.z-c.p.z):0
-    const near=fare&&target&&distance<=9&&Math.abs(target.p.y-c.p.y)<1.5
+    const pickup=target?.type==='pickup'
+    const passenger=h.riders?.find(r=>Math.hypot(r.curb.x-target?.p.x,r.curb.z-target?.p.z)<6)
+    const angleToBay=h.endless?0:(passenger?.bay??0)*Math.PI/2
+    const dx=target?target.p.x-c.p.x:0,dz=target?target.p.z-c.p.z:0
+    const inside=Math.abs(dx*Math.cos(angleToBay)+dz*Math.sin(angleToBay))<=2.2&&Math.abs(dx*Math.sin(angleToBay)-dz*Math.cos(angleToBay))<=3.6
+    const near=fare&&target&&(pickup?inside:distance<=9)&&Math.abs(target.p.y-c.p.y)<1.5
     let title='',sub='',cat='',note='',caution='',range=''
     let arrow:keyof typeof arrows='straight', mirror=false, angle=0
     const activeRecovery=h.recovery>0&&!h.qualified
+    const roll=keys===buttons.keyboard?'A / D':'LS ← →'
     if(fare){
-      range=near?'Stop':target?yards(distance):''
+      const choice=this.choices(s,near)
+      range=near?'Stop':target?yards((choice&&remaining(c.p,choice,aim))??distance):''
       if(near)arrow='stop'
       else if(aim)angle=(Math.atan2(aim.x-c.p.x,c.p.z-aim.z)-this.yaw)*180/Math.PI
-      cat=h.passenger?'Drop off':'Pick up'
+      cat=h.passenger?'Drop off':target?'Pick up':'Shift'
       const [label,base,risk]=(target?.label||'All fares attempted').split(' · ')
       title=label
       sub=h.passenger&&target?(near?'Hold still to deliver':target.p.y>c.p.y+1.5?'Uphill':target.p.y<c.p.y-1.5?'Downhill':'Stop inside the bay'):
         target?`${base} pts · ${risk} · ${near?'Hold still':'Stop to board'}`:''
-      if(h.dwell>0)sub=h.passenger?'Dropping off…':`${base} pts · ${risk} · Boarding…`
+      if(h.passenger&&choice&&!near)sub=choice.name
+      if(h.endless&&pickup)sub=near?'Hold still to board':base??'Stop in the pickup box'
+      if(h.endless&&h.passenger)cat=h.passenger+' · Drop off'
+      if(h.dwell>0)sub=h.passenger?'Dropping off…':h.endless?'Boarding…':`${base} pts · ${risk} · Boarding…`
       // Only prompt for a stop on the last approach. The guide can first point
       // to a different intersection on the uphill side of the block.
       if(aim&&target&&!h.qualified&&!activeRecovery&&!c.airborne&&c.speed>2&&
@@ -450,8 +882,14 @@ export class DrivingHud {
       if(h.qualified||activeRecovery){
         cat='Road service';title=h.qualified?'Hold '+keys[7]+' to recover':h.message
         sub=h.qualified?'8 s · Lose pending fare':'Traffic and clock continue'
-      }else if(!h.message.startsWith('Stop at ')&&!h.message.startsWith('Pick up')&&!h.message.includes(' → ')&&!h.dwell&&h.message!==title){
+      }else if(!h.message.startsWith('Drive to ')&&!h.message.startsWith('Stop at ')&&!h.message.startsWith('Pick up')&&!h.message.includes(' → ')&&!h.dwell&&h.message!==title){
         note=h.message
+      }
+      if(h.service){
+        cat=h.service.phase==='boarding'?'Boarding':'Delivered'
+        title=h.service.name
+        note=caution=range=sub=''
+        arrow='stop'
       }
     }else if(race){
       const turn=this.atlas?.corner(h.progress)
@@ -488,10 +926,10 @@ export class DrivingHud {
     }else{
       cat='Proving ground'
       title=c.airborne?'Air control':h.tick===0?'Launch ramp':h.message.split(/\s+·\s+/)[0]
-      sub=c.airborne?keys[6]+'  Roll':h.message.split(/\s+·\s+/)[1]||''
+      sub=c.airborne?roll+'  Roll · '+keys[6]+'  Yaw':h.message.split(/\s+·\s+/)[1]||''
       arrow=c.airborne||c.p.z>-78?'jump':'straight'
     }
-    e.direction.style.display=fare&&!target?'none':''
+    e.direction.style.display=fare&&(!target||h.service)?'none':''
     e.pointer.setAttribute('d',arrows[arrow])
     e.pointer.setAttribute('transform',mirror?'translate(52 0) scale(-1 1)':'rotate('+angle.toFixed(1)+' 26 26)')
     e.waypoint.dataset.kind=arrow
@@ -499,7 +937,7 @@ export class DrivingHud {
     text('category',cat);text('title',title);text('subtitle',sub);text('note',note)
     text('caution',caution)
     e.caution.classList.toggle('vr-flick',caution.startsWith('Flick')||caution.startsWith('Set up'))
-    const hold=h.dwell||h.recovery
+    const hold=h.service?clamp01(h.service.elapsed/h.service.duration):h.dwell||h.recovery
     e.hold.hidden=hold===0
     e.holdfill.style.transform='scaleX('+hold+')'
     const impaired=this.motion(s,keys,motor)
@@ -511,14 +949,22 @@ export class DrivingHud {
       text('key'+i,keys[i]);text('state'+i,!available?'Used':ready?'Ready':t==='trim'?'Air only':'On road')
     }
     const emergency=impaired&&!c.airborne&&!c.roof&&!h.dwell&&!h.qualified&&!activeRecovery
-    const hints=c.airborne&&!yard?`${keys[6]}  Roll`:
+    const hints=h.service?'':c.airborne&&!yard?`${roll}  Roll    ·    ${keys[6]}  Yaw`:
       emergency&&c.speed>6&&!c.reverse?keys[8]+'  Brake gently  ·  Reduced grip':
       emergency&&!fare&&c.speed<.5?(keys===buttons.keyboard?'R  Restart':keys[5]+' → Restart'):
       h.tick<2*HZ&&c.speed<8?`${keys[3]}  Drive    ·    ${keys[4]}  Handbrake    ·    ${keys[5]}  Pause`:
       fare&&c.speed<.45&&!c.reverse&&!h.dwell&&!h.qualified&&!activeRecovery?'Hold '+keys[8]+' for reverse':''
     text('hint',hints)
-    if(this.map&&this.atlas&&h.tick-this.lastMap>=4){
-      this.atlas.draw(this.map,s,this.yaw)
+    if(this.map&&this.atlas&&h.tick-this.lastMap>=2){
+      const dt=Math.min(6,Math.max(1,h.tick-this.lastMap))
+      const scale=this.steps[this.level]
+      this.zoom+=(scale-this.zoom)*(1-Math.exp(-dt*.16))
+      if(Math.abs(this.zoom-scale)<.004)this.zoom=scale
+      const delta=this.yaw-this.mapYaw
+      this.mapYaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*.12))
+      const cue=this.atlas.draw(this.map,s,h.endless?this.mapYaw:this.yaw,this.zoom,this.yaw)
+      text('pace',cue||'')
+      text('zoom',(keys===buttons.keyboard?'− / +':'D-pad ↓ ↑')+'   '+scale+'×')
       this.lastMap=h.tick
     }
   }

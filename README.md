@@ -8,27 +8,32 @@ Choose **Watch descent** on the title screen to play the recorded driver through
 
 **Slide through a corner.** Brake before turning. Briefly pull the handbrake on entry or use a weight-transfer flick, then release, countersteer and feed in throttle. At Needle Point, slow down for the tight 174° right, briefly steer left to load the right tires, then turn hard right. Catch the rear as it slides. A clean recovery with sufficient angle, distance and support can earn 0.45 seconds of additional forward thrust. Watch the charge meter. Dirt and gravel give way sooner than asphalt, and one tire on the berm can change the line. Drifting in Fare builds tips under its own rules.
 
-**Fare Frenzy** is a 90-second taxi practice shift. Stop in the starting ring for Nori, then follow the drop-off guidance downhill. Stop in the destination ring for 0.4 seconds. Each delivery banks the fare and refills all three tools. The left launch line offers an aerial route with breakable props. Land on the wheels to keep the stunt bonus. A wreck keeps only your banked points.
+**Fare Frenzy** keeps generating downhill districts while you stay on time. You begin in the first orange pickup box. Let Nori get into the back seat before accelerating. Each rider has three routes to the same violet stop. Teal is the wider road, orange is the technical cut and yellow is the stunt route. Steer into a branch to change the guidance. The close map reads the actual road edges, wall positions and ramp geometry, with a separate overview of the whole fork.
+
+Take 26 seconds to deliver, then 8.2 seconds to collect the next passenger. Come almost to rest and release the throttle for 0.4 seconds. Each boarding or exit takes four seconds and pauses the leg clock. Each leg allows two serious mistakes. A third incident, a missed stop deadline or a terminal wreck ends the shift. Your bank stays intact. Delivery pays the fare, speed bonus and earned tips, then refills KICK, CLAMP and TRIM. A recovered slide, a settled jump or a breakable obstacle can build tips. A rough landing can cost them.
+
+Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) for a separate 90-second shift. The [street kit](https://nullpriority.com/VRAKE/?kit) lets you rotate, separate, select and rejoin a small demonstration district. The endless generator connects new districts every 336 meters and keeps a bounded road window. Every eight districts the solver shifts its local coordinate origin to keep wheel contact precise.
 
 ## Drive
 
 | Action | Keyboard | Xbox | PlayStation |
 | --- | --- | --- | --- |
-| Steer or yaw | A / D | Left stick | Left stick |
+| Steer on road, roll in air | A / D or arrows | Left stick X | Left stick X |
 | Throttle / brake | W / S | RT / LT | R2 / L2 |
 | Handbrake | Space | X | Square |
 | Air pitch | Release then press W / S | Left stick | Left stick |
-| Barrel roll | Q / E | LB / RB | L1 / R1 |
+| Air yaw | Q / E | LB / RB | L1 / R1 |
+| Map zoom | + / − | Tap D-pad up / down | Tap D-pad up / down |
 | KICK, forward thrust | 1 | A | Cross |
 | CLAMP, hold road contact | 2 | B | Circle |
 | TRIM, stronger air control | 3 | Y | Triangle |
-| Fare recovery when stuck | Hold T | Hold D-pad down | Hold D-pad down |
+| Lowerworks practice recovery | Hold T | Hold D-pad down | Hold D-pad down |
 | Pause, controls, restart | Escape, R | Menu | Options |
 | Graphics | F2 or menu | Menu → Graphics | Options → Graphics |
 
 Press and release a controller button with your game tab focused. The first press selects the device. In **Controls**, confirm the slot and check live input, calibrate neutral and deadzones, or map a nonstandard device. Xbox and PlayStation mappings have synthetic tests. Physical hardware and Bluetooth behavior still need manual checks. Release the triggers and sticks before returning to driving. From neutral a fresh trigger squeeze can take over from the keyboard. In the yard and taxi, hold brake near rest to engage reverse. Recovery requires qualifying as stuck, forfeits the active fare, and costs eight seconds. It keeps the damage and leaves detached wheels in the world.
 
-Use G to cycle personal ghost visibility. P exports the last result or a paused input recording. L loads a local .vrake file from the menu. Dropping it on the game also works. Replay drives a new simulation with the recorded actions. Imported records do not set your personal best.
+Use G to cycle personal ghost visibility. P exports the last result or a paused input recording. L loads a local .vrake file from the menu. Dropping it on the game also works. Replay drives a new simulation with the recorded actions. Imported records do not set your personal best. Endless play has no fixed timer for the whole run. Input export is limited to ten minutes.
 
 The graphics workbench opens on Tidebreak Daylight. It pauses practice. Use the six tabs, save up to ten local presets, or transfer settings as JSON. Reset a group, revert the last change, or restore the built-in default. Graphics settings never enter the simulation.
 
@@ -43,7 +48,7 @@ npm run dev
 
 Open [the game](http://127.0.0.1:5173/VRAKE/), [the yard](http://127.0.0.1:5173/VRAKE/?mode=yard), [the modeling studio](http://127.0.0.1:5173/VRAKE/?workshop&view=port), or [the solved impact timeline](http://127.0.0.1:5173/VRAKE/?workshop&impact&view=impact). The studio crush slider is a visual test. The impact timeline runs the Worker into an offset pole and retains every tick. Toggle carrier bounds and wheel contacts or scrub to compare points in the run. The ground datum is the projected axle midpoint, with +X right, +Y up and −Z forward.
 
-For the yard roll, drive straight at full throttle. As the wheels leave the ramp use E and TRIM, hold E for roughly 1.37 seconds, release and brake after landing. Try [the offset crash lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=12) for damage or [the head-on lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=24) for a wreck. R rebuilds the entire attempt. The yard side view is available with &camera=side.
+For the yard roll, drive straight at full throttle. Keep steering centered through takeoff, then hold D and tap TRIM. Release D after roughly 1.54 seconds and brake after landing. Steering held over takeoff needs to return to neutral before it can roll. Try [the offset crash lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=12) for damage or [the head-on lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=24) for a wreck. R rebuilds the entire attempt. The yard side view is available with &camera=side.
 
 ## Verify and build
 
@@ -64,10 +69,11 @@ With Chrome, Node 24, FFmpeg on PATH and a local production preview running, ope
 
 ```sh
 npm run verify
+node --import tsx tools/dispatch.ts
 node --import tsx tools/wheel.ts docs/work/evidence/integration
 node tools/film.mjs docs/work/evidence/integration/descent.vrake scratch/race
 ```
 
 The drive under tests/world/drive.ts steers from observed heading, lane position and upcoming bends. The three traffic actors have distinct meshes, trajectories, and rigid collision bodies. A safe line, an aggressive run and a centerline control are checked separately. To regenerate the bundled demonstrations after a rules change, run tools/package-replays.mjs with Node after generating the three recordings and rebuild the preview.
 
-The browser mixes thirteen ElevenLabs sound effects against speed, engine load, slip, road surface and impacts. Let the game tab play audio and use the Audio button to mute. Code is [MIT licensed](LICENSE). See [art and sound attribution](ART.md), [Barlow OFL](public/Barlow-OFL.txt) and [third-party notices](public/THIRD-PARTY.txt).
+The browser mixes seventeen ElevenLabs sound effects against speed, engine load, turbo pressure, slip, road surface and impacts. Four riders have 25 recorded responses each. Use the Audio button to mute, or choose Controls → Riders for text only. Code is [MIT licensed](LICENSE). See [art and sound attribution](ART.md), [Barlow OFL](public/Barlow-OFL.txt) and [third-party notices](public/THIRD-PARTY.txt).

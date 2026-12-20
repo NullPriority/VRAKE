@@ -96,6 +96,7 @@ function windshield(add:Add,frame:Part,trim:Part,front:boolean){
   frame.tube('trim',[point(-.01,.025,.008),point(.18,.025,.015),point(.46,.05,.018),point(.59,.048,.014)],.007,6)
   frame.tube('graphite',[point(.4,.05,.017),point(.53,.05,.017)],.011,6)
  }
+ return glass
 }
 
 type Arc=[UV,UV,UV,UV]
@@ -120,7 +121,7 @@ const rim:Arc[]=[
  [[.78,1.332],[.932,1.291],[1.067,1.236],[1.171,1.138]],
  [[1.171,1.138],[1.203,1.107],[1.206,1.02],[1.137,1.01]]
 ]
-function sideWindow(s:number,add:Add,frame:Part,trim:Part){
+function sideWindow(s:number,add:Add,frame:Part,trim:Part,door:Part,quarter:Part){
  const side=([z,y]:UV,d=0):P=>[s*(eaveX(z,y)+d),y,z]
  const name=s<0?'left':'right'
  const panes=[
@@ -159,14 +160,18 @@ function sideWindow(s:number,add:Add,frame:Part,trim:Part){
    return p
   })
   frame.grid('black',n,1,(u,v)=>side(reveal(u),-.021*v))
-  const [a,b]=[[-.828,-.18],[-.18,.175],[.175,.955],[.955,1.076],[1.076,1.117]][i]
-  const pane=panes[i<2?0:1]
+  const [a,b]=[[-.828,-.18],[-.18,.175],[.175,.826],[.826,1.076],[1.076,1.117]][i]
+  const pane=i>2?quarter:panes[i<2?0:1]
   const panePos=(u:number,v:number):UV=>{
    const [z,y]=reveal(u)
    const bottom=sill(lerp(a,b,u))
    return [lerp(bottom[0],z,v),lerp(bottom[1],y,v)]
   }
   pane.grid('glass',n,5,(u,v)=>side(panePos(u,v),-.013))
+  if(i===2){
+   for(const u of [0,1])door.tube('graphite',samples(8,v=>side(panePos(u,v),-.012)),.012,6)
+   door.tube('black',samples(10,u=>side(reveal(u),-.013)),.012,6)
+  }
   if(i>=3){
    // A thicker dark ceramic border on the small fixed quarter follows the
    // glass reveal, then curls around to the sill. Leave the bar in relief.
@@ -176,8 +181,8 @@ function sideWindow(s:number,add:Add,frame:Part,trim:Part){
    const surface=(outer:UV,inner:UV,v:number)=>side([lerp(outer[0],inner[0],v),lerp(outer[1],inner[1],v)],-.006)
    trim.grid('graphite',n,1,(u,v)=>surface(reveal(u),cubic(frit,u),v))
    if(i===4){
-    trim.grid('graphite',5,1,(u,v)=>surface(sill(lerp(1.117,.955,u)),cubic([[1.081,1.038],[1.021,1.038],[.992,1.035],[.971,1.062]],u),v))
-    trim.grid('graphite',8,1,(u,v)=>surface(posts[1][Math.round(8*u)],cubic([[.971,1.062],[.936,1.113],[.851,1.226],[.854,1.241]],u),v))
+    trim.grid('graphite',5,1,(u,v)=>surface(sill(lerp(1.117,.826,u)),cubic([[1.081,1.038],[1.021,1.038],[.877,1.035],[.849,1.062]],u),v))
+    trim.grid('graphite',8,1,(u,v)=>surface(posts[1][Math.round(8*u)],cubic([[.849,1.062],[.842,1.113],[.851,1.226],[.854,1.241]],u),v))
    }
   }
   if(i===2||i===3)posts.push(samples(8,v=>panePos(0,v)))
@@ -196,30 +201,33 @@ function sideWindow(s:number,add:Add,frame:Part,trim:Part){
   }
   if(j===0)trim.grid('black',1,8,(u,v)=>point(.06*(2*u-1),v,.004))
  }
- const length=(u:number)=>lerp(canopy(0,1)[2],canopy(3,1)[2],u)
- trim.grid('soft',28,1,(u,v)=>{
+ for(const [a,b,owner] of [[canopy(0,1)[2],.175,trim],[.175,.826,door],[.826,canopy(3,1)[2],trim]] as const){
+ const length=(u:number)=>lerp(a,b,u)
+ owner.grid('soft',14,1,(u,v)=>{
   const z=length(u)
   const returnDepth=.042*(1-smooth(-.843,-.747,z)+smooth(1.029,1.15,z))
-  return [s*lerp(.63,eaveX(z,deck(z))-.009,v),deck(z)-.014+.03*v-returnDepth,z]
+  return [s*lerp(owner===door?.708:.63,eaveX(z,deck(z))-.009,v),deck(z)-.014+.03*v-returnDepth,z]
  })
- trim.grid('black',30,2,(u,v)=>{
+ owner.grid('black',16,2,(u,v)=>{
   const z=length(u)
-  return [s*lerp(.665,eaveX(z,deck(z)),v),deck(z)-.035*(1-v),z]
+  return [s*lerp(owner===door?.712:.665,eaveX(z,deck(z)),v),deck(z)-.035*(1-v),z]
  })
- frame.grid('black',28,2,(u,v)=>{
-  const z=lerp(-.857,1.15,u)
+ owner.grid('black',14,2,(u,v)=>{
+  const z=lerp(Math.max(a,-.857),Math.min(b,1.15),u)
   return side([z,deck(z)+lerp(-.008,.02,v)],.002+.004*Math.sin(v*Math.PI))
  })
- frame.grid('graphite',28,1,(u,v)=>{
-  const z=lerp(-.857,1.15,u)
+ owner.grid('graphite',14,1,(u,v)=>{
+  const z=lerp(Math.max(a,-.857),Math.min(b,1.15),u)
   return side([z,deck(z)+.02-.012*v],.002-v*.027)
  })
+ }
 }
-export function shell(add:Add,frame:Part,trim:Part){
+export function shell(add:Add,frame:Part,trim:Part,doors:Part[]){
  frame.grid('cream',32,16,(u,v)=>canopy(1+v,2*u-1))
+ const quarter=windshield(add,frame,trim,false)
+ windshield(add,frame,trim,true)
  for(const k of [-1,1]){
   frame.tube('soft',samples(14,v=>canopy(1+v,k*lerp(.951,.916,v))),.0019,4)
-  sideWindow(k,add,frame,trim)
-  windshield(add,frame,trim,k<0)
+  sideWindow(k,add,frame,trim,doors[k<0?0:1],quarter)
  }
 }

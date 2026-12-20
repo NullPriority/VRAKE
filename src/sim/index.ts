@@ -21,7 +21,7 @@ type BreakFact=Impact & {tick:number;substep:number;part:string;epoch:number}
 type Strike={body:R.RigidBody;normal:V;event:BreakFact}
 let init:Promise<void>|undefined
 
-function staticShape(s:Solid){
+function staticShape(s:Solid,offset?:V){
   const {points:p,size}=s
   if(!p)return R.ColliderDesc.cuboid(size.x*.5,size.y*.5,size.z*.5)
   if(s.kind!=='road'||!p.length||p.length%3!==0)throw Error('Invalid deck triangles for '+s.id)
@@ -29,13 +29,15 @@ function staticShape(s:Solid){
   const indices=new Uint32Array(p.length)
   p.forEach(({x,y,z},i)=>{
     if(!Number.isFinite(x+y+z))throw Error('Non-finite deck vertex for '+s.id)
-    vertices.set([x,y,z],3*i)
+    // Subtract in JS doubles before conversion to the WASM vertex format.
+    vertices.set(offset?[x-offset.x,y-offset.y,z-offset.z]:[x,y,z],3*i)
     indices[i]=i
   })
   return R.ColliderDesc.trimesh(vertices,indices,R.TriMeshFlags.MERGE_DUPLICATE_VERTICES|R.TriMeshFlags.FIX_INTERNAL_EDGES)
 }
 
 export class Simulation implements Physics {
+  readonly origin?:{stage:number;anchor?:V;pending:boolean}
   readonly world=new R.World(vec(0,-9.81,0))
   readonly cell:R.RigidBody
   readonly rails:Rail[]
@@ -44,6 +46,7 @@ export class Simulation implements Physics {
   epoch=0
   readonly parts:Part[]=[]
   readonly solids=new Map<number,Solid>()
+  readonly handles=new Map<string,number>()
   readonly actors=new Map<string,Traffic>()
   readonly props=new Map<string,R.Collider>()
   readonly broken=new Set<string>()
@@ -53,6 +56,7 @@ export class Simulation implements Physics {
   readonly tire=new R.Ball(profile.spring.radius)
   readonly timer={kick:0,trim:0,clamp:0}
   readonly air={work:0,impulse:0}
+  readonly response={throttle:0,brake:0,yawWait:0}
   tools=inventory()
   impacts:Impact[]=[]
   loss=0
@@ -67,13 +71,50 @@ export class Simulation implements Physics {
   tick=0
   constructor(readonly track:Track){
     const w=this.world
+    if(track.endless){
+      const stage=(track as Track&{startStage?:number}).startStage??0
+      this.origin={stage,pending:false}
+      if(stage>=8)this.origin.anchor=rounded(track.spawn.p)
+    }
     if(track.mode==='descent')this.rally=new Rally()
     w.timestep=dt
     w.numSolverIterations=profile.iterations
     w.numInternalPgsIterations=profile.pgs
-    for(const s of track.solids){
-      const {p,q}=s
-      const shape=staticShape(s).setCollisionGroups(environment)
+    for(const s of track.solids)this.insert(s)
+    const {p,q}=track.spawn
+    const b=this.cell=dynamic(w,sum(this.local(p),rotate(q,coreOffset)),q,profile.massKg.cell,vec(710,920,296))
+    this.parts.push(
+      {id:'cell',shape:w.createCollider(shell(.87,.315,1.12),b),body:b},
+      {id:'roof',shape:w.createCollider(shell(.69,.315,1.04).setTranslation(0,.595,.1),b),body:b})
+    this.rails=[0,1,2,3].map(i=>new Rail(i,w,b))
+    for(const r of this.rails)this.parts.push({id:'mount'+r.index,shape:r.shape,body:r.body})
+  }
+
+  // Track/rule coordinates and emitted positions stay absolute. Only
+  // Rapier bodies and shapes are shifted, once per eight streamed stages.
+  private local(p:V){return this.origin?.anchor?sub(p,this.origin.anchor):p}
+  private absolute(p:V){return this.origin?.anchor?sum(p,this.origin.anchor):p}
+
+  private shift(){
+    if(!this.origin?.pending)return
+    const next=rounded(this.absolute(this.cell.translation()))
+    const delta=this.local(next)
+    this.world.forEachRigidBody(body=>body.setTranslation(sub(body.translation(),delta),true))
+    this.origin.anchor=next
+    this.origin.pending=false
+    for(const [handle,s] of this.solids){
+      if(s.kind==='traffic')continue
+      const c=this.world.getCollider(handle)
+      if(s.points)c.setShape(staticShape(s,next).shape)
+      else c.setTranslation(this.local(s.p))
+    }
+    this.world.propagateModifiedBodyPositionsToColliders()
+  }
+
+  private insert(s:Solid){
+      const w=this.world
+      const p=this.local(s.p),q=s.q
+      const shape=staticShape(s,this.origin?.anchor).setCollisionGroups(environment)
       let body:R.RigidBody|undefined
       if(s.kind==='traffic'){
         body=dynamic(w,p,q,1450,vec(2200,2470,680))
@@ -86,20 +127,48 @@ export class Simulation implements Physics {
       }
       const c=w.createCollider(shape,body)
       this.solids.set(c.handle,s)
+      this.handles.set(s.id,c.handle)
       if(s.kind==='prop')this.props.set(s.id,c)
+  }
+
+  /** Between outer ticks only. The route owner keeps the current and both
+   * adjacent stages, with stage-qualified IDs that are never recycled.
+   * Existing contacts, cell, loose wheels and loaded rails remain live. */
+  stream(removeIds:string[],add:Solid[]){
+    const retired=new Set(removeIds)
+    const incoming=add.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+    for(let i=0;i<incoming.length;i++){
+      const id=incoming[i].id
+      if(!id||this.handles.has(id)||id===incoming[i-1]?.id)throw Error('Duplicate stream ID '+id)
     }
-    const {p,q}=track.spawn
-    const b=this.cell=dynamic(w,sum(p,rotate(q,coreOffset)),q,profile.massKg.cell,vec(710,920,296))
-    this.parts.push(
-      {id:'cell',shape:w.createCollider(shell(.87,.315,1.12),b),body:b},
-      {id:'roof',shape:w.createCollider(shell(.69,.315,1.04).setTranslation(0,.595,.1),b),body:b})
-    this.rails=[0,1,2,3].map(i=>new Rail(i,w,b))
-    for(const r of this.rails)this.parts.push({id:'mount'+r.index,shape:r.shape,body:r.body})
+    for(const id of [...retired].sort()){
+      const h=this.handles.get(id)
+      if(h===undefined)continue
+      const actor=this.actors.get(id)
+      if(actor)this.world.removeRigidBody(actor.body)
+      else this.world.removeCollider(this.world.getCollider(h),true)
+      this.handles.delete(id)
+      this.solids.delete(h)
+      this.props.delete(id)
+      this.actors.delete(id)
+      this.broken.delete(id)
+    }
+    if(retired.size){
+      for(const key of this.contacts.pairs.keys()){
+        const id=key.slice(key.indexOf('/')+1)
+        if(retired.has(id))this.contacts.pairs.delete(key)
+      }
+      for(let i=this.breaks.length-1;i>=0;i--)if(retired.has(this.breaks[i].id))this.breaks.splice(i,1)
+      for(let i=this.pendingRemoval.length-1;i>=0;i--)if(retired.has(this.pendingRemoval[i]))this.pendingRemoval.splice(i,1)
+      if(this.blocked&&retired.has(this.blocked.id))this.blocked=undefined
+    }
+    for(const solid of incoming)this.insert(solid)
+    if(this.origin&&++this.origin.stage%8===0)this.origin.pending=true
   }
 
   get airborne(){return this.loss>=2}
   snapshot(){return snapshot(this)}
-  traffic(){return Array.from(this.actors.values(),({target,body})=>({...target,...pose(body)}))}
+  traffic(){return Array.from(this.actors.values(),({target,body})=>({...target,q:body.rotation(),p:this.absolute(body.translation())}))}
 
   private moveTraffic(plans:Solid[],step:number){
     for(const plan of plans){
@@ -110,7 +179,7 @@ export class Simulation implements Physics {
       const targetW=scale(mul(plan.q,invert(a.target.q)),2*HZ)
       const delta=mul(plan.q,invert(b.rotation()))
       const direction=delta.w<0?-1:1
-      const accel=sum(scale(sub(targetV,b.linvel()),8),scale(sub(plan.p,b.translation()),8))
+      const accel=sum(scale(sub(targetV,b.linvel()),8),scale(sub(this.local(plan.p),b.translation()),8))
       const alpha=sum(scale(sub(targetW,b.angvel()),10),scale(delta,direction*24))
       // Explicit external trajectory drive, finite mass with capped response.
       b.applyImpulse(scale(limit(accel,8),1450*dt),true)
@@ -125,7 +194,16 @@ export class Simulation implements Physics {
     }
     const speed=norm(this.cell.linvel())
     const turn=this.rally?-a.steer*this.rally.prepare(a,this.rails,speed):-a.steer*.58/(1+.0058*speed*speed)
-    this.steer+=clamp(turn-this.steer,(this.rally?3.8:2.4)/HZ)
+    const yard=this.track.mode==='yard'
+    const target=this.airborne?0:turn
+    this.steer+=yard?clamp(turn-this.steer,2.4/HZ):clamp((target-this.steer)*.185,2.8/HZ)
+    // Pressure and torque rise/fall in physical time. The raw controls
+    // remain authoritative for edges, qualification and neutralization.
+    const r=this.response
+    r.throttle=yard?a.throttle:r.throttle+.145*(a.throttle-r.throttle)
+    r.brake=yard?a.brake:r.brake+.21*(a.brake-r.brake)
+    if(!this.airborne)r.yawWait=3
+    else if(r.yawWait)r.yawWait--
     if(this.track.mode!=='descent'&&a.brake>0&&!a.throttle&&this.rails.some(r=>r.wheel.contact)){
       if(!this.reverse) this.qualification=speed<=.5?this.qualification+1:0
       this.reverse=this.qualification>=42
@@ -140,7 +218,8 @@ export class Simulation implements Physics {
 
   private tireForces(r:Rail,a:Actions,q:R.Rotation){
     const {wheel,body}=r, spring=profile.spring
-    const extension=this.rally?profile.rally.extension:spring.extension
+    const active=this.track.mode!=='yard', ride=profile.suspension
+    const extension=active?ride.extension:spring.extension
     const rotation=body.rotation(), mount=sum(body.translation(),rotate(rotation,r.socket))
     const up=rotate(rotation,UP)
     // Fixed inboard steering rack. The rod changes angle as the outer socket moves.
@@ -164,10 +243,12 @@ export class Simulation implements Physics {
     const support=cast.collider.parent()
     const v=sub(body.velocityAtPoint(point),support?.velocityAtPoint(point)??zero)
     const approach=-dot(v,n)
-    const load=Math.min(37000,Math.max(0,
-      (extension-length)*(this.rally?profile.rally.k:spring.k)+approach*(this.rally?profile.rally.damping:spring.c)+
-      Math.max(0,spring.maxBump-length)*spring.bumpStop))
-    this.contacts.observe('wheel'+r.index,surface.id,approach,point,load*dt)
+    // Asymmetric damping, progressive end travel and a separate bump stop.
+    const elastic=active?(extension-length)*ride.k+ride.progressive*Math.max(0,.27-length)**2
+      :(extension-length)*spring.k
+    const damping=active?(approach<0?ride.reboundDamping:ride.bumpDamping):spring.c
+    const load=Math.min(37000,Math.max(0,elastic+approach*damping+Math.max(0,spring.maxBump-length)*spring.bumpStop))
+    this.contacts.observe('wheel'+r.index,surface.id,approach,this.absolute(point),load*dt)
     wheel.contact=load>0
     wheel.load=load
     if(!load)return false
@@ -175,7 +256,7 @@ export class Simulation implements Physics {
     const long=dot(v,heading), lateral=dot(v,right)
     const lock=r.index>=2&&a.handbrake
     wheel.surface=surface.surface??'asphalt'
-    wheel.contactPoint=point
+    wheel.contactPoint=this.absolute(point)
     wheel.lateralSlip=lateral
     wheel.locked=lock&&Math.abs(long)>.3
     wheel.slipSpeed=Math.sqrt(lateral*lateral+(wheel.locked?long*long:0))
@@ -187,7 +268,12 @@ export class Simulation implements Physics {
       :drive-clamp(long*160,drive?35:115)
     const grip=load*(lock?.62:1.21)
     const side=-grip*Math.tanh(lateral/(1.25+.053*Math.abs(long)))
-    const tire=this.rally?.forces(wheel,wheel.surface,r.index>=2,a,long,lateral,brake,lock)??{grip,side,longitudinal}
+    const tire=this.rally?.forces(wheel,wheel.surface,r.index>=2,this.response,long,lateral,lock)??{grip,side,longitudinal}
+    if(this.track.mode==='fare'&&!this.reverse&&!lock){
+      const {throttle,brake:b}=this.response
+      const decel=clamp(long*19500,4000*b)
+      tire.longitudinal=(throttle*2410-clamp(long*160,115-80*throttle))*(1-b)-decel
+    }
     const f=sum(scale(heading,clamp(tire.longitudinal,tire.grip)),scale(right,tire.side))
     const impulse=scale(sum(scale(n,load),limit(f,tire.grip)),dt)
     body.applyImpulseAtPoint(impulse,point,true)
@@ -208,16 +294,17 @@ export class Simulation implements Physics {
     }
     if(this.airborne&&!support&&!this.hull&&this.air.impulse<profile.air.maxImpulse){
       const w=rotate(invert(q),b.angvel())
-      const boost=this.timer.trim>0?1.55:1
+      const trim=this.timer.trim>0
       // Torque only, directed by local angular velocity, with no orientation target.
       function control(rate:number,input:number,limit:number,torque:number){
         if(!input&&Math.abs(rate)>limit*1.4)return 0
         const correction=clamp((limit*input-rate)*1.6,1)
         if(correction*rate>0 && Math.abs(rate)>limit)return 0
-        return torque*boost*dt*correction
+        return torque*dt*correction
       }
-      const angularImpulse=vec(control(w.x,a.pitch,2.3,6700),
-        control(w.y,-a.steer,1.8,5200),control(w.z,-a.roll,4.4,5350))
+      const angularImpulse=vec(control(w.x,a.pitch,1.75,trim?6050:4250),
+        control(w.y,this.response.yawWait?0:-a.steer,1.35,trim?4720:3120),
+        control(w.z,-a.roll,trim?profile.air.trimRate:profile.air.rollRate,trim?profile.air.trimRoll:profile.air.roll))
       const work=Math.max(0,dot(w,angularImpulse))
       if(this.air.work+work<=profile.air.maxWork&&this.air.impulse+norm(angularImpulse)<=profile.air.maxImpulse){
         b.applyTorqueImpulse(rotate(q,angularImpulse),true)
@@ -246,7 +333,7 @@ export class Simulation implements Physics {
         if(mmps<policy.breakMmps)return
         const speed=mmps/1000
         const impulse=Math.min(policy.capNs,speed*(s.family==='sign'?policy.signImpulseKg:policy.crateImpulseKg))
-        strikes.push({body,normal,event:{part,id:s.id,speed,point,direct,impulse,
+        strikes.push({body,normal,event:{part,id:s.id,speed,point:this.absolute(point),direct,impulse,
           tick:this.tick,substep:this.contacts.substep,epoch:this.epoch}})
       })
     }
@@ -264,7 +351,7 @@ export class Simulation implements Physics {
       this.breaks.push(event)
       this.pendingRemoval.push(id)
       if(direct)this.contacts.observe(part,id,speed,point,impulse,true)
-      body.applyImpulseAtPoint(scale(normal,impulse),point,true)
+      body.applyImpulseAtPoint(scale(normal,impulse),this.local(point),true)
     }
   }
 
@@ -291,7 +378,7 @@ export class Simulation implements Physics {
             if(!p)continue
             const v=sub(velocity(origin,p),moving?velocity(moving,p):zero)
             const approach=-dot(n,v)
-            this.contacts.observe(part.id,s.id,approach,p,i<m.numContacts()?m.contactImpulse(i):0)
+            this.contacts.observe(part.id,s.id,approach,this.absolute(p),i<m.numContacts()?m.contactImpulse(i):0)
             if(n.y>=.2&&approach>=-.25){
               this.hull=true
               if(part.id==='roof')this.roof=true
@@ -312,7 +399,9 @@ export class Simulation implements Physics {
     }
     for(const r of this.rails){
       if(!r.wheel.failed||this.debris.some(d=>d.index===r.index))continue
-      this.debris.push(detach(this.world,r,this.tick,this.contacts.substep,++this.epoch))
+      const d=detach(this.world,r,this.tick,this.contacts.substep,++this.epoch)
+      d.release.p=this.absolute(d.release.p)
+      this.debris.push(d)
       r.wheel.contactPoint=undefined;r.wheel.locked=false
       r.wheel.slipSpeed=r.wheel.lateralSlip=r.spinRate=0
     }
@@ -331,6 +420,9 @@ export class Simulation implements Physics {
       this.contacts.substep=i
       this.moveTraffic(traffic,i)
       const wheelSupport=this.drive(a)
+      // Current wheel queries still use the old broad phase. The following
+      // solve updates all AABBs before queries run again. No extra step.
+      if(this.origin?.pending)this.shift()
       this.solve()
       supported=wheelSupport||this.hull
     }
@@ -351,9 +443,9 @@ export class Simulation implements Physics {
     const {p,q}=pose(this.cell),v=this.cell.linvel()
     const damage=this.rails.map(r=>Math.min(1,r.rest/profile.rail.intrusion))
     if(!Number.isFinite(p.x+p.y+p.z+q.w+norm(v)+damage.reduce((a,b)=>a+b)))throw Error('Non-finite simulation')
-    return {p:sub(p,rotate(q,coreOffset)),q,v,omega:this.cell.angvel(),speed:norm(v),
+    return {p:this.absolute(sub(p,rotate(q,coreOffset))),q,v,omega:this.cell.angvel(),speed:norm(v),
       drift:this.rally?.read(),
-      detached:this.debris.map(wheelPose),
+      detached:this.debris.map(d=>{const wheel=wheelPose(d);wheel.p=this.absolute(wheel.p);return wheel}),
       rails:this.rails.map(r=>({center:sum(coreOffset,r.position()),rest:r.rest,compression:r.compression})),
       wheels:this.rails.map(r=>({...r.wheel})),damage,severity:this.wreck?1:Math.max(...damage),
       airborne:this.airborne,roof:this.roof,hull:this.hull,blocked:this.blocked,
@@ -364,12 +456,15 @@ export class Simulation implements Physics {
     if(this.wreck)return
     const old=this.read()
     const delta=mul(q,invert(old.q))
+    p=this.local(p)
+    const previous=this.local(old.p)
     for(const b of [this.cell,...this.rails.map(r=>r.body)]){
-      b.setTranslation(sum(p,rotate(delta,sub(b.translation(),old.p))),true)
+      b.setTranslation(sum(p,rotate(delta,sub(b.translation(),previous))),true)
       b.setRotation(mul(delta,b.rotation()),true)
       b.setLinvel(zero,true);b.setAngvel(zero,true)
     }
     this.qualification=0;this.reverse=false;this.steer=0
+    this.response.throttle=this.response.brake=this.response.yawWait=0
     this.impacts=[];this.grounded=this.loss=0;this.hull=this.roof=false
     this.blocked=undefined
     for(const r of this.rails){
@@ -380,6 +475,8 @@ export class Simulation implements Physics {
   }
   dispose(){this.world.free()}
 }
+
+const rounded=(p:V)=>vec(Math.round(p.x),Math.round(p.y),Math.round(p.z))
 
 export const createPhysics:CreatePhysics=async track=>{
   await (init??=R.init())

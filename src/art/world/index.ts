@@ -1,30 +1,46 @@
 import * as T from 'three/webgpu'
 import type {Environment} from '../../assets'
 import type {Track,V} from '../../contracts'
-import {bays,stops,shelters,point,v,type Streets} from '../../world/streets'
-import {Batch,breakable,generator,passenger,label,navy,red,lemon,amber,teal,ivory,concrete,iron,white} from './kit'
+import {bays,shelters,waiting as curbs,point,v,type Streets} from '../../world/streets'
+import {Batch,breakable,label,navy,red,amber,teal,ivory,concrete,iron,white} from './kit'
+import {fareGardens} from '../../scenery/flora'
 import {createTraffic,resetTraffic,spinTraffic} from '../../traffic'
 import {scenery,crane} from './harbor'
 import {court} from './court'
-import {street,gantry} from './roads'
+import {barrier} from './roads'
+import {StreetChunks} from './modules/loading'
+import {createWayfinding} from '../../trackside/wayfinding'
 import {rally} from './rally'
 
 const HALF=Math.PI/2
 function service(b:Batch,root:T.Group,p:V,i:number) {
-  const pickup=i<4
-  const heading=pickup?i*HALF:[-HALF,0,HALF][i-4]
-  const paint=pickup?amber:0x2beaba
-  const {at,piece:x}=b.local(p,heading)
-  for(let j=0;j<32;j++){
-    const h=j*Math.PI/16
-    b.piece(point(p,h,0,8.95,.012),1.64,.025,.26,paint,h)
-    if(j%4===0)b.piece(point(p,h,0,8.25,.012),.23,.025,1,paint,h)
+  const heading=i*HALF
+  const paint=amber
+  const {piece:x}=b.local(p,heading)
+  const ring=new Batch()
+  const stripe=ring.local(p,heading).piece
+  const curb=b.local(curbs[i],heading).piece
+  curb(0,-.10,0,1.3,.2,1.75,concrete)
+  curb(.56,.01,0,.115,.025,1.7,amber)
+  curb(-.58,.65,0,.11,.11,1.7,teal)
+  for(const side of [-1,1]){
+   stripe(side*2.2,.026,0,.15,.027,7.2,paint)
+   stripe(0,.026,side*3.6,4.4,.027,.15,paint)
+   for(const z of [-3.3,3.3])stripe(side*1.85,.037,z,.56,.04,.5,ivory)
+   for(let j=0;j<6;j++)stripe(side*2.53,.022,-3+j*1.2,.6,.034,.21,paint,side*.6)
+   for(const x of [-.58,.48]){
+    curb(x,.34,side*.81,.12,.68,.12,iron)
+    curb(x,.67,side*.81,.14,.08,.14,amber)
+   }
+   curb(0,.65,side*.81,1.23,.09,.08,teal)
   }
+  const band=ring.mesh('Taxi approach '+i,new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.72}),false)
+  root.add(band)
   for(const side of [-1,1]){
     x(side*3.32,.012,0,.22,.024,8,paint)
     for(let j=-3;j<=3;j++)x(side*4.17,.012,j,.3,.026,1.05,paint,side*.8)
   }
-  if(pickup){
+  {
     const {piece:m,at:anchor}=b.local(shelters[i].p,heading)
     m(0,.14,0,3.45,.28,6.75,concrete)
     for(let j=-4;j<=4;j++){
@@ -53,14 +69,12 @@ function service(b:Batch,root:T.Group,p:V,i:number) {
     m(1.56,.68,0,.11,.11,6.52,teal)
     m(-1.52,1.71,0,.13,2.76,5.85,navy)
     for(let j=-2;j<=2;j++)m(-1.43,1.8,j*1.09,.1,1.57,.91,j%2?amber:teal)
-  }else{
-    x(0,4.93,2,5.7,1.02,.22,navy)
-    label(root,'Drop off',at(0,4.93,1.88),heading,5.45,.91,'#007770')
-    for(const s of [-1,1])x(s*2.49,3.97,2,.65,.79,.65,paint,0,Math.PI,0,'cone')
   }
+  return band
 }
 function market(b:Batch,root:T.Group,t:Streets) {
   for(const solid of t.solids){
+    if(solid.family==='rail')barrier(b,solid)
     if(!solid.id.startsWith('block/'))continue
     const {p,size}=solid
     // High collision box encloses all four facades. Keep its rendered base
@@ -80,17 +94,8 @@ function market(b:Batch,root:T.Group,t:Streets) {
       }
     }
   }
-  for(const side of [-1,1]){
-    const z=side>0?-165:23,y=side>0?4:12
-    b.piece(v(82,y+.27,z),210,.64,.5,concrete)
-    b.piece(v(82,y+1.1,z),210,.19,.23,teal)
-    for(let j=-22;j<=186;j+=3)b.piece(v(j,y+.73,z),.12,.94,.2,iron)
-  }
-  for(let j=0;j<4;j++)crane(b,v(j*53,1,-194),j*.26-.8)
-  // The open cross street is also the receiving corridor for a deliberate roll.
-  // No structural member or sign hangs inside the airborne envelope.
-  gantry(b,root,v(0,4,-164.5),0,47,'Pump House Nine')
-  ;[...bays,...stops].forEach((p,i)=>service(b,root,p,i))
+  for(let j=1;j<=2;j++)crane(b,v(j*53,1,-194),j*.26-.8)
+  return bays.map((p,i)=>service(b,root,p,i))
 }
 
 export function createEnvironment(track:Track):Environment{
@@ -99,15 +104,19 @@ export function createEnvironment(track:Track):Environment{
   root.name=fare?'Lowerworks':'Tidebreak descent'
   const material=new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.86,metalness:.025})
   material.name='Tidebreak · enamel and plaster'
-  const r=generator(450289)
   scenery(t,root,material)
   const animate=fare?undefined:rally(t,root)
-  if(fare){
-   const surfaces=new Batch(),facades=new Batch()
-   for(const l of t.links)street(surfaces,l,t,r)
-   court(t,root,facades)
-   market(facades,root,t)
-   root.add(surfaces.mesh('Lowerworks streets',material),facades.mesh('Market',material))
+  const guide=fare?createWayfinding(t):null
+  if(fare&&!t.modules?.length)throw new Error('Lowerworks requires a baked street assembly')
+  const city=fare&&t.modules?new StreetChunks(t.modules):null
+  const rings:T.Mesh[]=[]
+  if(fare&&guide&&city){
+   city.update(track.spawn.p)
+   const facades=new Batch()
+   rings.push(...market(facades,root,t))
+   court(root,facades)
+   fareGardens(track,root)
+   root.add(city.root,facades.mesh('Market',material),guide.root)
   }
   const actors=new Map(t.solids.filter(s=>s.kind==='traffic').map(s=>{
     const group=createTraffic(s)
@@ -137,19 +146,6 @@ export function createEnvironment(track:Track):Environment{
     root.add(mesh)
     return {mesh,brokenAt:-1,s}
   })
-  const people=fare?bays.map((p,i)=>{
-    const b=new Batch()
-    passenger(b,i)
-    const mesh=b.mesh('waiting/'+i,material)
-    mesh.position.copy(point(shelters[i].p,i*HALF,.58,.46,.3))
-    mesh.rotation.y=-i*HALF-.59
-    root.add(mesh)
-    return mesh
-  }):[]
-  const marker=new Batch()
-  for(const side of [-1,1])marker.piece(v(side*.49,.45,0),.38,1.48,.43,lemon,0,0,-side*.8)
-  const goal=marker.mesh('Service marker',material,false)
-  goal.visible=false;root.add(goal)
   return {root,
     apply(frame){
       animate?.(frame)
@@ -168,16 +164,16 @@ export function createEnvironment(track:Track):Environment{
         }
       }
       if(fare){
-        for(let i=0;i<people.length;i++)people[i].visible=hud.targets.some(g=>g.type==='pickup'&&g.p.x===bays[i].x&&g.p.z===bays[i].z)
-        const dest=hud.targets[0]
-        goal.visible=!!dest&&hud.dwell===0&&Math.hypot(dest.p.x-car.p.x,dest.p.z-car.p.z)>3
-        if(dest){
-          goal.position.copy(dest.p);goal.position.y+=2.6+Math.sin(hud.tick*.042)*.21
-          goal.rotation.y=Math.atan2(car.p.x-dest.p.x,car.p.z-dest.p.z)
+        for(let i=0;i<rings.length;i++){
+          const waiting=hud.targets.some(g=>g.type==='pickup'&&g.p.x===bays[i].x&&g.p.z===bays[i].z)
+          rings[i].visible=waiting
         }
+        guide?.apply(car,hud)
+        city?.update(car.p)
       }
     },
     dispose(){
+      city?.dispose()
       root.removeFromParent()
       const disposed=new Set<T.BufferGeometry|T.Material|T.Texture>()
       root.traverse(o=>{

@@ -1,8 +1,9 @@
 import * as T from 'three/webgpu'
-import {pass,uniform,vec2,vec3,vec4,mix,luminance,screenUV,attribute,Fn,If,uv} from 'three/tsl'
+import {pass,uniform,float,vec2,vec3,vec4,mix,luminance,screenUV,attribute,Fn,If,uv} from 'three/tsl'
 import {bloom} from 'three/addons/tsl/display/BloomNode.js'
 import {ao} from 'three/addons/tsl/display/GTAONode.js'
 import {atmosphere} from './coast'
+import {sunDirection} from './daylight'
 import type {Chase} from '../camera'
 import {type Settings,daylight} from '../dev/graphics/settings'
 import {sparks} from './sparks'
@@ -16,7 +17,21 @@ function fields(source?:object){
  }
  return result
 }
+function renderTimings(){
+ const buffer=new Float32Array(4096)
+ let cursor=0
+ return {
+  clear(){cursor=0},
+  add(ms:number){buffer[cursor++%buffer.length]=ms},
+  report(){
+   const values=buffer.slice(0,Math.min(buffer.length,cursor)).sort()
+   const q=(f:number)=>values[Math.floor((values.length-1)*f)]??null
+   return {samples:values.length,p50:q(.5),p95:q(.95),p99:q(.99),max:q(1)}
+  }
+ }
+}
 export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:HTMLCanvasElement,report:(s:string)=>void){
+ const cost=renderTimings()
  const renderer=new T.WebGPURenderer({canvas,antialias:true,powerPreference:'high-performance'})
  renderer.onDeviceLost=()=>report('Graphics device lost. Reload the game to reconnect.')
  renderer.onError=err=>{console.error(err);report('Graphics error. Press F2 and restore Tidebreak Daylight, or reload.')}
@@ -29,12 +44,12 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
  const sun=new T.DirectionalLight(0xffe8c7,2.35)
  sun.castShadow=true
  sun.shadow.mapSize.set(2048,2048)
- sun.shadow.normalBias=.025;sun.shadow.bias=-.0001;sun.shadow.radius=2.15
- Object.assign(sun.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:2,far:182})
+ sun.shadow.normalBias=.025;sun.shadow.bias=-.000065;sun.shadow.radius=1.68
+ Object.assign(sun.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:2,far:300})
  sun.shadow.camera.updateProjectionMatrix()
- const ambient=new T.HemisphereLight(0xaccfff,0xffad74,.82)
- const rim=new T.DirectionalLight(0xbae7ff,.46)
- rim.position.set(1,.74,-1)
+ const ambient=new T.HemisphereLight(0x9dcfff,0xe6a778,.82)
+ const rim=new T.DirectionalLight(0xb3d8ff,.46)
+ rim.position.set(-1,.54,.74)
  scene.add(ambient,rim,sun,sun.target)
  const coast=atmosphere(renderer,scene)
  const contrast=uniform(1),sat=uniform(1),falloff=uniform(.08),lamp=uniform(1)
@@ -43,19 +58,21 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
  // GTAO reconstructs view-space normals from depth when given a null normal input in r187.
  const contact=webgpu?ao(scenePass.getTextureNode('depth'),null as unknown as T.Node,camera):null
  if(contact){
-  contact.samples.value=12;contact.radius.value=.88;contact.thickness.value=.68
-  contact.resolutionScale=.5
+  contact.samples.value=9;contact.radius.value=.88;contact.thickness.value=.68
+  contact.resolutionScale=.45
  }
  const contactGain=uniform(0),strength=uniform(0),gate=uniform(false)
  const vanishing=uniform(new T.Vector2(.5,.5)),sweep=uniform(0),streak=uniform(0)
  const glow=bloom(beauty,.1,.2,1.3)
- const portrait=uniform(false),raster=uniform(new T.Vector2())
+ const portrait=uniform(false),raster=uniform(new T.Vector2()),closeup=uniform(0),defocus=uniform(1)
+ const scatter=uniform(0),sunScreen=uniform(new T.Vector2()),ratio=uniform(new T.Vector2(1,1))
+ const projection=new T.Vector3(),dir=new T.Vector3()
  const focus=Fn(()=>{
   const rgb=beauty.rgb.toVar()
   // The title camera uses a restrained, depth-weighted disk filter behind the car.
   // The chase view bypasses it completely to keep the road legible.
   If(portrait,()=>{
-   const far=scenePass.getViewZNode().negate().smoothstep(11.3,18)
+   const far=scenePass.getViewZNode().negate().smoothstep(closeup.mul(-5.4).add(11.3),closeup.mul(-3).add(18)).mul(defocus)
    const sum=beauty.rgb.toVar()
    for(let i=1;i<=16;i++){
     const angle=i*2.39996,r=Math.sqrt(i/16)
@@ -70,12 +87,34 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    const skew=vec2(sweep.mul(.007),0)
    const step=direction.mul(strength).add(skew).mul(spread)
    const samples=beauty.rgb.toVar()
-   for(let i=1;i<=8;i++)samples.addAssign(beauty.sample(uv().sub(step.mul(i/8))).rgb)
-   rgb.assign(mix(beauty.rgb,samples.div(9),spread.mul(.86)))
+   for(let i=1;i<=6;i++)samples.addAssign(beauty.sample(uv().sub(step.mul(i/6))).rgb)
+   rgb.assign(mix(beauty.rgb,samples.div(7),spread.mul(.86)))
   })
   return rgb
  })()
- const base=(contact?focus.mul(mix(1,contact.getTextureNode().r,contactGain)):focus).add(glow.rgb)
+ const depth=scenePass.getTextureNode('depth')
+ const rays=Fn(()=>{
+  const radiance=vec3(0).toVar()
+  // Seven depth taps integrate visible sky toward the projected sun. Occluding roofs
+  // and foliage interrupt shafts, and nearby subjects keep their silhouette contrast.
+  If(scatter.greaterThan(.001),()=>{
+   const delta=sunScreen.sub(uv())
+   const r=delta.mul(ratio).length()
+   const sum=float(0).toVar()
+   for(let i=1;i<=7;i++){
+    const sample=uv().add(delta.mul(.104*i))
+    sum.addAssign(depth.sample(sample).r.smoothstep(.99934,.99996).mul(1-i*.066))
+   }
+   const exposed=depth.sample(sunScreen).r.smoothstep(.99914,.99997)
+   const veil=sum.mul(.185).mul(depth.r.smoothstep(.99,1)).mul(r.smoothstep(.02,.66).oneMinus())
+   const broad=r.mul(-3.65).exp().mul(veil).mul(.116)
+   const aureole=r.mul(-9).exp().mul(exposed).mul(.22)
+   const horizontal=delta.abs().mul(vec2(6,181)).length().negate().exp().mul(exposed).mul(.13)
+   radiance.assign(vec3(1,.57,.255).mul(broad.add(aureole).add(horizontal)).mul(scatter))
+  })
+  return radiance
+ })()
+ const base=(contact?focus.mul(mix(1,contact.getTextureNode().r,contactGain)):focus).add(glow.rgb).add(rays)
  const lum=luminance(base)
  const balance=mix(vec3(.87,.97,1.10),vec3(1.045,1.01,.968),lum.smoothstep(.016,.59))
  const rgb=mix(lum,base,sat).sub(.18).mul(contrast).add(.18).max(0).mul(balance).add(vec3(.003,.006,.009))
@@ -87,27 +126,28 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
  const sunDir=new T.Vector3(),sunX=new T.Vector3(),sunY=new T.Vector3(),axisY=new T.Vector3(0,1,0),trackAhead=new T.Vector3()
  let active={...daylight},resize=0,frame=0,warm='Loading',pending=false
  const res=()=>{
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio,active.dpr)*active.scale)
+  const budget=active.shadows===3?3840*2160:webgpu?2560*1440:1600*900
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,active.dpr,Math.sqrt(budget/(innerWidth*innerHeight)))*active.scale)
   renderer.setSize(innerWidth,innerHeight)
   const radius=Math.min(innerWidth,innerHeight)*.005
   raster.value.set(radius/innerWidth,radius/innerHeight)
   glow.setResolutionScale(active.effects)
-  const pixels=[0,1536,3072,4096][active.shadows]
-  if(contact)contact.resolutionScale=active.shadows===1?.35:active.shadows===3?.75:.5
+  const pixels=webgpu?[0,1536,2560,4096][active.shadows]:[0,1024,2048,3072][active.shadows]
+  if(contact)contact.resolutionScale=active.shadows===1?.325:active.shadows===3?.75:.45
   sun.shadow.mapSize.set(pixels,pixels)
   pending=false
  }
  window.addEventListener('resize',res)
  function apply(s:Settings){
   renderer.toneMappingExposure=2**s.exposure
-  sunDir.setFromSphericalCoords(92,(90-s.elevation)*Math.PI/180,s.azimuth*Math.PI/180)
+  sunDir.setFromSphericalCoords(150,(90-s.elevation)*Math.PI/180,s.azimuth*Math.PI/180)
   sunX.crossVectors(axisY,sunDir).normalize()
   sunY.crossVectors(sunDir,sunX).normalize()
-  sun.color.set(0xbadfff).lerp(new T.Color(0xfff7e7),Math.min(1,s.warmth+1)).lerp(new T.Color(0xffaf69),Math.max(0,s.warmth))
-  sun.intensity=3.32*s.key
-  ambient.intensity=.58*s.fill
-  rim.intensity=.31*s.fill
-  scene.environmentIntensity=.61*s.fill
+  sun.color.set(0xbadfff).lerp(new T.Color(0xfff7e7),Math.min(1,s.warmth+1)).lerp(new T.Color(0xffa24e),Math.max(0,s.warmth))
+  sun.intensity=(4.4-sunDir.y*.011)*s.key
+  ambient.intensity=.73*s.fill
+  rim.intensity=.59*s.fill
+  scene.environmentIntensity=.68*s.fill
   coast.apply(s,sunDir)
   contactGain.value=s.occlusion
   sat.value=s.saturation;contrast.value=s.contrast;falloff.value=s.vignette
@@ -115,7 +155,8 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
   for(const m of mats){
    // Use the same coast probe with extra bounce on the car so it remains legible beneath bridges.
    m.envMap=scene.environment
-   m.envMapIntensity=.98*s.fill
+   m.envMapRotation.y=scene.environmentRotation.y
+   m.envMapIntensity=1.07*s.fill
    if(m.userData.vrake==='paint'){m.roughness=s.roughness*.35/.32;m.metalness=.35*s.metal}
    if(m.userData.vrake==='paint'&&m instanceof T.MeshPhysicalNodeMaterial)m.clearcoat=s.coat
    if(m.userData.vrake==='glass')m.opacity=s.glass
@@ -130,6 +171,7 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
  return {
   apply,hardware,
   track(t:Track){
+   cost.clear()
    if(mounted===t){
     fx?.reset();tireFX.reset()
     return
@@ -139,7 +181,14 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    scene.traverse(o=>{
     if(!(o instanceof T.Mesh))return
     const m=o.material
-    if(!(m instanceof T.MeshStandardNodeMaterial)||!m.userData.vrake||mats.has(m))return
+    if(!(m instanceof T.MeshStandardNodeMaterial)||mats.has(m))return
+    if(m.name==='Tidebreak streetwear'&&o.geometry.getAttribute('color')){
+     // Subtle fabric bounce retains facial planes in the door's shadow.
+     m.emissiveNode=attribute('color','vec3').mul(.116)
+     mats.add(m)
+     return
+    }
+    if(!m.userData.vrake)return
     if(o.geometry.getAttribute('finish')){
      const lift=m.userData.vrake==='paint'?.072:.024
      m.emissiveNode=attribute('finish','vec3').z.mul(lamp).add(lift).mul(attribute('color','vec3'))
@@ -157,18 +206,43 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    camera.position.copy(t.spawn.p);camera.position.y+=3;camera.position.z+=6
    camera.lookAt(t.spawn.p.x,t.spawn.p.y,t.spawn.p.z-4)
    camera.updateProjectionMatrix()
-   void renderer.compileAsync(scene,camera).then(()=>warm='Ready').catch(e=>{console.error(e);warm='Compile failed';report('Scene compilation failed. Reload to retry.')})
-   pipe.render()
+   tireFX.warm();fx?.warm()
+   // A sector crossing should not initiate shader compilation or send its first vertex buffers.
+   // Prime each mesh on the hidden frame only. Keep authored visibility unchanged.
+   const culled:T.Mesh[]=[]
+   scene.traverseVisible(o=>{
+    if(o instanceof T.Mesh&&o.frustumCulled){culled.push(o);o.frustumCulled=false}
+   })
+   try{
+    void renderer.compileAsync(scene,camera).then(()=>warm='Ready').catch(e=>{console.error(e);warm='Compile failed';report('Scene compilation failed. Reload to retry.')})
+    pipe.render()
+   }finally{
+    for(const o of culled)o.frustumCulled=true
+    tireFX.reset();fx?.reset()
+   }
   },
-  draw(f:Snapshot|null,title:boolean,lens:Chase['lens']){
-   portrait.value=title
+  draw(f:Snapshot|null,title:boolean,lens:Chase['lens'],dt:number){
+   const begin=performance.now()
+   closeup.value=lens.service
+   defocus.value=title?1:T.MathUtils.smoothstep(lens.service,.18,.9)*.87
+   portrait.value=title||defocus.value>.002
    strength.value=active.rush*(.049*lens.rush+.035*lens.boost)
    sweep.value=lens.yaw*active.rush
    gate.value=!title&&strength.value>.00025
    streak.value=lens.boost*.12+lens.rush*.06
    vanishing.value.copy(lens.projection)
+   camera.getWorldDirection(dir)
+   const alignment=dir.dot(sunDirection.value)
+   scatter.value=0
+   if(alignment>.32&&active.bloom>0&&active.shadows>1){
+    projection.copy(sunDirection.value).multiplyScalar(900).add(camera.position).project(camera)
+    ratio.value.x=camera.aspect
+    sunScreen.value.set(projection.x*.5+.5,.5-.5*projection.y)
+    const edge=Math.max(Math.abs(projection.x),Math.abs(projection.y))
+    scatter.value=(1-T.MathUtils.smoothstep(edge,.84,1.03))*Math.min(1.6,active.bloom*6.25)*active.key
+   }
    if(f){
-    coast.update(f.hud.tick/120)
+    coast.update(dt)
     const target=sun.target.position.copy(f.car.p)
     trackAhead.set(f.car.v.x,0,f.car.v.z)
     target.addScaledVector(trackAhead,Math.min(.54,19/Math.max(1,trackAhead.length())))
@@ -183,9 +257,10 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
     tireFX.apply(f,active)
    }
    pipe.render();frame++
+   cost.add(performance.now()-begin)
    if(canvas.style.visibility==='hidden')canvas.style.visibility=''
   },
   status:()=>pending?'Preparing buffers':warm,
-  info:()=>({...hardware,frame,settings:active,sparks:fx?.info(),traces:tireFX.info(),speedEffect:strength.value,memory:{...renderer.info.memory},drawCalls:renderer.info.render.drawCalls,triangles:renderer.info.render.triangles,warm,pending})
+  info:()=>({...hardware,frame,settings:active,sparks:fx?.info(),traces:tireFX.info(),speedEffect:strength.value,memory:{...renderer.info.memory},drawCalls:renderer.info.render.drawCalls,triangles:renderer.info.render.triangles,buffer:[canvas.width,canvas.height],costMs:cost.report(),warm,pending})
  }
 }

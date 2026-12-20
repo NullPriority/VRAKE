@@ -1,49 +1,15 @@
 import * as T from 'three/webgpu'
-import {at,height,location,point,v,distance,type Streets} from '../world/streets'
+import {at,location,point,v,distance,type Streets} from '../world/streets'
 import type {V} from '../contracts'
 import {basis,District,type RNG} from './mesh'
 import {grove,pagoda,villa} from './architecture'
+import {fareShore} from './fare'
 
 // Alternate dense shop fronts and open overlooks. Certified against the nearest
 // road in XZ, so a tight return can veto a placement on an adjacent street.
 export function neighborhoods(t:Streets,root:T.Group,material:T.Material,r:RNG){
- const fare=t.mode==='fare'
+ if(t.mode==='fare')return fareShore(t,root,material)
  let d=new District()
- if(fare){
-  // Keep the frontage inside the same four service blocks. Shop fronts
-  // open outwards onto the established plaza and avenue edges.
-  const half=Math.PI*.5
-  for(const block of t.solids.filter(s=>s.id.startsWith('block/'))){
-   const p=block.p
-   for(const side of [-1,1]){
-    villa(d,point(p,0,side*18.15,0,-2.9),side*half,r,10.6,10.75,2+r(),2)
-    for(let j=-2;j<=2;j++){
-     const base=point(p,0,j*9.61,side*11.3,-2.72-side*1.81)
-     if(j===0)grove(d,point(base,0,0,-side*6.2,4.3),r,1.74)
-     villa(d,base,side>0?0:Math.PI,r,9.43,10.86,2+Math.floor(r()*2),2)
-    }
-   }
-  }
-  for(let j=-16;j<=180;j+=12){
-   villa(d,v(j,12,30),0,r,11.7,10.56,j%3?3:2,1)
-   if(j%36===8)grove(d,v(j,4,-166.2),r,1.3)
-  }
-  for(let j=0;j<5;j++){
-   const p=v(-30,height(-j*35),-j*35)
-   villa(d,p,half,r,13,11,2.35,2)
-   grove(d,point(p,0,4.3,9),r,1.25)
-  }
-  for(const x of [0,164])for(const z of [-41,-101])grove(d,v(x+(x===0?-1:1)*23.45,height(z),z),r,1.4)
-  pagoda(d,v(-50,10,-53),1.12,r,1.38)
-  pagoda(d,v(162,13,38),0,r)
-  for(let i=0;i<12;i++){
-   const p=v(211,11-i*.8,15-i*14)
-   if(i%4===3)grove(d,p,r,1.45)
-   else villa(d,p,-Math.PI*.5,r,11,10,1+Math.floor(r()*3),1)
-  }
-  d.add(root,material,'Harbor quarter',true)
-  return
- }
  const occupied:V[]=[]
  const empty=(p:V,width=13)=>location(t,p).residual>width*width&&occupied.every(q=>distance(p,q)>10.8)
  // Above the launch the camera faces an observatory and old town instead

@@ -3,6 +3,7 @@ import type {Car,Snapshot} from './contracts'
 export interface Sedan {
  root:Group
  debris?:Group
+ door?(side:-1|1,fraction:number):void
  revision:string
  parts:Record<string,Object3D>
  apply(car:Car):void

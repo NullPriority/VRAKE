@@ -12,13 +12,14 @@ export type Tool = 'kick'|'clamp'|'trim'
 /** Full size OBB centered at p. Props have family. Traffic updated explicitly each tick. */
 export type Surface='asphalt'|'gravel'|'dirt'|'rumble'|'paint'
 export type Solid = POSE & {id:string; size:V; kind:'road'|'wall'|'prop'|'traffic'; family?:string;surface?:Surface;points?:V[]}
-export type Track = {mode:Mode;spawn:POSE; solids:Solid[]}
+export type Track = {mode:Mode;spawn:POSE; solids:Solid[];endless?:boolean}
 export type Wheel = {center:V; steer:number; spin:number; contact:boolean; failed:boolean; load:number;contactPoint?:V;lateralSlip?:number;slipSpeed?:number;locked?:boolean;surface?:Surface}
 export type Impact = {id:string; speed:number; impulse:number; point:V; direct:boolean}
 /** wheel centers in car local space; FL FR RL RR. damage corners normalized in same order. speed in m/s, angular velocity world rad/s */
 export type Drift = {slip:number;active:boolean;chain:number;boost:number;charge:number;cooldown:number}
 export type Car = POSE & {v:V;omega:V;speed:number;airborne:boolean;roof:boolean;wheels:Wheel[]; damage:number[]; severity:number; wreck:boolean; tools:Record<Tool,boolean>; reverse:boolean; impacts:Impact[]; broken:string[];blocked?:{id:string; normal:V}; hull?:boolean;rails?:{center:V;rest:number;compression:number}[];detached?:DetachedWheel[];drift?:Drift}
 export interface Physics {
+ stream?(removeIds:string[],add:Solid[]):void
  snapshot?():Uint8Array
  traffic?():Solid[]
  step(a:Actions, traffic:Solid[]):Car
@@ -29,14 +30,16 @@ export interface Physics {
 }
 export type CreatePhysics = (track:Track)=>Promise<Physics>
 export type Objective = {p:V;label:string;type:'pickup'|'drop'|'gate'|'finish'}
-export type HUD = {status:'driving'|'finished'|'wrecked'|'timeout'; tick:number; limit:number; message:string; targets:Objective[]; score:number; pending:number; progress:number; dwell:number; fareTicks:number; recovery:number; passenger?:string;guide?:V;variety?:number;base?:number;bonus?:number;tips?:number;qualified?:boolean}
+export type RouteOption={id:string;name:string;distance:number;seconds:number;via:V[];risk:'safe'|'fast'|'stunt'}
+export type Service={phase:'boarding'|'alighting';rider:number;name:string;bay:number;start:number;duration:number;elapsed:number;side:-1|1;curb:V;door:V;seat:V;path:V[]}
+export type HUD = {status:'driving'|'finished'|'wrecked'|'timeout'; tick:number; limit:number; message:string; targets:Objective[]; score:number; pending:number; progress:number; dwell:number; fareTicks:number; recovery:number; passenger?:string;guide?:V;variety?:number;base?:number;bonus?:number;tips?:number;qualified?:boolean;routes?:RouteOption[];fareTotal?:number;choice?:string;deliveries?:number;routeHint?:string;service?:Service;riders?:{rider:number;bay:number;name:string;curb:V}[];rider?:number;riderSide?:-1|1;stage?:number;legTicks?:number;legTotal?:number;mistakes?:number;endless?:boolean}
 export interface Rules {
- before?(c:Car,a:Actions,traffic?:Solid[]):{neutral:boolean;recover?:POSE}
+ before?(c:Car,a:Actions,traffic?:Solid[]):{neutral:boolean;hold?:boolean;recover?:POSE}
  traffic(tick:number):Solid[]
  advance(c:Car,a:Actions):{hud:HUD;refill?:boolean;recover?:POSE}
  initial():HUD
 }
 export type Snapshot = {mode:Mode; car:Car; hud:HUD; traffic:Solid[]}
-export type RequestFrame = {type:'start'; mode:Mode; lane?:number}|{type:'step'; a:Actions; count:number; sequence?:Actions[]}
-export type ReplyFrame = {type:'frame'; frame:Snapshot;cost:number[]}|{type:'error'; message:string}
+export type RequestFrame = {type:'start'; mode:Mode; lane?:number;endless?:boolean}|{type:'step'; a:Actions; count:number; sequence?:Actions[]}
+export type ReplyFrame = {type:'frame'; frame:Snapshot;cost:number[];history?:Snapshot[]}|{type:'error'; message:string}
 

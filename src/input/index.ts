@@ -17,6 +17,9 @@ export class Adapter{
  private inhibit=new Set<string>()
  private edges=new Set<string>()
  private air=false
+ private roadX=0
+ private inhibitRoll=0
+ private previousRoadKeys=new Set<string>()
  private active=-1
  private fixed=false
  slots:Gamepad[]=[]
@@ -53,7 +56,8 @@ export class Adapter{
  }
  get family(){return this.glyphs==='Auto'?this.layout:this.glyphs}
  get buttons(){return !this.pad?['1','2','3','T','Esc']:this.family==='PlayStation'?['×','○','△','↓','Options']:this.family==='Xbox'?['A','B','Y','↓','Menu']:['↓','→','↑','D↓','Menu']}
- constructor(private driving:()=>boolean,private nav:(n:Nav)=>void){}
+ private mapHold=0
+ constructor(private driving:()=>boolean,private nav:(n:Nav)=>void,private zoom:(dir:1|-1)=>void=()=>{}){}
  connect(){
   window.addEventListener('gamepadconnected',()=>this.refresh())
   window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===this.active)this.release()})
@@ -63,6 +67,11 @@ export class Adapter{
    if(e.key==='Escape'){e.preventDefault();if(!e.repeat)this.nav('back');return}
    if(t instanceof HTMLInputElement&&['file','text'].includes(t.type)||t.isContentEditable)return
    if(k==='F2'){e.preventDefault();if(!e.repeat)this.nav('graphics');return}
+   if(this.driving()&&['Equal','Minus','NumpadAdd','NumpadSubtract'].includes(k)){
+    e.preventDefault()
+    if(!e.repeat)this.zoom(k==='Equal'||k==='NumpadAdd'?1:-1)
+    return
+   }
    if(k==='KeyR'&&!(t instanceof HTMLInputElement)){if(!e.repeat)this.nav('restart');return}
    if(!this.driving()){
     if((t instanceof HTMLSelectElement||t instanceof HTMLInputElement)&&!this.pad)return
@@ -84,9 +93,11 @@ export class Adapter{
   this.held.add(key);this.edges.add(key)
   if(key==='KeyH')this.nav('horn')
  }
- up(key:string){this.held.delete(key);this.inhibit.delete(key)}
+ up(key:string){this.held.delete(key);this.inhibit.delete(key);this.previousRoadKeys.delete(key)}
  clear(){
+  this.mapHold=0
   this.held.clear();this.inhibit.clear();this.edges.clear()
+  this.previousRoadKeys.clear();this.roadX=this.inhibitRoll=0
   this.air=false;this.last=0;this.armed=false;this.dir='';this.repeat=0
  }
  private release(){
@@ -171,7 +182,23 @@ export class Adapter{
  stopTest(){this.testing=false;this.mapper=null;this.clear();this.message=''}
  diagnostics(){
   return {mode:this.mode,source:this.source,armed:this.armed,profiles:this.slots.length,device:this.active,
-   calibrated:!!this.profile?.custom,axes:this.mapped?.axes.slice(0,2),pedals:this.mapped?.buttons.slice(6,8).map(b=>b.value)}
+   calibrated:!!this.profile?.custom,axes:this.mapped?.axes.slice(0,2),pedals:this.mapped?.buttons.slice(6,8).map(b=>b.value),
+   airborne:this.air,rollHeldAtLaunch:this.inhibitRoll!==0||[...this.inhibit].some(k=>['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(k))}
+ }
+ /** Keep the wire axes physical. An on-road steer must not become a roll command at takeoff. */
+ private padAxes(a:Actions,air:boolean,x:number,y:number,mask:number){
+  if(!air){
+   this.inhibitRoll=0;this.roadX=x
+   a.steer=x
+  }else{
+   if(!this.air&&Math.abs(this.roadX)>.055)this.inhibitRoll=Math.sign(this.roadX)
+   if(Math.abs(x)<.055||Math.sign(x)!==this.inhibitRoll)this.inhibitRoll=0
+   a.roll=this.inhibitRoll?0:x
+   a.steer=+bit(mask,5)- +bit(mask,4)
+   a.pitch=y*(this.inverse?-1:1)
+  }
+  this.air=air
+  return a
  }
  sample(dt:number,air:boolean,g:Gamepad|null=this.refresh()):Actions{
   const a=neutral()
@@ -200,7 +227,7 @@ export class Adapter{
     // A fresh trigger squeeze can drive immediately, but never consumes a tool.
     if(!(mask&~192)&&(throttle>.08||brake>.08)&&this.driving()){
      this.armed=true;this.last=mask
-     return {...a,steer:x,throttle,brake}
+     return this.padAxes({...a,throttle,brake},air,x,y,mask)
     }
     return a
    }else if(this.pad){
@@ -217,20 +244,34 @@ export class Adapter{
      this.dir=dir
      return a
     }
+    if(bit(rise,12))this.zoom(1)
+    if(bit(mask,13))this.mapHold+=dt
+    else if(this.mapHold>0){
+     if(this.mapHold<.4)this.zoom(-1)
+     this.mapHold=0
+    }
     if(bit(rise,10))this.nav('horn')
-    return {steer:x,pitch:air?y*(this.inverse?-1:1):0,throttle,brake,roll:+bit(mask,5)- +bit(mask,4),handbrake:bit(mask,2),
-     kick:bit(rise,0),clamp:bit(rise,1),trim:bit(rise,3),recover:bit(mask,13)}
+    return this.padAxes({...a,throttle,brake,handbrake:bit(mask,2),
+     kick:bit(rise,0),clamp:bit(rise,1),trim:bit(rise,3),recover:bit(mask,13)},air,x,y,mask)
    }
   }
   if(this.pad||!this.driving())return a
-  if(air!==this.air){this.air=air;this.inhibit=air?new Set(this.held):new Set()}
+  if(air!==this.air){
+   this.air=air
+   this.inhibit.clear()
+   if(air)for(const key of this.previousRoadKeys)this.inhibit.add(key)
+  }
+  if(!air){
+   this.previousRoadKeys.clear()
+   for(const k of this.held)this.previousRoadKeys.add(k)
+  }
   const held=(...keys:string[])=>+keys.some(k=>this.held.has(k))
   const fresh=(...keys:string[])=>+keys.some(k=>this.held.has(k)&&!this.inhibit.has(k))
-  a.steer=held('ArrowRight','KeyD')-held('ArrowLeft','KeyA')
+  a.steer=air?held('KeyE')-held('KeyQ'):held('ArrowRight','KeyD')-held('ArrowLeft','KeyA')
   a.throttle=held('KeyW','ArrowUp')
   a.brake=held('KeyS','ArrowDown')
   a.pitch=air?(this.inverse?-1:1)*(this.dedicated?held('KeyK')-held('KeyI'):fresh('KeyS','ArrowDown')-fresh('KeyW','ArrowUp')):0
-  a.roll=held('KeyE')-held('KeyQ')
+  a.roll=air?fresh('ArrowRight','KeyD')-fresh('ArrowLeft','KeyA'):0
   a.handbrake=!!held('Space');a.recover=!!held('KeyT')
   a.kick=this.edges.has('Digit1');a.clamp=this.edges.has('Digit2');a.trim=this.edges.has('Digit3')
   this.edges.clear()

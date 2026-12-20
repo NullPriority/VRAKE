@@ -101,7 +101,7 @@ export class Workbench{
   this.shown=i
   this.root.querySelectorAll('[data-tab]').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
   for(const [k,el] of this.groupControls)el.style.display=controls[k].group===groups[i]?'':'none'
-  const extra=['Warmth adjusts direct light.','Paint and clearcoat affect the sedan body.','Haze adjusts with viewing distance.','Lower bloom scale under Quality to reduce cost.','Chase settings apply while driving. Set motion to zero to reduce movement.','Shadow tiers use 1536, 3072 or 4096 px. Screen-space GI is unavailable.']
+  const extra=['Warmth adjusts direct light.','Paint and clearcoat affect the sedan body.','Haze adjusts with viewing distance.','Lower bloom scale under Quality to reduce cost.','Chase settings apply while driving. Set motion to zero to reduce movement.',this.display==='WebGPU'?'Shadow maps 1536 / 2560 / 4096 px. Standard caps at 3.7 MP.':'Shadow maps 1024 / 2048 / 3072 px. Standard caps at 1.44 MP.']
   this.root.querySelector('[data-tip]')!.textContent=extra[i]
  }
  private highlight(el:HTMLElement){

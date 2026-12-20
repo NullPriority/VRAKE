@@ -1,4 +1,5 @@
 import { lerp, rect, rounded, samples, scale, smooth, type Add, type P, type Part, type UV } from './forge'
+import { doorCard } from './cabin/door'
 
 /** C1 monotone cubic for sections measured along a common datum axis. */
 function spline(points:UV[]){
@@ -155,12 +156,13 @@ function well(part:Part,s:number,a:number){
  }
 }
 
-function panel(part:Part,s:number,z0:number,z1:number,n:number){
+function panel(part:Part,s:number,z0:number,z1:number,n:number,sill=part){
  const first=part.positions.length
  const bands=[.15,.157,.168,.192,.219,.229,.238,.245,.277,.309,.352,.383,.411,.432,.443,.455,.461,.473,.491,.515,.572,.624,.692,.754,.797,.836,.856,.87,.895]
  const at=(u:number)=>lerp(z0,z1,u)
  for(const [f,start,end] of [['trim',0,6],['petrol',6,bands.length-1]] as const){
-  part.grid(f,n,end-start,(u,v)=>{
+  const owner=f==='trim'?sill:part
+  owner.grid(f,n,end-start,(u,v)=>{
    const z=at(u)
    return skin(s,z,Math.min(belt(z),bands[Math.round(start+(end-start)*v)]))
   })
@@ -168,7 +170,7 @@ function panel(part:Part,s:number,z0:number,z1:number,n:number){
  part.grid('petrol',n,16,(u,v)=>shoulder(s,at(u),v))
  blend(part,s,first)
  // Rocker cap continues across the underside.
- part.grid('graphite',n,1,(u,v)=>[s*lerp(.465,shellX(.15,at(u)),v),.15,at(u)])
+ sill.grid('graphite',n,1,(u,v)=>[s*lerp(.465,shellX(.15,at(u)),v),.15,at(u)])
 }
 
 function corner(part:Part,s:number,k:number){
@@ -183,22 +185,23 @@ function corner(part:Part,s:number,k:number){
 // Define each segment once in the car frame, so the orange paint is
 // continuous over adjacent panels and the rolled arch. Both ends are clipped
 // at the opening; no paint spans the gap.
-function graphics(core:Part,s:number){
- const ribbon=(a:number,b:number,n:number,route:(u:number,v:number)=>UV)=>{
-  core.grid('tangerine',n,5,(u,v)=>{
+function graphics(core:Part,s:number,rear:Part){
+ const ribbon=(a:number,b:number,n:number,route:(u:number,v:number)=>UV,owner=core)=>{
+  owner.grid('tangerine',n,5,(u,v)=>{
    const [z,y]=route(lerp(a,b,u),v)
    return skin(s,z,y,.0036)
   })
  }
  const stripe=(z:number,v:number):UV=>[z,.245+.064*v]
  ribbon(-seam,-axle-outer,8,stripe)
- ribbon(-axle+outer,.575,48,stripe)
+ ribbon(-axle+outer,.175,34,stripe)
+ ribbon(.175,.575,14,stripe,rear)
  ribbon(axle+outer,seam,8,stripe)
  for(const [a,k] of [[-axle,-1],[-axle,1],[axle,1]]){
   ribbon(0,1,lip.length-1,(u,v)=>stripe(a+k*lip[Math.round(u*(lip.length-1))],v))
  }
  const joint=axle-outer
- ribbon(.575,joint,15,(z,v)=>[z,.245+.064*v+(.069+.052*v)*((z-.575)/(joint-.575))**2.68])
+ ribbon(.575,joint,15,(z,v)=>[z,.245+.064*v+(.069+.052*v)*((z-.575)/(joint-.575))**2.68],rear)
  // At the folded edge, sample along radial stations so the paint
  // turns with the sheet instead of bridging it.
  const paintArch=(z:number,v:number,end:number):UV=>{
@@ -257,8 +260,8 @@ function details(front:Part,rear:Part,fender:Part,quarter:Part,s:number){
   part.tube('black',line,.0031,5)
  }
  seamAt(front,-.766,.15,0)
- seamAt(rear,.175,.15,0)
- seamAt(quarter,.966,.697,-.059)
+ seamAt(rear,.175,.238,0)
+ seamAt(rear,axle-outer,.238,0)
  if(s===1){
   const fuel=rect(1.849,.823,.148,.111,.029)
   quarter.tube('graphite',[...fuel,fuel[0]].map(([z,y])=>pt(z,y,.003)),.004)
@@ -345,6 +348,7 @@ function boot(lid:Part){
 
 export function body(add:Add){
  const core=add('chassis_core')
+ const doors:Part[]=[]
  for(const s of [-1,1]){
   const tag=s===-1?'left':'right'
   const fender=add('fender_front_'+tag,[s*.76,.84,-.805])
@@ -356,16 +360,19 @@ export function body(add:Add){
   panel(fender,s,-seam,-axle-outer,7)
   panel(fender,s,-axle+outer,-.766,4)
   panel(front,s,-.766,.175,19)
-  panel(rear,s,.175,axle-outer,18)
+  panel(rear,s,.175,axle-outer,18,core)
   panel(quarter,s,axle+outer,seam,7)
   corner(fender,s,-1)
   corner(quarter,s,1)
-  graphics(core,s)
+  graphics(core,s,rear)
   details(front,rear,fender,quarter,s)
+  doorCard(rear,core,s)
+  doors.push(rear)
   for(const [from,to] of [[-2.25,-.985],[1.5,2.25]]){
    core.tube('graphite',samples(38,t=>[s*.68,deck(lerp(from,to,t)),skinZ(.68,lerp(from,to,t))]),.0026,5)
   }
  }
  bonnet(add('hood',[0,.97,-.985]))
  boot(add('trunk_lid',[0,1,1.508]))
+ return doors
 }

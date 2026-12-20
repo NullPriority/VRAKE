@@ -1,14 +1,16 @@
 import type {Actions,Snapshot} from './contracts'
+import {Voices} from './dialogue/voices'
 
-const loops=['idle','pull','redline','wind','scrub','grit'] as const
-const shots=['shift','boost','hit','bump','tear','horn','bell'] as const
+const loops=['idle','pull','redline','wind','scrub','grit','spool'] as const
+const shots=['shift','boost','hit','bump','tear','horn','bell','spinup','release','spindown'] as const
 type Loop=typeof loops[number]
 type Shot=typeof shots[number]
 type Voice={source:AudioBufferSourceNode;volume:GainNode}
 const sat=(n:number)=>Math.max(0,Math.min(1,n))
-/** The thirteen recordings are ElevenLabs Sound Effects v3 takes. Graph nodes
+/** The seventeen recordings are ElevenLabs Sound Effects v3 takes. Graph nodes
  * only play, filter and mix samples. Audio never determines grip or score. */
 export class Motor{
+ readonly riders=new Voices()
  private ctx?:AudioContext
  private master?:GainNode
  private engine?:BiquadFilterNode
@@ -21,6 +23,11 @@ export class Motor{
  private lastBump=-100
  private lastHit=-100
  private lastBoost=-100
+ private pressure=0
+ private spoolTick=-160
+ private liftTick=-160
+ private throttle=0
+ private active=new Set<AudioBufferSourceNode>()
  private failures:string[]=[]
  private loading=new Map([...loops,...shots].map(k=>[k,this.fetch(k)] as const))
  private async fetch(key:Loop|Shot){
@@ -30,7 +37,7 @@ export class Motor{
    return await r.arrayBuffer()
   }catch{this.failures.push(key);return null}
  }
- get info(){return {decoded:this.buffers.size,errors:this.failures.slice(),state:this.ctx?.state||'locked',gear:this.gear+1,rpm:Math.round(this.rpm)}}
+ get info(){return {decoded:this.buffers.size,errors:this.failures.slice(),state:this.ctx?.state||'locked',gear:this.gear+1,rpm:Math.round(this.rpm),pressure:this.pressure,spoolTick:this.spoolTick,liftTick:this.liftTick,...this.riders.info}}
  unlock(){
   if(!window.AudioContext)return
   if(!this.ctx){
@@ -41,6 +48,7 @@ export class Motor{
    const master=this.master=c.createGain()
    master.gain.value=this.muted?0:.84
    master.connect(limiter);limiter.connect(c.destination)
+   this.riders.attach(c,limiter,master)
    this.engine=c.createBiquadFilter()
    this.engine.type='lowpass';this.engine.frequency.value=3200
    this.engine.Q.value=.3;this.engine.connect(master)
@@ -69,26 +77,63 @@ export class Motor{
   voice.volume.gain.setTargetAtTime(gain,c.currentTime,tau)
   voice.source.playbackRate.setTargetAtTime(Math.max(.38,Math.min(2,rate)),c.currentTime,.038)
  }
- private play(k:Shot,gain:number,rate=1){
+ private play(k:Shot,gain:number,rate=1,delay=0,offset=0,duration=0){
   const c=this.ctx,buffer=this.buffers.get(k)
   if(!c||!this.master||!buffer)return
   const source=c.createBufferSource(),g=c.createGain()
   source.buffer=buffer
   source.playbackRate.value=rate
-  g.gain.value=gain;source.connect(g);g.connect(this.master)
-  source.start()
+  const at=c.currentTime+delay
+  g.gain.value=gain
+  if(duration>0){
+   g.gain.setValueAtTime(0,at)
+   g.gain.linearRampToValueAtTime(gain,at+.009)
+   g.gain.exponentialRampToValueAtTime(.0001,at+duration)
+  }
+  source.connect(g);g.connect(this.master)
+  this.active.add(source)
+  source.onended=()=>{source.disconnect();g.disconnect();this.active.delete(source)}
+  source.start(at,offset)
+  if(duration>0)source.stop(at+duration+.01)
+ }
+ // The turbo has its own inertia. A rapid lift releases the stored pressure
+ // through overlapping, successively slower slices of the metal valve take.
+ private turbo(load:number,boost:number,tick:number,dt:number,shifted:boolean){
+  const target=sat((this.rpm-1700)/3100)*load
+  const lift=this.throttle-load>.36
+  const before=this.pressure
+  if(this.throttle<.26&&load>.52&&tick-this.spoolTick>135&&before<.44){
+   this.play('spinup',.73,.72+before*.4)
+   this.spoolTick=tick
+  }
+  if((lift||shifted)&&before>.4&&tick-this.liftTick>43){
+   const force=before*(lift?1:.74)
+   this.liftTick=tick
+   this.play('release',.52*force,1.4)
+   for(let i=0;i<(lift?6:4);i++){
+    const timing=.036+i*.065+i*i*.0034
+    this.play('release',force*3.8*Math.pow(.84,i),1.42-.128*i,timing,.41+i*.019,.103+i*.006)
+   }
+   this.play('spindown',force*.91,1.35,.066)
+   this.pressure*=lift?.18:.57
+  }
+  this.pressure+=(sat(target+.4*boost)-this.pressure)*(1-Math.exp(-dt*(target>before?3.9:6)))
+  this.throttle=load
+  this.mix('spool',this.pressure**1.45*.14,.46+this.pressure*.71,.052)
  }
  mute(value:boolean){
+  this.riders.setMute(value)
   this.muted=value
   if(this.ctx&&this.master)this.master.gain.setTargetAtTime(value?0:.84,this.ctx.currentTime,.025)
  }
  horn(){this.play('horn',.55)}
- stop(){for(const k of loops)this.mix(k,0,1,.025)}
- reset(){this.stop();this.gear=0;this.rpm=1100;this.lastShift=this.lastBump=this.lastHit=this.lastBoost=-100}
+ stop(){for(const k of loops)this.mix(k,0,1,.025);this.riders.silence()}
+ reset(){this.stop();this.riders.reset();for(const s of this.active)s.stop();this.active.clear();this.gear=0;this.rpm=1100;this.pressure=this.throttle=0;this.lastShift=this.lastBump=this.lastHit=this.lastBoost=this.spoolTick=this.liftTick=-160}
  update(f:Snapshot,old:Snapshot|null,a:Actions){
   const c=this.ctx
+  if(f.mode==='fare'){this.riders.load();this.riders.update(f)}
   if(!c||!this.master)return
-  const car=f.car,tick=f.hud.tick,speed=car.speed,load=a.throttle
+  const car=f.car,tick=f.hud.tick,speed=car.speed,load=f.hud.service?0:a.throttle
   const moving=car.wheels.filter(w=>w.contact&&!w.failed)
   const scrub=Math.max(0,...moving.map(w=>w.slipSpeed??0))
   const loose=moving.filter(w=>w.surface==='dirt'||w.surface==='gravel').length/Math.max(1,moving.length)
@@ -104,6 +149,7 @@ export class Motor{
   const ratio=sat((speed+scrub*.13)/ratios[this.gear])
   const target=car.airborne?4200+load*2920:1000+ratio*5900+load*620
   this.rpm+=(target-this.rpm)*(1-Math.exp(-Math.max(0,dt)*16))
+  this.turbo(load,car.drift?.boost??0,tick,dt,this.gear>before)
   const pitch=sat((this.rpm-1050)/6270),coast=1-.56*sat(1-load)
   const shift=tick-this.lastShift<10?.36:1
   const onCam=sat((pitch-.55)*2.7)

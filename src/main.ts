@@ -1,7 +1,10 @@
 import {createSedan} from './art/vehicles'
 async function start(){
  const params=new URLSearchParams(location.search)
- if(params.has('workshop')){
+ if(params.has('kit')){
+  const {kit}=await import('./kit')
+  await kit()
+ }else if(params.has('workshop')){
   const {workshop}=await import('./studio')
   await workshop(createSedan())
  }else{

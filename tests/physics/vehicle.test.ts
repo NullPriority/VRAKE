@@ -64,7 +64,7 @@ test('V5D intentional barrel roll, torque budget, landing and collision-induced 
   const s=await rig()
   let flight=0,roll=0,minUp=1,peakWork=0,peakImpulse=0,landing
   for(let i=0;i<1100;i++){
-    const c=advance(s,1,{throttle:i<950?1:0,brake:i>=950?1:0,trim:flight===1,roll:flight>0&&flight<=165?1:0})
+    const c=advance(s,1,{throttle:i<950?1:0,brake:i>=950?1:0,trim:flight===1,roll:flight>0&&flight<=185?1:0})
     if(c.airborne){
       flight++;roll-=rotate(invert(c.q),c.omega).z*180/(Math.PI*120)
       minUp=Math.min(minUp,rotate(c.q,vec(0,1,0)).y)
@@ -82,7 +82,21 @@ test('V5D intentional barrel roll, torque budget, landing and collision-induced 
     minTumble=Math.min(minTumble,rotate(c.q,vec(0,1,0)).y)
   }
   assert(minTumble<-.5)
-  fixtures.V5D={rollDegrees:roll,minUp,peakWork,peakImpulse,flightTicks:flight,landing,result,minTumble}
+  const comparisons=[]
+  for(const [ticks,trim] of [[165,true],[185,false]] as const){
+    const alternate=await rig()
+    let air=0,degrees=0
+    for(let i=0;i<1040;i++){
+      const c=advance(alternate,1,{throttle:1,trim:trim&&air===1,roll:air>0&&air<=ticks?1:0})
+      if(!c.airborne){if(air>0)break;continue}
+      air++
+      degrees-=rotate(invert(c.q),c.omega).z*180/(Math.PI*120)
+    }
+    assert(degrees<340&&degrees>295)
+    comparisons.push({ticks,trim,degrees,air})
+    alternate.dispose()
+  }
+  fixtures.V5D={commandTicks:185,rollDegrees:roll,minUp,peakWork,peakImpulse,flightTicks:flight,landing,result,minTumble,comparisons}
   t.dispose()
 })
 test('V3 roof support excludes air assistance and TRIM',async()=>{
@@ -266,4 +280,4 @@ test('FX contact/slip follows support and actual handbrake lock',async()=>{
   assert(skid.wheels.slice(0,2).every(w=>!w.locked&&Math.abs(w.lateralSlip!)>.1))
   s.dispose()
 })
-test.after(()=>{if(process.env.VRAKE_RECORD_PHYSICS==='1')writeFileSync('docs/work/evidence/physics/fixtures-v4.json',JSON.stringify(fixtures,null,2)+'\n')})
+test.after(()=>{if(process.env.VRAKE_RECORD_PHYSICS==='1')writeFileSync('docs/work/evidence/physics/fixtures-v5.json',JSON.stringify(fixtures,null,2)+'\n')})

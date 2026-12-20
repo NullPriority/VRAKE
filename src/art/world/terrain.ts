@@ -1,152 +1,186 @@
 import {ribbonPoint,type Link} from '../../world/streets'
 import type {V} from '../../contracts'
-import {dark,lerp,type Cell,type Ribbon,shift} from './ribbon'
+import {lerp,type Cell,type Ribbon,shift} from './ribbon'
+import {bunch,cypress,outward,pine,undergrowth,type Seed} from '../../scenery/flora/plant'
 
-type RNG=()=>number
 const TAU=2*Math.PI
-const clipping=(x:number)=>Math.max(0,Math.min(1,x))
-const smooth=(x:number)=>{const t=clipping(x);return t*t*(3-2*t)}
-const palette=[0x6a7937,0x91883b,0x78913b,0x4e6c2e,0x7c9246,0xaabb71]
+const clamp=(x:number)=>Math.max(0,Math.min(1,x))
+const smooth=(x:number)=>{const t=clamp(x);return t*t*(3-2*t)}
+const tint=(r:number,g:number,b:number)=>Math.round(clamp(r)*255)*65536+Math.round(clamp(g)*255)*256+Math.round(clamp(b)*255)
+const falloff=(k:number,d:number)=>k>0?smooth((d-425)/24)*(1-smooth((d-566)/24)):0
 
-/** The low-frequency cut and fill is shared by successive road links. At
- * the hairpin, bring the shelf back inside the turn radius on its inner side. */
-function elevation(d:number,x:number){
- const r=Math.abs(x),outside=x<0
+/** The broad contour is continuous in station. Only the road width inherits
+ * banking. The shoulder above the harbor loses height to preserve the view. */
+function elevation(s:number,x:number){
+ const r=Math.abs(x)
  const blend=smooth((r-8.5)/9)
- const noise=.38*Math.sin(.48*d+.66*r)+.23*Math.sin(1.1*d-.93*r)+.37*Math.sin(.21*d)
- const response=outside?2.55+1.32*Math.sin(d*.041):-.91+1.52*Math.sin(d*.027)
- return -.168+.22*smooth((r-6.9)/1.08)+noise*smooth((r-8.2)/5.2)+response*blend
+ const noise=.38*Math.sin(.48*s+.66*r)+.23*Math.sin(1.1*s-.93*r)+.37*Math.sin(.21*s)
+ const response=x<0?2.55+1.32*Math.sin(s*.041):-.91+1.52*Math.sin(s*.027)
+ const mound=.39*Math.sin(.134*s+r*.31)*Math.sin(.89*r)
+ return -.168+.22*smooth((r-6.9)/1.08)+(noise+mound*.58)*smooth((r-8.2)/5.2)+response*blend
 }
 function local(l:Link,f:number,x:number){
- const d=l.start+l.length*f
+ const s=l.start+l.length*f
  const p=ribbonPoint(l,f,x)
- // Flatten the road camber outside the crash wall. Even on highly banked
- // turns, only the 7 m carriageway inherits the full cross-axis slope.
  const bank=lerp(Math.tan(l.bankA),Math.tan(l.bankB),f)
- p.y+=elevation(d,x)-bank*(x-Math.sign(x)*7)
+ p.y+=elevation(s,x)-bank*(x-Math.sign(x)*7)
  return p
 }
-function offset(p:V,angle:number,d:number,h:number){
- return shift(p,Math.sin(angle)*d,h,Math.cos(angle)*d)
+export function verge(l:Link,f:number,side:number):V{
+ const station=l.start+l.length*f
+ return local(l,f,side*lerp(22.5,14.4,falloff(side,station)))
+}
+/** Shared waterline for the illumination, shore foam and headland layers. */
+export function shore(l:Link,f:number,side:number,y=0):V{
+ const station=l.start+l.length*f
+ const lip=verge(l,f,side)
+ const depth=Math.max(0,lip.y-y)
+ const projection=(1-Math.exp(-depth*.18))*(2.53+1.57*Math.sin(.088*station)+.54*Math.cos(.27*station))
+ const run=lerp(22.5,14.4,falloff(side,station))+projection*(1-.68*falloff(side,station))
+ const p=ribbonPoint(l,f,side*run)
+ p.y=y
+ return p
 }
 
-/** Two staggered rings and a chipped cap. Faces share the stratified
- * palette while each block keeps a different cut and bedding angle. */
-function stone(b:Ribbon,p:V,r:RNG,width:number,h:number,cold=false){
- const mineral=h>.1
- const sh=mineral?0x827974:0x423736
- const face=mineral?(cold?0xc8d3d8:0xe8cbb4):0x715645
- const top=mineral?0xfffaf2:0xba8c72
- const n=mineral?7:4,a=r()*TAU
- const peak=shift(p,width*(r()-.5)*.3,h,width*(r()-.5)*.42)
- const lower:V[]=[],lip:V[]=[],shoulder:V[]=[]
- for(let i=0;i<n;i++){
-  const angle=a+i*TAU/n+r()*.19
-  const d=width*(.76+r()*.31)
-  lower.push(offset(p,angle,d,-.41*h-.025))
-  shoulder.push(offset(p,angle+.049,d*(.86+.16*r()),(.22+r()*.22)*h))
-  lip.push(offset(p,angle+.11,d*(.57+r()*.32),(.61+r()*.29)*h))
+const stations=[6.88,7.1,7.57,8.16,9.26,10.54,11.97,13.35,15.46,18.5,22.5]
+const n=stations.length-1
+/** Construct from one lattice. Every trunk, grass and rock then uses the
+ * same triangle diagonal as the visible bank, including the pinched apex. */
+export function slope(l:Link,k:number){
+ const m=Math.max(3,Math.ceil(l.length/1.32))
+ const row=Array.from({length:m+1},(_,j)=>{
+  const s=l.start+l.length*j/m
+  return stations.map((x,i)=>{
+   const width=lerp(x,lerp(stations[0],14.4,i/n),falloff(k,s))
+   return {x:width,p:local(l,j/m,k*width)}
+  })
+ })
+ const clampStep=(f:number)=>Math.min(m-1,Math.floor(clamp(f)*m))
+ const ground=(f:number,x:number):V=>{
+  const j=clampStep(f),dz=clamp(f)*m-j
+  let i=0
+  const cut=(i:number)=>lerp(row[j][i].x,row[j+1][i].x,dz)
+  while(i<n-1&&cut(i+1)<x)i++
+  const u=clamp((x-cut(i))/(cut(i+1)-cut(i)))
+  const a=row[j][i].p,b=row[j][i+1].p,c=row[j+1][i+1].p,d=row[j+1][i].p
+  const cc=k<0?Math.max(0,u+dz-1):Math.min(u,dz)
+  const bb=u-cc,dd=dz-cc,aa=1-dd-u
+  const axis=(e:'x'|'y'|'z')=>a[e]*aa+b[e]*bb+c[e]*cc+d[e]*dd
+  return {x:axis('x'),y:axis('y'),z:axis('z')}
  }
- for(let i=0;i<n;i++){
-  const j=(i+1)%n
-  const base=mineral?shoulder:lower
-  if(mineral){
-   b.tri(lower[i],lower[j],base[i],sh,sh,face)
-   b.tri(base[i],lower[j],base[j],face,sh,face)
-  }
-  b.tri(base[i],base[j],lip[i],face,sh,top)
-  b.tri(lip[i],base[j],lip[j],top,face,face)
-  b.tri(lip[i],lip[j],peak,face,face,top)
- }
-}
-
-/** Long agave and scrub leaves are folded lengthwise, with a cool base and
- * sun-bleached tip. Darker rosettes break up the cut rock at the verge. */
-function rosette(b:Ribbon,p:V,r:RNG,size:number){
- const angle=r()*TAU
- const light=r()>.45?0x91af58:0x76aa8a
- for(let j=0;j<12;j++){
-  const a=angle+2.39996*j
-  const d=(.47+r()*.51)*size,h=(.66+r()*.71)*size
-  const q=offset(p,a,d,h)
-  const mid=offset(p,a,d*.55,h*.38)
-  const u=offset(mid,a+1.57,.12*size,.014)
-  const v=offset(mid,a-1.57,.12*size,.014)
-  const ridge=offset(mid,a,.029*size,.096*size)
-  b.tri(p,u,ridge,0x263622,0x426736,0x508362)
-  b.tri(p,ridge,v,0x263622,0x517a44,0x3f572c)
-  b.tri(ridge,u,q,0x508362,0x456939,light)
-  b.tri(v,ridge,q,0x486031,0x5f8c57,0xc1d389)
- }
-}
-
-function wild(b:Ribbon,p:V,r:RNG,size:number,flowers:boolean){
- const angle=r()*TAU
- const petal=r()>.45?0xff8e25:r()>.6?0xf5dd74:0xcf3862
- for(let j=0;j<12;j++){
-  const a=angle+j*2.39996
-  const root=offset(p,a,size*r()*.43,-.09)
-  const length=size*(.51+r()*.64)
-  const tip=offset(root,a,length*.49,length)
-  const vivid=palette[Math.floor(r()*palette.length)]
-  b.tri(offset(root,a+1.57,.17*size,0),offset(root,a-1.57,.16*size,0),tip,0x34442a,0x566928,vivid)
-  if(flowers&&j%2===0){
-   const wing=.105*size
-   b.tri(shift(tip,-wing,0,0),shift(tip,wing,0,0),shift(tip,0,wing*1.6,0),petal,petal,0xffdc96)
-   b.tri(shift(tip,0,0,-wing),shift(tip,0,0,wing),shift(tip,0,wing*1.6,0),petal,petal,0xffe8af)
-  }
- }
-}
-
-// A dark outcrop, a broken seam of younger stone and ochre upper crust,
-// all cut to the same contour as the planted shoulder.
-const falloff=(k:number,d:number)=>k>0?smooth((d-425)/24)*(1-smooth((d-566)/24)):0
-function escarpment(b:Cell,l:Link,s:number){
- const heights=[.0,.117,.152,.36,.41,.423,.79,.828,1]
- const tones=[0xab8769,0x996d4b,0x75534a,0x9c765f,0xb49676,0x725046,0x61463a,0x835f4b,0x59453e]
- b.rock.grid(3,heights.length-1,(u,w)=>{
-  const j=Math.round(w*(heights.length-1)),level=heights[j]
-  const distance=l.start+l.length*u
-  const lip=local(l,u,s*lerp(22.5,14.4,falloff(s,distance)))
-  const p=shift(lip,s*level*(1.45+.5*Math.sin(distance*.35+j*1.24)),-level*(lip.y+7),level*.49)
-  return [p,l.start+l.length*u,p.y,tones[j]]
- },s>0)
-}
-
-export function landscape(b:Cell,l:Link,r:RNG){
- const n=Math.max(3,Math.round(l.length/1.46))
- for(const k of [-1,1]){
-  const line=[6.88,7.14,7.65,8.66,9.97,11.49,13.05,14.4,18.67,22.5]
-  b.grass.grid(line.length-1,n,(u,f)=>{
-   const s=l.start+l.length*f
-   const x=k*lerp(line[Math.round(u*(line.length-1))],lerp(6.88,14.4,u),falloff(k,s))
-   return [local(l,f,x),x,s,dark(lerp(.75,1,smooth(u*3))-.07*Math.cos(.204*s+u*3))]
+ function draw(b:Ribbon){
+  b.grid(n,m,(u,f)=>{
+   const {x,p}=row[Math.round(f*m)][Math.round(u*n)],s=l.start+l.length*f
+   const wave=Math.sin(.109*s+.61*x)*.48+Math.cos(x*.78-s*.066)*.28+Math.sin(.41*s)*.24
+   const wear=smooth((wave+.22)*1.3)
+   const ao=(.68+.29*smooth((x-6.9)/2.38))*(.951+.042*Math.cos(s*.46-u))
+   const color=tint(ao*(.71+wear*.33),ao*(1.03-wear*.087),ao*(.92-.086*wear))
+   return [p,k*x,s,color]
   },k<0)
-  escarpment(b,l,k)
-  const cut=k<0&&l.start>55&&Math.sin(.039*l.start+.73)>-.45
-  const rocky=cut||l.surface!=='asphalt'
-  const nearStart=l.start<60
-  for(let i=0;i<(nearStart?7:rocky?5:2);i++){
-   const f=r(),x=k*(9.5+r()*3.77)
-   const p=local(l,f,x)
-   const size=.36+r()*(cut?1.817:.75)
-   if(rocky||i===0){
-    stone(b.rock,p,r,size,size*(cut?.926:.61),k>0)
-    if(cut&&i%2)stone(b.rock,shift(p,k*.84,.39,.31),r,size*.77,size*.899,true)
-   }
-   else rosette(b.tuft,p,r,.53+r()*.55)
+ }
+ return {ground,draw,m}
+}
+
+/** Chipped ridge blocks. A warped elliptical cross-section and an inclined
+ * bedding plane preserve large shapes across the close and middle distance. */
+function outcrop(b:Ribbon,p:V,r:Seed,w:number,h:number,heading:number,small=false){
+ const scale=1.12+r()*.64
+ const slope=(r()-.46)*.36,tilt=(r()-.5)*.22
+ const theta=TAU*r(),steps=small?6:9
+ const xform=(x:number,y:number,z:number)=>shift(p,
+   Math.cos(heading)*x+Math.sin(heading)*z,y,-Math.sin(heading)*x+Math.cos(heading)*z)
+ const rows=small?[[-.73,1],[.32,1],[.76,.63],[.78,0]]:
+   [[-.94,1],[.16,1],[.46,.94],[.52,.88],[.84,.8],[.94,.58],[1,.09],[1.004,0]]
+ b.grid(steps,rows.length-1,(u,v)=>{
+  const angle=TAU*u
+  const [y,span]=rows[Math.round(v*(rows.length-1))]
+  const profile=.88+.12*Math.sin(angle*2+theta)+.073*Math.sin(angle*5-theta)
+  const x=Math.sin(angle)*profile*span
+  const z=Math.cos(angle)*profile*span
+  const height=y+x*slope+z*tilt+.051*Math.cos(angle*3+theta)*span
+  const position=xform(w*(x-height*.124),height*h,w*(z*scale+.067*height))
+  const fleck=.853+.081*Math.cos(theta+angle*2+v)
+  const occlusion=(.51+.49*smooth((height+.32)*.82))*(v>.39&&v<.48?.71:1)
+  const rgb=tint(fleck*occlusion,occlusion*(.71+.08*v),occlusion*(.68+.036*Math.sin(theta)))
+  return [position,p.x+u*TAU*w,p.y+height*h,rgb]
+ })
+}
+
+/** Keep a compact exposed-earth section along the difficult cuts. Breccia,
+ * sediment and moss seams follow the same station coordinate across cells. */
+function bed(b:Ribbon,l:Link,k:number,surface:ReturnType<typeof slope>){
+ const table=[[0,-.47],[.017,.12],[.12,.37],[.26,.51],[.275,.67],[.51,1.06],[.66,1.11],[.72,1.32],[.88,1.35],[1,1.89]]
+ const tint=[0x694236,0x7d513d,0xbb8f62,0x85523b,0x795238,0xd7b487,0xe7c899,0x90734c,0xaba870,0x77623a]
+ b.grid(surface.m,table.length-1,(f,q)=>{
+  const s=l.start+l.length*f,i=Math.round(q*(table.length-1))
+  const [t,reach]=table[i],wave=Math.sin(s*.288-.17)
+  const rise=(.84+.64*Math.sin(s*.084)+.38*wave)*smooth((s-48)/32)
+  const a=surface.ground(f,9.88+.6*Math.cos(.268*s)+reach+.12*wave)
+  const y=(1-t)*(.65*Math.sin(t*4+.4*s)+.49)*.21
+  a.y+=(rise*t+y-.22)*smooth((1-t)*6)-.33*t**5
+  return [a,s,a.y+t*.58,tint[i]]
+ },k<0)
+}
+
+function escarpment(b:Ribbon,l:Link,k:number,m:number){
+ const layers=[0,.032,.069,.211,.24,.255,.431,.675,.718,.752,1,1.1]
+ const colors=[0x94805d,0xa78852,0xd9bb8d,0xac8468,0x856350,0x735044,0xb08b78,0xbfa28a,0xe0c2a2,0xb6a08d,0x776054,0x4e5147]
+ b.grid(m,layers.length-1,(f,v)=>{
+  const i=Math.round(v*(layers.length-1)),q=layers[i],s=l.start+l.length*f
+  const lip=verge(l,f,k)
+  const t=Math.min(q,1)
+  const y=q>1?-7:lip.y*(1-t)
+  const p=shore(l,f,k,y)
+  const gore=Math.sin(t*Math.PI)*(.86+.31*Math.cos(.57*s+i*.44))
+  p.x+=gore*k;p.z-=gore*(.95+.33*Math.sin(.47*s))
+  return [p,s,p.y,colors[i]]
+ },k>0)
+}
+
+export function landscape(b:Cell,l:Link,r:Seed){
+ for(const k of [-1,1]){
+  const surface=slope(l,k)
+  surface.draw(b.grass)
+  escarpment(b.rock,l,k,surface.m)
+  if(k<0)bed(b.rock,l,k,surface)
+  const s=l.start+.5*l.length
+  const sunlit=k>0&&(s<201||(s>676&&s<856)||s>1352)
+  const cuts=k<0&&s>57&&Math.sin(.038*s+.7)>-.29
+  const pocket=smooth((Math.cos(.205*s+.64*k)+.48)/1.2)
+  // Cluster the trees with deliberate breaks through the coastal sightlines.
+  const treeZone=!sunlit&&s>18&&(Math.sin(.074*s+1.38*k)>.12||l.surface!=='asphalt')
+  if(treeZone&&r()<.63){
+   const f=.25+.5*r(),x=11.46+r()*.76
+   const p=surface.ground(f,x)
+   if(r()>.58){
+    cypress(b.tuft,p,r,4.68+r()*4.96)
+    if(l.length>5)cypress(b.tuft,surface.ground(f>.5?f-.35:f+.35,x-.36),r,4.95+r()*2.01)
+   }else pine(b.tuft,p,r,4.73+r()*2.96)
   }
-  for(let i=0;i<(nearStart?21:9);i++){
-   const f=r(),x=k*(7.62+r()*3.44),p=local(l,f,x)
-   const scale=.26+r()*(cut?.63:nearStart?1.14:.69)
-   if(i%4===0)rosette(b.tuft,p,r,scale)
-   else wild(b.groundCover,p,r,scale,i%3===2)
+  const field=cuts||l.surface!=='asphalt'
+  if(field||r()<.28){
+   const f=r(),x=9.33+1.4*r(),size=(field?1.03:.58)+r()*.62
+   outcrop(b.rock,surface.ground(f,x),r,size,size*(cuts?.88:.61),l.h)
+   if(field)outcrop(b.rock,surface.ground(f>.5?f-.28:f+.28,x-.54),r,.53+r()*.27,.61,l.h,true)
   }
-  // Shoulder chips are deliberately below tire contact tolerance.
-  for(let i=0;i<(l.bend?4:9);i++){
-   const x=k*(5.373+r()*1.2),f=r(),p=ribbonPoint(l,f,x,l.bend?.045:.017)
-   const radius=.013+r()*.057
-   stone(b.groundCover,p,r,radius,radius*.48,k===-1)
+  const flower=Math.cos(.089*s+k*1.86)>.375
+  for(let i=0;i<1+pocket*3;i++){
+   const pos=surface.ground(r(),8.83+r()*3.12)
+   undergrowth(b.tuft,pos,r,.68+r()*(sunlit?.67:1.34),flower&&i===0)
+  }
+  for(let i=0;i<6+Math.floor(2.1*l.length);i++){
+   const x=7.83+r()*(i%5===0?6.54:2.46),p=surface.ground(r(),x)
+   const tile=i%6===0&&flower?10+Math.floor(r()*3):i%4===0?13:i%3===0?14:8+i%2
+   bunch(b.tuft,p,r,.47+r()*(.53+.33*pocket),tile)
+  }
+  // Small clipped scree on the non-driving side of the crash rail.
+  for(let j=0;j<6;j++){
+   const p=surface.ground(r(),7.59+r()*1.91),w=.057+r()*.15
+   const a=outward(p,l.h,w,-.056),c=outward(p,l.h+2,w,-.051),d=outward(p,l.h+4,w,-.059)
+   const peak=shift(p,0,w*.63,0)
+   b.groundCover.tri(a,c,peak,0x5d463c,0x827063,0xb69977)
+   b.groundCover.tri(c,d,peak,0x826858,0x564638,0xb7a087)
+   b.groundCover.tri(d,a,peak,0x51493d,0x63534a,0x948473)
   }
  }
 }

@@ -10,6 +10,7 @@ import { type Add, paint, Part } from './forge'
 import { center, side, strake } from './spec'
 import { wheel } from './wheel'
 import { scars, tornMount } from './damage'
+import {bounded,hinge,swing} from '../../passengers/door'
 export { strake } from './spec'
 
 export function createSedan():Sedan{
@@ -40,9 +41,9 @@ export function createSedan():Sedan{
   panels.push(panel)
   return panel
  }
- body(add)
+ const doors=body(add)
  fascias(add)
- cabin(add)
+ cabin(add,doors)
  floor(add)
  const scarIds=strake.wheels.map((tag,i)=>{
   const id='scars_'+tag
@@ -50,6 +51,20 @@ export function createSedan():Sedan{
   return id
  })
  const bindings=panels.map(p=>bindCrush(build(p,chassis)))
+ // Bind in rest coordinates before reparenting. Deformation stays local to
+ // the panel and the complete sash follows the same physical hinge pivot.
+ const pivots=([-1,1] as const).map(side=>{
+  const name=side<0?'left':'right'
+  const pin=group('hinge_rear_'+name,chassis)
+  pin.position.copy(hinge(side))
+  for(const id of ['door_rear_'+name,'glass_door_rear_'+name]){
+   const part=parts[id]
+   part.position.sub(pin.position)
+   pin.add(part)
+  }
+  return pin
+ })
+ function close(){for(const pin of pivots)pin.rotation.y=0}
  const wheels=strake.wheels.map((tag,i)=>{
   const pose=group('wheel_pose_'+tag,root)
   const [x,y,z]=center(i)
@@ -122,8 +137,9 @@ export function createSedan():Sedan{
  }
  return {
   root,debris,parts,revision:strake.revision,
-  taxi(active){parts.taxi_sign.visible=active},
-  probe(amount){ownership();setDamage([T.MathUtils.clamp(amount,0,1),0,0,0])},
+  door(side,fraction){pivots[side<0?0:1].rotation.y=side*swing*bounded(fraction)},
+  taxi(active){parts.taxi_sign.visible=active;if(!active)close()},
+  probe(amount){close();ownership();setDamage([T.MathUtils.clamp(amount,0,1),0,0,0])},
   apply(car){
    root.position.copy(car.p)
    root.quaternion.copy(car.q)

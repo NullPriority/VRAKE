@@ -4,6 +4,7 @@ import {HZ,neutral,type Car,type V} from '../../src/contracts'
 import {bays,stops,buildStreets,orient,v} from '../../src/world/streets'
 import {award,Style} from '../../src/modes/style'
 import {Fare,dwellTicks,jobs,shiftTicks,waypoint} from '../../src/modes/fare'
+import {serviceTicks} from '../../src/modes/service'
 
 const car=(p:V,change:Partial<Car>={}):Car=>({
   p,q:orient(0),v:v(0,0,0),omega:v(0,0,0),speed:0,airborne:false,roof:false,
@@ -14,7 +15,9 @@ const car=(p:V,change:Partial<Car>={}):Car=>({
 const create=()=>new Fare(buildStreets('fare'))
 function dwell(f:Fare,p:V,n=dwellTicks){
   let h=f.initial()
-  for(let i=0;i<n;i++)h=f.advance(car(p),neutral()).hud
+  const q=orient(Math.max(0,bays.indexOf(p))*Math.PI/2)
+  for(let i=0;i<n;i++)h=f.advance(car(p,{q}),neutral()).hud
+  if(n===dwellTicks&&h.service)for(let i=0;i<serviceTicks;i++)h=f.advance(car(p,{q}),neutral()).hud
   return h
 }
 const hit={id:'crate-1',speed:9,impulse:32,point:v(0,0,0),direct:true}
@@ -23,13 +26,43 @@ test('Fare formula and nested ceilings',()=>{
   assert.equal(award(900,18,60,900,400).pending,1710)
   assert.equal(award(900,60,60,0,400).pending,1575)
 })
+test('Timed service holds driving and defers the passenger clock until seated',()=>{
+  const f=create(),wait=bays[0]
+  assert.equal(f.initial().riders?.length,4)
+  const open=dwell(f,wait,dwellTicks-1)
+  assert.equal(open.service,undefined)
+  const boarding=f.advance(car(wait),neutral()).hud
+  assert.equal(boarding.passenger,undefined)
+  assert.equal(boarding.service?.phase,'boarding')
+  assert.equal(boarding.service?.elapsed,0)
+  assert.equal(boarding.service?.side,-1)
+  assert.equal(boarding.fareTicks,0)
+  assert.equal(boarding.riders?.length,3)
+  const command=f.before(car(wait),{...neutral(),throttle:1})
+  assert.ok('hold' in command&&command.hold)
+  const ready=dwell(f,wait,serviceTicks)
+  assert.equal(ready.rider,0)
+  assert.equal(ready.passenger,'Nori')
+  assert.equal(ready.service,undefined)
+  assert.equal(ready.riderSide,-1)
+  dwell(f,stops[1],47)
+  const receipt=f.advance(car(stops[1]),neutral()).hud
+  assert.equal(receipt.service?.phase,'alighting')
+  assert.equal(receipt.rider,undefined)
+  assert.equal(receipt.passenger,undefined)
+  assert.equal(receipt.deliveries,1)
+  assert.equal(receipt.service?.side,-1)
+  const released=dwell(f,stops[1],serviceTicks)
+  assert.equal(released.score,receipt.score)
+  assert.equal(released.service,undefined)
+})
 test('Stance and heavy impact break dwell. No award on boarding tick, wreck precedes delivery',()=>{
   const f=create()
   dwell(f,bays[0],47)
   assert.equal(f.advance(car(bays[0],{roof:true}),neutral()).hud.dwell,0)
   dwell(f,bays[0],47)
   assert.equal(f.advance(car(bays[0],{impacts:[{...hit,id:'rail',speed:11}]}),neutral()).hud.dwell,0)
-  dwell(f,bays[0],47)
+  dwell(f,bays[0],47+serviceTicks)
   const ride=f.advance(car(bays[0],{broken:['crate-1'],impacts:[hit]}),neutral())
   assert.equal(ride.hud.passenger,'Nori');assert.equal(ride.hud.tips,0)
   dwell(f,stops[1],47)
@@ -48,6 +81,7 @@ test('Property pays once, direct first break only. Delivery alone refills. Later
   const done=f.advance(car(stops[1]),neutral())
   assert.equal(done.refill,true)
   assert.equal(done.hud.score,award(600,jobs[0].duration-48,jobs[0].duration,0,35).pending)
+  dwell(f,stops[1],serviceTicks)
   dwell(f,bays[1])
   const wreck=f.advance(car(stops[2],{wreck:true}),neutral())
   assert.equal(wreck.hud.score,done.hud.score)
@@ -60,7 +94,7 @@ test('Deadline equality is late. Tick N-1 eligible and cutoff freezes bank',()=>
   assert.equal(dwell(f,stops[1]).score,0)
   dwell(f,bays[0])
   assert.equal(f.active,undefined)
-  f.tick=shiftTicks-2*dwellTicks
+  f.tick=shiftTicks-2*dwellTicks-serviceTicks
   dwell(f,bays[1])
   const paid=dwell(f,stops[2])
   assert.equal(paid.status,'finished')
@@ -78,7 +112,7 @@ test('Recovery requires qualification, costs exactly eight seconds after accepta
   }
   for(let i=0;i<5*HZ;i++)assert.ok(!check(still).neutral)
   assert.ok(f.active)
-  while(!check(roof).neutral)assert.ok(f.tick<12*HZ)
+  while(!check(roof).neutral)assert.ok(f.tick<15*HZ)
   const r=f.tick-1
   assert.equal(f.active,undefined)
   while(f.tick<r+8*HZ)assert.ok(check(roof).neutral)
@@ -109,4 +143,36 @@ test('Drift settles after sustained net progress, then property adds variety',()
 })
 test('Cross-district guidance routes around solids',()=>{
   assert.notDeepEqual(waypoint(bays[2],stops[0]),stops[0])
+})
+test('Every delivery is banked once, and new customers follow the first four',()=>{
+  const f=create()
+  for(const [i,job] of jobs.entries()){
+    const h=dwell(f,bays[job.from])
+    assert.equal(h.routes?.length,3)
+    assert.equal(h.fareTotal,job.seconds*HZ)
+    assert.equal(h.deliveries,i)
+    const receipt=dwell(f,stops[job.to])
+    assert.equal(receipt.deliveries,i+1)
+    assert.ok(!receipt.passenger)
+    assert.equal(receipt.pending,0)
+  }
+  assert.equal(f.initial().targets.length,4)
+  assert.equal(dwell(f,bays[0]).passenger,'Nori')
+  assert.equal(f.attempted.size,5)
+  assert.equal(f.ledger.filter(e=>e.event==='delivery').reduce((s,e)=>s+e.value,0),f.bank)
+})
+test('Route inference changes advice only. Open driving preserves the same fee and deadline',()=>{
+  const f=create()
+  const initial=dwell(f,bays[0])
+  const nav=f.active!.nav
+  const active=f.active!
+  const due=active.deadline
+  assert.equal(nav.choice,'valve/fast')
+  const safe=dwell(f,nav.routes[0].via[3],1)
+  const jump=dwell(f,nav.routes[2].via[3],1)
+  assert.equal(safe.choice,'valve/safe')
+  assert.equal(jump.choice,'valve/stunt')
+  assert.equal(initial.base,jump.base)
+  assert.equal(jump.score,0)
+  assert.equal(f.active!.deadline,due)
 })

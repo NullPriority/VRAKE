@@ -24,11 +24,8 @@ export class Rally {
   lastExit?:V
   outside=0
   preload=0
-  held=0
-  memory=0
   flick=0
   flickStrength=0
-  flickLock=0
   rearLock=0
   catch=0
   get boost(){return this.pulse/tune.boostTicks}
@@ -38,57 +35,44 @@ export class Rally {
   }
 
   // Sample the previous suspension loads once, including the rear axle.
-  // A loaded outside pair followed by a reversal unloads the rear as
-  // the chassis rocks across. Quick input noise with no preload does not.
+  // Follow the moving center of tire pressure. A change of direction
+  // against the loaded chassis exposes rear slip until the body settles.
   prepare(a:Actions,rails:Rail[],speed:number){
     const loads=rails.map(r=>r.wheel.load)
     const total=loads.reduce((s,v)=>s+v,0)
     this.outside=(loads[0]+loads[2]-loads[1]-loads[3])/Math.max(total,1)
-    if(this.memory>0)this.memory--
-    if(this.flickLock>0)this.flickLock--
-    if(this.flick>0)this.flick--
-    this.rearLock=sat(this.rearLock+(a.handbrake?1/18:-1/58))
-    const ready=total>7000&&speed>10&&Math.abs(this.slip)<11&&!this.flickLock
-    if(ready&&this.memory&&this.preload*a.steer<0&&Math.abs(a.steer)>.55){
-      this.flick=tune.flickTicks
-      const meanGrip=rails.reduce((sum,r)=>sum+tune.surfaces[r.wheel.surface??'asphalt'].grip,0)/4
-      this.flickStrength=sat(Math.abs(this.preload)*1.8*tune.surfaces.asphalt.grip/meanGrip)
-      this.flickLock=110
-      this.preload=this.memory=this.held=0
-    }else if(ready&&Math.abs(a.steer)>.48&&a.steer*this.outside>.09){
-      if(this.preload*a.steer<=0)this.held=0
-      this.preload=this.outside
-      if(++this.held>=7)this.memory=22
-    }else if(!this.memory){
-      this.held=this.preload=0
-    }
-    const catching=sat(-a.steer*Math.sign(this.slip)*1.55)*sat((Math.abs(this.slip)-5)/9)
-    this.catch+=clamp(catching-this.catch,.085)
-    return Math.min(.58,.58*(1+.54*this.catch)/(1+.0054*speed*speed))
+    this.rearLock+=((a.handbrake?1:0)-this.rearLock)*(a.handbrake?.135:.045)
+    this.preload+=(this.outside-this.preload)*.069
+    const catching=sat(-a.steer*Math.sign(this.slip)*1.6)*sat((Math.abs(this.slip)-5)/9)
+    this.catch+=(catching-this.catch)*.115
+    const reversal=sat(-a.steer*this.preload*4.2)*sat((speed-6)/6)*sat(total/9000)*sat((9-Math.abs(this.slip))/6)
+    this.flickStrength+=(reversal-this.flickStrength)*(reversal>this.flickStrength?.23:.037)
+    this.flick+=(this.flickStrength-this.flick)*.063
+    return Math.min(.58,.58*(1+.37*this.catch)/(1+.0048*speed*speed))
   }
 
   // Friction circle with a load-sensitive coefficient. Weight transfer
   // enters through the actual spring load, not a wheel-independent scalar.
-  forces(wheel:Wheel,surface:Surface,rear:boolean,a:Actions,long:number,lateral:number,brake:boolean,lock:boolean){
+  forces(wheel:Wheel,surface:Surface,rear:boolean,a:Pick<Actions,'throttle'|'brake'>,long:number,lateral:number,lock:boolean){
     const material=tune.surfaces[surface]
     const transfer=clamp(wheel.load/3065-1,1.45)
-    const flick=this.flickStrength*Math.sin(Math.PI*sat(this.flick/(tune.flickTicks-15)))
-    const drift=sat((Math.abs(this.slip)-6)/14)
-    const release=Math.max(.66*flick,.44*this.rearLock)*(1-.65*this.catch)
-    const rearGrip=1+.04*drift+.12*this.catch-release
-    const frontGrip=1-.092*drift
-    const force=wheel.load*material.grip*(1-.105*transfer)*(rear?rearGrip:frontGrip)
-    const grip=lock?force*.65:force
+    const release=Math.max(.475*this.flick,.32*this.rearLock)*(1-.9*this.catch)
+    const slip=sat(Math.abs(lateral)/(.36*Math.abs(long)+2))
+    const frontGrip=1-.14*slip*slip
+    const rearGrip=1.025+.055*this.catch-release
+    const force=wheel.load*material.grip*(1-.11*transfer)*(rear?rearGrip:frontGrip)
+    const grip=lock?force*.63:force
     const forwardSpeed=Math.abs(long)
-    const slipScale=(.96+.066*forwardSpeed)*material.relaxation
-    const slide=rear?1+.35*flick-.14*this.catch:1
+    const slipScale=(.91+.067*forwardSpeed)*material.relaxation
+    const slide=rear?1+.23*this.flick:1
     const side=-grip*Math.tanh(lateral/(slipScale*slide))
     // Accelerator keeps its share of the traction envelope at the rear.
     // Countersteer gives priority back to rear lateral grip to catch a slide.
-    const demand=(rear?3740:2760)*a.throttle*(1-(rear?.24:0)*this.catch)
-    const drag=clamp(long*160,(a.throttle?35:115)+material.drag)
-    let thrust=lock||brake?-clamp(long*19500,(lock||long<-.4?1:a.brake)*4350):demand-drag
-    if(!rear&&!brake)thrust=clamp(thrust,Math.sqrt(Math.max(0,grip*grip-.83*side*side)))
+    const demand=(rear?3810:2650)*a.throttle
+    const drag=clamp(long*160,115-80*a.throttle+material.drag)
+    const drive=rear?demand:clamp(demand,Math.sqrt(Math.max(0,grip*grip-.79*side*side)))
+    const decel=clamp(long*19500,(rear?3850:4910)*a.brake)
+    const thrust=lock?-clamp(long*19500,4350):(drive-drag)*(1-a.brake)-decel
     return {grip,side,longitudinal:thrust}
   }
 

@@ -5,6 +5,7 @@ import {writeFileSync} from 'node:fs'
 import {neutral,type Track,type Surface,type Actions,type Car} from '../../src/contracts'
 import {createPhysics,profile,type Simulation} from '../../src/sim'
 import {vec,identity,rotate} from '../../src/sim/math'
+import {response} from './response'
 
 function lot(surface:Surface='asphalt'):Track{
   return {mode:'descent',spawn:{p:vec(0,.04,0),q:identity},solids:[{
@@ -70,7 +71,7 @@ test('R2 split wheel contacts on a welded 16% berm cause measured roll and load 
 })
 
 type Case='straight-entry'|'flick'|'handbrake'|'flick-no-pulse'|'flick-no-counter'|'held'
-async function corner(kind:Case){
+async function corner(kind:Case,power=.85){
   const sim=await createPhysics(lot()) as Simulation
   const flick=kind.startsWith('flick')
   let c=sim.read()
@@ -85,7 +86,7 @@ async function corner(kind:Case){
   let measuredAt=0,exitSpeed=0,recovery=0
   for(let i=flick?-25:0;i<400;i++){
     const a=neutral()
-    a.throttle=i<78?.6:i<110?.5:.85
+    a.throttle=i<78?power:i<110?.5:.85
     a.handbrake=kind==='handbrake'&&i<25
     a.steer=kind==='held'?.85:i<0?-.9:i<78?.85:i<110&&kind!=='flick-no-counter'?-.5:0
     // A/B intervention on an isolated control run only. Identical inputs and steering.
@@ -111,7 +112,7 @@ async function corner(kind:Case){
     assert(!c.wreck)
   }
   sim.dispose()
-  return {kind,launch,peak,chain,tilt,maxFlick,outsideMin,outsideMax,pulses,measuredAt,exitSpeed,
+  return {kind,power,launch,peak,chain,tilt,maxFlick,outsideMin,outsideMax,pulses,measuredAt,exitSpeed,
     recovery,pulseTicks:work,samples,inputSha:tape.digest('hex'),digest:states.digest('hex')}
 }
 
@@ -119,7 +120,11 @@ test('R3 loaded reversal and handbrake initiate recoverable slides and finite th
   const plain=await corner('straight-entry'),flick=await corner('flick'),lock=await corner('handbrake')
   const coast=await corner('flick-no-counter'),control=await corner('flick-no-pulse')
   const held=await corner('held'),repeat=await corner('flick')
-  assert(plain.peak<10&&plain.pulses.length===0&&!plain.maxFlick)
+  const light=await corner('flick',.3),prior=await corner('flick',.6),full=await corner('flick',1)
+  // Continuous grip release can respond a little to unwinding the steering.
+  assert(plain.peak<10&&plain.pulses.length===0&&plain.maxFlick<.4)
+  assert(light.peak<prior.peak&&prior.peak<flick.peak&&flick.peak<full.peak)
+  assert(!light.pulses.length&&!prior.pulses.length)
   assert(flick.peak>18&&flick.maxFlick>.75&&flick.chain>=48)
   assert(flick.outsideMin<-.35&&flick.outsideMax>.5&&flick.tilt>3)
   assert(lock.peak>15&&lock.pulses.length===1)
@@ -132,7 +137,7 @@ test('R3 loaded reversal and handbrake initiate recoverable slides and finite th
   assert(delta>.6&&delta<2.3)
   assert(!held.pulses.length)
   assert.deepEqual(repeat,flick)
-  record.R3={plain,flick,lock,coast,control,held,pulseDeltaMps:delta}
+  record.R3={plain,flick,lock,coast,control,held,light,prior,full,pulseDeltaMps:delta}
 })
 
 test('R4 stationary reversals, taps and handbrake loops cannot earn a pulse',async()=>{
@@ -151,7 +156,17 @@ test('R4 stationary reversals, taps and handbrake loops cannot earn a pulse',asy
   record.R4=reading(sim.read())
   sim.dispose()
 })
+test('R5 both modes lean, brake dive and pitch at finite pedal slew',async()=>{
+  for(const mode of ['descent','fare'] as const){
+    const r=await response(mode)
+    assert(r.peakRoll>5&&r.peakRoll<8)
+    assert(r.launchPitch>1.5&&r.brakeDive>1.8)
+    assert(r.maxTransfer>.65&&r.maxTransfer<.95)
+    assert(r.peakAccelerationChange<4)
+    assert(r.ticksTo2Degrees>10&&r.ticksTo2Degrees<30)
+  }
+})
 test.after(()=>{
   if(process.env.VRAKE_RECORD_PHYSICS==='1')
-    writeFileSync('docs/work/evidence/physics/rally-v4.json',JSON.stringify(record,null,2)+'\n')
+    writeFileSync('docs/work/evidence/physics/rally-v5.json',JSON.stringify(record,null,2)+'\n')
 })

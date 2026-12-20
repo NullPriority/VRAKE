@@ -1,0 +1,82 @@
+import * as T from 'three/webgpu'
+import type {Car,HUD,Track} from '../contracts'
+import {stage,streetPoint,type EndlessPiece,type EndlessStage} from '../world/endless'
+import {distance,pickupZone} from '../world/streets'
+import {faceSign} from './drop'
+import {badge, inks} from './farePaint'
+import {createWayfinding} from './wayfinding'
+
+/** Heights are needed only while baking a new trail. The two-metre bins
+ * keep the cost independent of the number of stages already driven. */
+export function grade(leg:EndlessStage){
+ const rows=new Map<number,EndlessPiece[]>()
+ for(const m of leg.pieces){
+  for(let i=Math.floor(m.station/2);i<=Math.floor(m.endStation/2);i++){
+   if(!rows.has(i))rows.set(i,[])
+   rows.get(i)!.push(m)
+  }
+ }
+ return (x:number,z:number)=>{
+  const s=leg.pickup.z-z
+  let high=-Infinity
+  for(const m of rows.get(Math.floor(s/2))??[]){
+   if(s<m.station||s>m.endStation)continue
+   const t=(s-m.station)/(m.endStation-m.station)
+   const width=m.widthA+(m.widthB-m.widthA)*t
+   const dx=x-m.a.x-(m.b.x-m.a.x)*t
+   if(Math.abs(dx)>width*.5+.01)continue
+   high=Math.max(high,streetPoint(m,t,dx).y)
+  }
+  return high===-Infinity?leg.pickup.y-s*24/288:high
+ }
+}
+
+function pickup(){
+ const group=new T.Group(),sign=badge()
+ group.name='Pickup · curb box'
+ sign.set('pickup','Pick up')
+ const base=new T.MeshBasicNodeMaterial({color:inks.pickup,transparent:true,opacity:.155,depthWrite:false,side:T.DoubleSide})
+ const {halfWidth:w,halfLength:l}=pickupZone
+ const field=new T.Mesh(new T.PlaneGeometry(2*w,2*l),base)
+ field.rotation.x=-Math.PI/2
+ field.position.y=.009
+ group.add(field)
+ const line=new T.MeshBasicNodeMaterial({color:inks.pickup,side:T.DoubleSide})
+ const fill=new T.BufferGeometry(),pts:number[]=[]
+ function stroke(x:number,z:number,w:number,d:number){
+  for(const [u,v] of [[0,0],[0,1],[1,1],[0,0],[1,1],[1,0]])pts.push(x+w*u,.018,z+d*v)
+ }
+ for(const k of [-1,1]){
+  for(const e of [-1,1]){
+   stroke(k*w,e*l,-k*.175,-e*1.29)
+   stroke(k*w,e*l,-k*1.41,-e*.175)
+  }
+  for(let j=-2;j<=2;j++)stroke(k*w,j*.781-.23,-k*.114,.46)
+ }
+ fill.setAttribute('position',new T.Float32BufferAttribute(pts,3))
+ group.add(new T.Mesh(fill,line))
+ return {group,sign}
+}
+export function createEndlessWayfinding(track:Track){
+ let last=-1,ground=grade(stage(0))
+ const guide=createWayfinding(track,(x,z)=>ground(x,z))
+ const root=guide.root
+ root.name='Downhill dispatch · corridor guidance'
+ const {group,sign}=pickup()
+ root.add(group,sign.mesh)
+ function apply(car:Car,hud:HUD){
+  const index=hud.stage??0
+  if(index!==last){
+   ground=grade(stage(index))
+   last=index
+  }
+  guide.apply(car,hud)
+  const marker=hud.targets.find(g=>g.type==='pickup')
+  group.visible=!!marker
+  if(!marker){sign.mesh.visible=false;return}
+  group.position.copy(marker.p)
+  const d=distance(car.p,marker.p)
+  faceSign(sign.mesh,marker.p,car,3.9+.047*d,Math.min(6.7,3.67+.063*d),T.MathUtils.smoothstep(d,2.2,6.4))
+ }
+ return {root,apply}
+}

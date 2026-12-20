@@ -29,7 +29,8 @@ export function yardRules(): Rules {
  return {initial:()=>({...hud}),traffic:()=>[],advance(car){
   hud.tick++
   if(car.wreck) hud.status='wrecked'
-  hud.message=car.airborne?'Q / E   Roll   ·   3   Trim':car.p.z>-78?'Jump ahead   ·   Crash lane right':'Brake before the barrier'
+  hud.message=car.airborne?'A / D   Roll   ·   3   Trim':car.p.z>-78?'Jump ahead   ·   Crash lane right':'Brake before the barrier'
   return {hud:{...hud}}
  }}
 }
+

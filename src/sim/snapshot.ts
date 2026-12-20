@@ -21,12 +21,12 @@ function canonical(v:unknown):string{
 export function snapshot(s:Simulation):Uint8Array{
   const wasm=s.world.takeSnapshot()
   const state={
-    schema:'vrake-physics-state-v1',profile,tick:s.tick,
-    track:{mode:s.track.mode,spawn:s.track.spawn,solids:s.track.solids},
+    schema:'vrake-physics-state-v1',profile,tick:s.tick,origin:s.origin,
+    track:{mode:s.track.mode,spawn:s.track.spawn,solids:[...s.solids.values()]},
     controller:{
       steer:s.steer,qualification:s.qualification,reverse:s.reverse,tools:s.tools,timer:s.timer,
       air:s.air,grounded:s.grounded,loss:s.loss,hull:s.hull,roof:s.roof,blocked:s.blocked??null,
-      wreck:s.wreck,rally:s.rally,
+      wreck:s.wreck,rally:s.rally,response:s.response,
     },
     cell:s.cell.handle,
     topology:{epoch:s.epoch,parts:s.parts.map(p=>({id:p.id,shape:p.shape.handle,body:p.body.handle})),

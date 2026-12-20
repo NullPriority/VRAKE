@@ -28,10 +28,11 @@ const tile=(mode:Mode,hint:string)=>`<button data-play="${mode}" class="vr-mode"
 const simple=(id:string,label:string)=>`<button data-go="${id}" class="vr-choice">${label}${icon('arrow')}</button>`
 const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-controller></span>
 <table><thead><tr><th>Action<th>Keyboard<th>Xbox<th>PlayStation</tr></thead><tbody>`+
-[['Steer / yaw','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air roll','Q E','LB RB','L1 R1'],['Kick','1','A','Cross'],['Clamp','2','B','Circle'],['Trim','3','Y','Triangle'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
-`</tbody></table><p>¹ Release and press again in the air. Arrow keys also work for driving. R restarts. G changes the local ghost.</p>
+[['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Kick','1','A','Cross'],['Clamp','2','B','Circle'],['Trim','3','Y','Triangle'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
+`</tbody></table><p>¹ Center or release at takeoff, then steer to roll. Give fresh pitch input in flight. Arrow keys also work for driving. R restarts. G changes the local ghost.</p>
 <p>Kick adds thrust. Clamp holds a grounded car to the road. Trim adds air control. A delivery refills all three.</p>
-<p>Taxi service is automatic. Stop inside the marked bay. If stuck, hold recovery to forfeit the fare and spend eight seconds.</p>
+<p>Stop in the pickup box and release the pedals. Pick a line downhill and stop at the violet gate. Each leg allows two serious mistakes. A third ends your shift. Hold recovery only in 90-second practice.</p>
+<p>Map zoom · Press + or − or tap D-pad up or down. Center the wheel on takeoff, then steer in the air to roll.</p>
 <p>Press P in a menu to save a replay. Press L to open a saved run.</p>
 <div data-options></div><button data-go="back" class="vr-choice">Back</button></div>`
 const time=(ticks:number)=>Math.floor(ticks/HZ/60)+':'+(ticks/HZ%60).toFixed(2).padStart(5,'0')
@@ -41,6 +42,7 @@ export class GameMenu{
  state:Screen='home'
  help=false
  mute=false
+ chatter=true
  mode:Mode='descent'
  private cursor:HTMLElement|null=null
  private latest:Snapshot|null=null
@@ -61,6 +63,10 @@ export class GameMenu{
    if(mode){this.calls.start(mode);return}
    switch(b.dataset.go){
     case 'watch': this.calls.watch();break
+    case 'watch-fare': this.calls.watch('fare');break
+    case 'practice': this.calls.practice();break
+    case 'voices': this.chatter=this.calls.voices();b.textContent='Riders · '+(this.chatter?'Voice + text':'Text only');break
+    case 'kit': location.assign('?kit');break
     case 'resume': this.calls.resume();break
     case 'again': this.calls.start(this.mode);break
     case 'home': this.calls.home();break
@@ -86,7 +92,8 @@ export class GameMenu{
  private options(){
   const parent=this.root.querySelector('[data-options]')!
   const old=this.cursor?.dataset.go
-  parent.innerHTML=`<button data-go="inverse">Invert pitch · ${this.input.inverse?'Yes':'No'}</button>
+  parent.innerHTML=`<button data-go="voices">Riders · ${this.chatter?'Voice + text':'Text only'}</button>
+   <button data-go="inverse">Invert pitch · ${this.input.inverse?'Yes':'No'}</button>
    <button data-go="dedicated">Pitch · ${this.input.dedicated?'I / K':'W / S'}</button>
    <button data-go="glyphs">Glyphs · ${this.input.glyphs}</button>`
   if(old)this.select(parent.querySelector('[data-go="'+old+'"]'))
@@ -124,10 +131,10 @@ export class GameMenu{
    this.root.innerHTML=`<div class="vr-stack">
    <div class="vr-eyebrow"><i></i>Null Priority <b>/</b> Tidebreak City</div>
    ${front?logo:'<h2 data-title></h2><p data-detail></p>'}
-   <div class="vr-selector">${front?tile('descent','Time trial · Local ghost')+tile('fare','90 seconds · Taxi shift')+tile('yard','Free drive · Stunt ramp'):
+   <div class="vr-selector">${front?tile('descent','Time trial · Local ghost')+tile('fare','Endless downhill · Two mistakes per leg')+tile('yard','Free drive · Stunt ramp'):
     (state==='pause'?simple('resume','Resume'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
-   ${nav}</div>
-   <div class="vr-footer"><span data-controller></span>${front?'<button data-go="watch"><i></i> Watch descent</button>':''}<span>Unranked practice</span></div>
+   ${nav}${front?'<button class="vr-practice" data-go="practice">Lowerworks · 90-second taxi practice '+icon('arrow')+'</button>':''}</div>
+   <div class="vr-footer"><span data-controller></span>${front?'<div class="vr-shows"><button data-go="watch"><i></i> Watch descent</button><button data-go="watch-fare"><i></i> Watch fares</button><button data-go="kit">Street kit ↗</button></div>':''}<span>Unranked practice</span></div>
    ${front?'<div class="vr-badge"><b>04</b><div>Strake S4<small>Sport sedan</small></div></div>':''}`
   }
   this.select(this.root.querySelector('button'))
@@ -145,6 +152,7 @@ export class GameMenu{
   if(this.help||this.state==='home'||!frame)return
   const {hud}=frame, loss=hud.status==='wrecked'||hud.status==='timeout'
   set('title',this.state==='pause'?'Paused':loss?(hud.status==='wrecked'?'Wrecked':'Time up'):this.mode==='fare'?'Shift over':'Finish')
-  set('detail',modeNames[this.mode]+'  /  '+(this.mode==='fare'?hud.score.toLocaleString()+' banked'+(loss?' · Pending fare lost':''):(loss?'DNF · ':'')+time(hud.tick)+(this.best!==null?' · Local best '+time(this.best):'')))
+  set('detail',modeNames[this.mode]+'  /  '+(this.mode==='fare'?hud.score.toLocaleString()+' banked · '+(hud.deliveries??0)+' delivered'+(loss?' · '+hud.message:''):(loss?'DNF · ':'')+time(hud.tick)+(this.best!==null?' · Local best '+time(this.best):'')))
  }
 }
+

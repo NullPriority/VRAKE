@@ -5,23 +5,23 @@ function dial(group:Group,label:string,start:number,min:number,max:number,step:n
 export const groups:Group[]=['Lighting','Materials','Atmosphere','Post','Camera','Quality']
 export const controls={
  exposure:dial('Lighting','Exposure EV',0,-1,1.5,.05,'Light stops, applied once before output'),
- azimuth:dial('Lighting','Sun bearing °',-50,-180,180,5,'Horizontal direction from the south'),
- elevation:dial('Lighting','Elevation °',27,12,80,1,'Height of sun over horizon'),
+ azimuth:dial('Lighting','Sun bearing °',151,-180,180,1,'Horizontal direction from the south'),
+ elevation:dial('Lighting','Elevation °',15,8,80,1,'Height of sun over horizon'),
  key:dial('Lighting','Sun ×',1,.2,2,.05,'Direct key strength'),
  fill:dial('Lighting','Environment ×',1,.25,2,.05,'Reflection and ambient fill'),
- warmth:dial('Lighting','Sun warmth',.39,-1,1,.05,'Cool blue through warm afternoon'),
+ warmth:dial('Lighting','Sun warmth',.56,-1,1,.02,'Cool blue through warm afternoon'),
  roughness:dial('Materials','Paint roughness',.32,.18,.65,.01,'Adjust highlight width on painted panels'),
  metal:dial('Materials','Body metal ×',1,.5,1.6,.05,'Response of body panels to reflections'),
  coat:dial('Materials','Clearcoat',.6,.02,1,.02,'Weight of the upper reflection layer'),
  glass:dial('Materials','Glass tint',.68,.52,.85,.01,'Tint on the car windows'),
  lamps:dial('Materials','Lamps ×',1,.45,2.5,.05,'Intensity of emissive lenses'),
- haze:dial('Atmosphere','Haze ×',1,.3,2,.05,'Marine fog density, 0.00156 per metre at 1×'),
- clouds:dial('Atmosphere','Cloud cover',.48,0,1,.02,'Marine cumulus density'),
+ haze:dial('Atmosphere','Haze ×',1,.3,2,.05,'Marine fog at 0.00146 per metre, varying with elevation'),
+ clouds:dial('Atmosphere','Cloud cover',.53,0,1,.01,'Density of cumulus and cirrus layers'),
  dust:dial('Atmosphere','Tire dust ×',1,0,1.5,.05,'Visual dust and smoke from loaded tires'),
- sky:dial('Atmosphere','Sky warmth',.24,0,1,.02,'Sky and haze tint'),
- bloom:dial('Post','Bloom strength',.15,0,.6,.01,'Zero intensity leaves the bloom pass running'),
- threshold:dial('Post','Threshold',1.3,.5,3,.05,'Minimum radiance for bloom'),
- radius:dial('Post','Bloom radius',.2,0,1,.05,'Blend toward wider highlights'),
+ sky:dial('Atmosphere','Sky warmth',.39,0,1,.01,'Sky and haze tint'),
+ bloom:dial('Post','Bloom strength',.16,0,.6,.01,'Controls bright surfaces and the sun halo. Zero leaves the bloom pass running'),
+ threshold:dial('Post','Threshold',1.55,.5,3,.05,'Minimum radiance for bloom'),
+ radius:dial('Post','Bloom radius',.26,0,1,.02,'Blend toward wider highlights'),
  saturation:dial('Post','Saturation',1.04,.6,1.45,.02,'Chroma relative to neutral'),
  contrast:dial('Post','Contrast',1.04,.8,1.25,.01,'Midtone contrast'),
  vignette:dial('Post','Vignette',.26,0,.8,.02,'Darken edges only'),
@@ -35,7 +35,7 @@ export const controls={
  scale:dial('Quality','Render scale',1,.67,1,.01,'Fraction of display resolution',true),
  dpr:dial('Quality','Pixel ratio cap',1.5,1,2,.25,'Upper bound for high DPI',true),
  effects:dial('Quality','Bloom scale',.5,.25,1,.25,'Resolution of glow buffers',true),
- shadows:dial('Quality','Shadow tier',2,1,3,1,'Shadow resolution 1536, 3072 or 4096 px',true),
+ shadows:dial('Quality','Shadow tier',2,1,3,1,'Higher tiers increase shadow resolution. High allows up to 4K.',true),
  particles:dial('Quality','Impact sparks',64,0,128,8,'Visible particles per burst on WebGPU'),
 }
 export type Key=keyof typeof controls
@@ -46,7 +46,8 @@ export const builtins:Record<string,Settings>=Object.freeze({
  'Tidebreak Daylight':daylight,
  'Performance':Object.freeze({...daylight,dpr:1,scale:.8,effects:.25,particles:24,shadows:1}),
  'High':Object.freeze({...daylight,dpr:2,effects:1,particles:128,shadows:3}),
- 'Apricot Hour':Object.freeze({...daylight,elevation:19,azimuth:58,sky:.78,warmth:.95,haze:1.25,exposure:.15,saturation:1.23})
+ 'Apricot Hour':Object.freeze({...daylight,elevation:12,azimuth:169,sky:.82,warmth:.98,haze:1.14,exposure:-.1,saturation:1.14,bloom:.21}),
+ 'Clear Noon':Object.freeze({...daylight,elevation:57,azimuth:-47,sky:.09,warmth:.06,haze:.83,clouds:.28,exposure:-.15,bloom:.09})
 })
 const version={schemaVersion:2,profileVersion:1,renderProfileVersion:'tidebreak-2',three:'0.187.0'}
 const newKeys=new Set<Key>(['occlusion','rush','clouds','dust'])

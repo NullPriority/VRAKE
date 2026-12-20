@@ -1,0 +1,109 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {HZ,neutral,type Car,type V} from '../../src/contracts'
+import {Endless} from '../../src/modes/endless'
+import {serviceTicks} from '../../src/modes/service'
+import {dwellTicks} from '../../src/modes/fare'
+import {createEndlessTrack} from '../../src/world'
+import {stage} from '../../src/world/endless'
+import {orient,v} from '../../src/world/streets'
+import {createPhysics} from '../../src/sim'
+import {Run} from '../../src/run'
+
+const data=createEndlessTrack()
+const first=stage(0)
+const parts=data.solids.filter(o=>o.family==='rail')
+const active=v(0,90,-13)
+const at=(p:V,hit=false):Car=>({
+  p,q:orient(0),speed:0,v:v(0,0,0),omega:v(0,0,0),damage:[0,0,0,0],severity:0,airborne:false,roof:false,reverse:false,
+  wreck:false,broken:[],tools:{kick:true,clamp:true,trim:true},
+  impacts:hit?parts.slice(0,3).map(s=>({id:s.id,speed:8,impulse:1000,direct:true,point:p})):[],
+  wheels:Array.from({length:4},()=>({center:p,contact:true,load:3000,steer:0,spin:0,failed:false}))
+})
+function advance(f:Endless,p:V,n:number,hit=false){
+  let h=f.initial()
+  for(let i=0;i<n;i++)h=f.advance(at(p,hit),neutral()).hud
+  return h
+}
+const board=(f:Endless)=>advance(f,first.pickup,dwellTicks+serviceTicks)
+
+test('Endless uses the actual curb, holds still and starts the fare only after seating',async()=>{
+  const sim=await createPhysics(data)
+  const f=new Endless(data),run=new Run(data,sim,f)
+  try{
+    for(let i=0;i<dwellTicks;i++)run.step(neutral())
+    const h=run.frame.hud
+    assert.equal(h.service?.phase,'boarding')
+    assert.equal(h.service.side,1)
+    assert.deepEqual(h.service.path[0],first.curb)
+    assert.ok(h.service.path.at(-1)!.x>1.28)
+    for(let i=0;i<serviceTicks-1;i++)run.step({...neutral(),throttle:1,kick:true})
+    assert.ok(run.frame.car.tools.kick)
+    assert.equal(run.frame.hud.fareTicks,0)
+    assert.ok(Math.hypot(run.frame.car.p.x,run.frame.car.p.z)<.2)
+    run.step(neutral())
+    assert.equal(run.frame.hud.passenger,'Nori')
+    assert.equal(run.frame.hud.legTicks,run.frame.hud.legTotal)
+    assert.equal(run.frame.hud.fareTicks,(first.rideSeconds+6)*HZ)
+    assert.equal(run.frame.hud.routes?.length,3)
+  }finally{run.dispose()}
+})
+test('Separate delivery and pickup clocks start after their own door sequence',()=>{
+  const f=new Endless(data)
+  board(f)
+  const delivered=advance(f,first.drop,dwellTicks)
+  assert.equal(delivered.deliveries,1)
+  assert.equal(delivered.stage,0)
+  assert.equal(delivered.service?.phase,'alighting')
+  assert.ok(delivered.score>first.base)
+  const next=advance(f,first.drop,serviceTicks)
+  assert.equal(next.stage,1)
+  assert.equal(next.legTicks,next.legTotal)
+  assert.equal(next.legTicks,Math.round((first.nextSeconds+2.7)*HZ))
+  assert.equal(next.targets[0].type,'pickup')
+  const missed=advance(f,first.drop,next.legTicks!)
+  assert.equal(missed.status,'timeout')
+  assert.equal(missed.score,delivered.score)
+  assert.equal(missed.pending,0)
+  assert.deepEqual(f.advance(at(first.drop),neutral()).hud,missed)
+})
+test('Multiple contacts in one crash count once, third independent incident fails the leg',()=>{
+  const f=new Endless(data)
+  board(f)
+  assert.equal(advance(f,active,35,true).mistakes,1)
+  advance(f,active,HZ*2)
+  assert.equal(advance(f,active,2,true).mistakes,2)
+  advance(f,active,HZ*2)
+  const out=advance(f,active,1,true)
+  assert.equal(out.mistakes,3)
+  assert.equal(out.status,'timeout')
+  assert.equal(out.legTicks,0)
+  assert.equal(out.pending,0)
+})
+test('A completed leg clears incident counts. Wreck takes priority over the same-tick delivery.',()=>{
+  const f=new Endless(data)
+  board(f)
+  advance(f,active,1,true)
+  advance(f,first.drop,dwellTicks)
+  const next=advance(f,first.drop,serviceTicks)
+  assert.equal(next.mistakes,0)
+  const second=stage(1)
+  const ride=advance(f,second.pickup,dwellTicks+serviceTicks)
+  assert.equal(ride.passenger,'Kei')
+  advance(f,second.drop,dwellTicks-1)
+  const wreck=f.advance({...at(second.drop),wreck:true},neutral())
+  assert.ok(!wreck.refill)
+  assert.equal(wreck.hud.status,'wrecked')
+  assert.equal(wreck.hud.score,next.score)
+  assert.equal(wreck.hud.pending,0)
+})
+test('Missing a loaded deadline never creates a new offer or salvages pending tips',()=>{
+  const f=new Endless(data)
+  const start=board(f)
+  const out=advance(f,active,start.fareTicks)
+  assert.equal(out.status,'timeout')
+  assert.equal(out.targets.length,0)
+  assert.equal(out.score,0)
+  assert.equal(out.pending,0)
+  assert.equal(out.deliveries,0)
+})

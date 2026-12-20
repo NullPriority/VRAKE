@@ -1,25 +1,34 @@
-import type {ReplyFrame,RequestFrame} from './contracts'
+import {neutral,type ReplyFrame,type RequestFrame} from './contracts'
 import {Run} from './run'
 import {decode,encode} from './codec'
 let current:Run|undefined
+let warmed=false
 const send=(reply:ReplyFrame)=>self.postMessage(reply)
 self.onmessage=async({data}:MessageEvent<RequestFrame>)=>{
  try{
   const cost:number[]=[]
   if(data.type==='start'){
    current?.dispose()
-   current=await Run.start(data.mode,data.lane)
+   if(!warmed){
+    // Rapier initializes query structures and compiles lazy paths on the first
+    // solve. Do that in a disposable world, leaving the attempt at tick zero.
+    const warm=await Run.start(data.mode,data.lane,data.endless)
+    try{for(let i=0;i<3;i++)warm.step(neutral())}finally{warm.dispose()}
+    warmed=true
+   }
+   current=await Run.start(data.mode,data.lane,data.endless)
   }else if(current){
    const a=decode(encode(data.a))
-   const impacts=[]
+   const history=[]
    for(let i=0;i<data.count && current.frame.hud.status==='driving';i++){
     const t=performance.now()
     const frame=current.step(data.sequence?decode(encode(data.sequence[i])):a)
-    impacts.push(...frame.car.impacts)
+    if(i<data.count-1&&data.count<=16)history.push(frame)
     cost.push(performance.now()-t)
     a.kick=a.clamp=a.trim=false
    }
-   send({type:'frame',cost,frame:{...current.frame,car:{...current.frame.car,impacts}}})
+   if(history.at(-1)===current.frame)history.pop()
+   send({type:'frame',cost,frame:current.frame,history})
    return
   }
   if(current)send({type:'frame',cost,frame:current.frame})
