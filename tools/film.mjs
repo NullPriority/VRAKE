@@ -87,7 +87,8 @@ try{
  for(;;){
   const f=await page.evaluate(()=>{
    const {car:c,hud:h,traffic}=window.vrake.frame()
-   return {time:Date.now(),t:h.tick,status:h.status,speed:c.speed,mph:c.speed*3600/1609.344,p:c.p,q:c.q,score:h.score,progress:h.progress,message:h.message,air:c.airborne,contact:c.wheels.filter(w=>w.contact).length,loads:c.wheels.map(w=>Math.round(w.load)),surfaces:c.wheels.map(w=>w.surface),drift:c.drift,damage:c.damage,detached:c.detached?.length||0,vehicles:traffic.map(a=>[a.id,a.p.x,a.p.y,a.p.z])}
+   const {camera,speedEffect}=window.vrake.stats().render
+   return {time:Date.now(),t:h.tick,status:h.status,speed:c.speed,mph:c.speed*3600/1609.344,p:c.p,q:c.q,score:h.score,progress:h.progress,message:h.message,air:c.airborne,contact:c.wheels.filter(w=>w.contact).length,loads:c.wheels.map(w=>Math.round(w.load)),surfaces:c.wheels.map(w=>w.surface),drift:c.drift,damage:c.damage,detached:c.detached?.length||0,vehicles:traffic.map(a=>[a.id,a.p.x,a.p.y,a.p.z]),stage:h.stage,choice:h.choice,pending:h.pending,credit:h.credit,flow:c.flowBoost,landing:c.landing,camera,speedEffect}
   })
   series.push(f)
   if(Math.floor(f.t/1200)>msg){msg=Math.floor(f.t/1200);console.log(f.t,f.message,received,count)}

@@ -143,6 +143,41 @@ test('Right stick orbits continuously past 360°, pauses, then recentres via the
  }
 })
 
+test('A descending flight raises the boom, compresses on contact and pushes FOV on a clean exit',()=>{
+ const {car,chase,camera,track}=rig(false)
+ chase.track({...track,showcase:false,mode:'fare',endless:true,cinematic:true})
+ let high=0,swing=0,impact=0,peak=0,rest=0
+ for(let i=0;i<260;i++){
+  car.airborne=i>=30&&i<155
+  car.p.z-=.48
+  car.v.y=car.airborne?3.3-(i-30)*9.81/60:0
+  car.p.y+=car.v.y/60
+  car.flowBoost=i>=162&&i<189?{kind:'landing',strength:1-(i-162)/27}:undefined
+  chase.show(car,1/60,daylight,false,2*i)
+  if(i===28)rest=camera.fov
+  if(car.airborne){
+   high=Math.max(high,camera.position.y-car.p.y)
+   swing=Math.max(swing,Math.abs(camera.position.x-car.p.x))
+  }
+  if(i>160)peak=Math.max(peak,camera.fov)
+  impact=Math.max(impact,chase.info().landing)
+  const center=new Vector3(car.p.x,car.p.y+.62,car.p.z).project(camera)
+  assert(Math.abs(center.x)<.6&&Math.abs(center.y)<.8)
+ }
+ assert(high>4.6&&swing>2.8&&impact>.8&&peak>rest+3)
+ assert(Math.abs(camera.fov-rest)<.3&&chase.info().drop<.01)
+})
+
+test('Stick release starts returning to chase within a tenth of a second',()=>{
+ const {car,chase}=rig(false)
+ for(let i=0;i<38;i++)chase.show(car,1/60,daylight,false,i,undefined,{x:.8,y:.3})
+ const away=Math.abs(chase.orbit.yaw)
+ for(let i=38;i<45;i++)chase.show(car,1/60,daylight,false,i,undefined,{x:0,y:0})
+ assert(away>1&&Math.abs(chase.orbit.yaw)<away-.1)
+ for(let i=45;i<115;i++)chase.show(car,1/60,daylight,false,i,undefined,{x:0,y:0})
+ assert(Math.abs(chase.orbit.yaw)<.003&&Math.abs(chase.orbit.pitch)<.003)
+})
+
 test('Orbit responds to a tall barrier and a fresh run clears the previous offset',()=>{
  const {camera,chase,car,track}=rig(false)
  track.solids.push({id:'tower',kind:'wall',size:{x:.4,y:10,z:10},p:{x:-3,y:5,z:0},q:new Quaternion()})

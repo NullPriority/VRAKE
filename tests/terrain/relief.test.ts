@@ -1,11 +1,45 @@
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {at,buildStreets} from '../../src/world/streets'
-import {stage} from '../../src/world/endless'
+import {stage,streetPoint} from '../../src/world/endless'
+import {joins} from '../../src/art/world/endless/joins'
 import {islandHeight,uplandHeight} from '../../src/scenery/headlands'
 import {lotsAt} from '../../src/scenery/endless'
 import {Formation} from '../../src/scenery/relief/stone'
 import {ranges} from '../../src/scenery/relief/field'
+
+test('Road shading and both guard rails meet across station and render batch seams',()=>{
+ let samples=0,maxLateral=0
+ for(let i=0;i<8;i++){
+  const leg=stage(i,163*i-510),profiles=joins(leg)
+  for(const [j,m] of leg.pieces.entries()){
+   const next=leg.pieces[j+1]
+   if(!next||next.branch!==m.branch||next.kind==='launch'&&m.kind!=='launch'||
+    m.endStation!==next.station||next.shortcut!==m.shortcut)continue
+   const a=profiles.get(m)!,b=profiles.get(next)!
+   for(const u of [0,.25,.5,.75,1]){
+    const left:number[]=[],right:number[]=[]
+    a.normal(u,1,left)
+    b.normal(u,0,right)
+    assert(left.every((x,k)=>Math.abs(x-right[k])<1e-9))
+    samples++
+   }
+   for(const side of [-1,1]){
+    const start=a.edge(side),end=b.edge(side)
+    for(const d of [-.17,.17]){
+     const p=start.points(1)(d,1.21),q=end.points(0)(d,1.21)
+     assert(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<1e-9)
+    }
+    for(const f of [.25,.5,.75]){
+     const physical=streetPoint(m,f,side*(m.widthA+(m.widthB-m.widthA)*f)*.5)
+     maxLateral=Math.max(maxLateral,Math.abs(start.points(f)(0,0).x-physical.x))
+    }
+   }
+  }
+ }
+ assert(samples>16000&&maxLateral<=.095)
+ console.log('Matched normals and maximum cosmetic rail smoothing offset (m)',samples,maxLateral)
+})
 
 test('Land does not intrude on the 14 m descent envelope',()=>{
  const t=buildStreets('descent')
@@ -39,11 +73,11 @@ test('Finite rock triangles and world-space height query share the waterline',()
  }
 })
 
-test('Staged shop rows avoid all three branches through split, jump and merge',()=>{
+test('Staged shop rows avoid every road and grass chord through translated junctions and independent stops',()=>{
  let slots=0
  for(let i=0;i<32;i++){
-  const t=stage(i)
-  for(let row=0;row<20;row++){
+  const t=stage(i,(i-13)*164)
+  for(let row=0;row<56;row++){
    const s=-14+16.56*row
    for(const lot of lotsAt(t,s)){
     slots++
@@ -60,5 +94,5 @@ test('Staged shop rows avoid all three branches through split, jump and merge',(
   }
  }
  console.log('Screened lot spans over 32 stages',slots)
- assert(slots>=1000)
+ assert(slots>=5000)
 })

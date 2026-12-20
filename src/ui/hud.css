@@ -142,7 +142,19 @@
 .vr-tools{gap:1.45em}
 .vr-tool{display:flex;position:relative;align-items:center;gap:.58em;white-space:nowrap}
 .vr-tool+.vr-tool::before{position:absolute;content:"";width:1px;left:-.78em;height:1.55em;background:#fff6;transform:skew(-12deg)}
-.vr-tool kbd{display:grid;place-items:center;font:700 .9em/1 Barlow,system-ui;border:1px solid #fff9;color:var(--paper);width:1.55em;height:1.55em;border-radius:.22em;box-shadow:0 1px 3px #0004;background:#0718235e}
+.vr-tool kbd,.vr-thrust kbd{display:grid;place-items:center;font:700 .9em/1 Barlow,system-ui;border:1px solid #fff9;color:var(--paper);width:1.55em;height:1.55em;border-radius:.22em;box-shadow:0 1px 3px #0004;background:#0718235e}
+.vr-thrust{display:flex;align-items:center;gap:.65em;padding:.38em 1.15em .38em .94em;background:#061c2ade;clip-path:polygon(.48em 0,100% 0,calc(100% - .48em) 100%,0 100%);color:var(--sea)}
+.vr-thrust b,.vr-credit strong{font:italic 800 1.4em/1 var(--face);text-transform:uppercase;color:var(--paper)}
+.vr-thrust[data-state=active]{color:#ffaf59}
+.vr-thrust[data-state=charging]{color:#c7dfe9}
+.vr-tank{width:8em;height:.66em;transform:skewX(-22deg);background:#85a1b36b;mask-image:repeating-linear-gradient(90deg,black 0 calc(10% - 2px),transparent calc(10% - 2px) 10%)}
+.vr-tank i{display:block;width:100%;height:100%;background:currentColor;transform-origin:left}
+.vr-thrust span{font-size:.78em;letter-spacing:.08em;text-transform:uppercase}
+.vr-skill-total{display:flex;align-items:center;gap:.82em;margin-top:.56em;font-size:.85em;letter-spacing:.085em;text-transform:uppercase}
+.vr-skill-total b{font:italic 800 1.67em/1 var(--face);color:var(--sea)}
+.vr-credit{display:flex;align-items:center;gap:.65em;padding:.33em .95em .4em .72em;background:#061b29ed;border-left:.25em solid var(--sea);text-transform:uppercase;text-align:left;letter-spacing:.05em;max-width:min(25em,30vw);line-height:1.22}
+.vr-credit span{overflow-wrap:anywhere;text-wrap:balance}
+.vr-credit strong{font-size:1.72em;color:var(--sea);letter-spacing:.01em}
 .vr-tool b{display:block;font:italic 800 1.18em/1 var(--face);letter-spacing:.04em;text-transform:uppercase}
 .vr-tool small{display:block;color:var(--sea);font-size:.72em;margin-top:.16em}
 .vr-tool svg{width:1.07em;height:1.07em;color:var(--accent);filter:drop-shadow(0 1px 2px #07121b8c)}
@@ -213,8 +225,15 @@
 .vr-hud[data-mode=fare] .vr-map-label{position:static;background:#041524ed}
 .vr-hud[data-mode=fare] .vr-map-label span+span{margin-left:auto;color:#f5edd5}
 .vr-hud.vr-downhill .vr-map canvas{aspect-ratio:240/188;clip-path:none}
-.vr-hud.vr-downhill .vr-map{width:17.5em}
+.vr-hud.vr-downhill .vr-map{width:19.2em}
 .vr-downhill .vr-routes{padding-top:.12em}
+.vr-downhill .vr-committed .vr-route[aria-current=false]{display:none}
+.vr-downhill .vr-route[aria-current=true][data-risk=fast]{background:#b82033;color:white}
+.vr-downhill .vr-route[aria-current=false][data-risk=fast] :is(svg,strong){color:#ff8085}
+.vr-downhill .vr-route[aria-current=false][data-risk=safe] :is(svg,strong){color:#76c9ff}
+.vr-downhill .vr-option i{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vr-downhill .vr-summary span{font-weight:700}
+.vr-downhill .vr-waypoint .vr-sign strong{max-width:10.5em}
 .vr-routes{padding-top:.28em;overflow:hidden;max-height:13em}
 .vr-routes.vr-arriving{max-height:0;opacity:0}
 @media(prefers-reduced-motion:no-preference){
@@ -288,6 +307,9 @@
  .vr-hud.vr-downhill .vr-map{width:13em}
  .vr-downhill .vr-route-label{display:none}
  .vr-downhill .vr-map-label{font-size:.72em}
+ .vr-downhill .vr-option i{display:none}
+ .vr-credit{font-size:.82em}
+ .vr-credit:not([hidden])+.vr-repair:not(.vr-fixed){display:none}
 }
 @media(max-width:620px){
  .vr-hud[data-mode=fare] .vr-map{bottom:6.6em;width:13.7em}
@@ -299,5 +321,10 @@
  .vr-guidance{font-size:.9em;padding:.48em .5em;gap:.45em}
  .vr-guidance svg{display:none}
  .vr-hud[data-mode=fare] .vr-note{max-width:100%}
+ .vr-tank{width:5em}
+ .vr-downhill .vr-option i{display:none}
+ .vr-credit{font-size:.9em;max-width:44vw;letter-spacing:.015em}
+ .vr-credit strong{font-size:1.5em}
+ .vr-skill-total{font-size:.8em}
 }
 .vr-showcase .vr-hud :is(.vr-corner,.vr-map,.vr-center,.vr-drift){display:none}

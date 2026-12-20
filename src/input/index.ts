@@ -284,5 +284,10 @@ export class Adapter{
   this.edges.clear()
   return a
  }
- poll(dt:number,f:Snapshot|null){return this.sample(dt,!!f?.car.airborne)}
+ poll(dt:number,f:Snapshot|null){
+  const a=this.sample(dt,!!f?.car.airborne)
+  // Legacy lab/practice recordings retain their original three buttons.
+  if(f?.hud.endless||f?.mode==='descent')a.clamp=a.trim=false
+  return a
+ }
 }

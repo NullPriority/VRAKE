@@ -4,8 +4,7 @@ import {createTrack,createEndlessTrack} from '../../src/world'
 import {distance} from '../../src/world/streets'
 import {setupFlow,flowTargets} from '../../src/flow'
 
-// Park the test car and sample undisturbed controller tracking. Each index
-// loads two adjacent districts. Use -1 to inspect the complete Descent.
+// Park the test car and sample the active district. Use -1 for Descent.
 const seed=Number(process.env.SEED||42)
 for(const index of (process.argv.slice(2).length?process.argv.slice(2):['-1','0','2','4','6']).map(Number)){
  const track=index<0?createTrack('descent'):createEndlessTrack(index)

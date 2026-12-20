@@ -1,10 +1,13 @@
 import R from '@dimforge/rapier3d-deterministic-compat'
-import type {Car,Quat,V} from '../contracts'
-import {dot,rotate,invert,unit,vec} from './math'
+import type {Actions,Car,Quat,V} from '../contracts'
+import {dot,rotate,invert,unit,vec,norm,sub,scale} from './math'
 import {group,type Rail} from './rail'
+import {profile} from './profile'
 
 const degrees=180/Math.PI
 const up=vec(0,1,0)
+const tune=profile.course
+const tangent=(x:V,n:V)=>sub(x,scale(n,dot(x,n)))
 const slope=(s:V,q:Quat)=>{
  const local=rotate(invert(q),s)
  return {pitch:Math.asin(Math.max(-1,Math.min(1,local.z)))*degrees,bank:Math.atan2(local.x,local.y)*degrees}
@@ -23,6 +26,56 @@ export class Flight {
  normal?:V
  prediction=up
  lastClean=-1000
+ charge=1
+ turfTime=0
+ skim=0
+ surge=0
+ scrub=0
+ pitchHeld=0
+ yawHeld=0
+ flip=false
+ yawControl=false
+ aligned=false
+ flowBoost?:Car['flowBoost']
+
+ // The first third of a second of full pitch is still fine adjustment.
+ // A longer press opens up the torque range. Release brakes rotation,
+ // independent of where the car is pointing. Yaw follows the same idea.
+ controls(a:Actions,airborne:boolean){
+   if(!airborne){
+     this.pitchHeld=this.yawHeld=0
+     this.flip=this.yawControl=false
+     return
+   }
+   this.pitchHeld=Math.abs(a.pitch)>.78?this.pitchHeld+1:0
+   this.yawHeld=a.steer?this.yawHeld+1:0
+   if(this.pitchHeld>36)this.flip=true
+   if(a.steer)this.yawControl=true
+ }
+ get yawRate(){return .85+(tune.yawRate-.85)*Math.min(1,Math.max(0,(this.yawHeld-14)/36))}
+
+ finish(a:Actions,tick:number,kick:number,drift:number,speed:number,road:boolean){
+   this.flowBoost=undefined
+   if(this.surge>0)this.surge--
+   if(this.scrub>0)this.scrub--
+   if(this.landing?.tick===tick){
+     if(this.landing.grade==='Clean'&&road&&speed>8){
+       this.surge=tune.landingTicks
+       this.charge+=tune.skillCredit
+     }else if(this.landing.grade!=='Clean'){
+       this.scrub=tune.dragTicks
+     }
+   }
+   if(drift===1&&road)this.charge+=tune.skillCredit
+   if(!kick&&road&&speed>9&&!a.handbrake)this.charge+=1/tune.rechargeTicks
+   this.charge=Math.min(1,this.charge)
+   // A brief unloading of the springs can interrupt traction, but the
+   // same pulse continues to expire. A new jump or braking ends it.
+   if(this.free>12||a.handbrake||a.brake>=.1)this.surge=0
+   if(kick)this.flowBoost={kind:'boost',strength:kick/profile.tools.kick}
+   else if(this.surge)this.flowBoost={kind:'landing',strength:this.surge/tune.landingTicks}
+   else if(drift&&a.throttle&&road)this.flowBoost={kind:'drift',strength:drift*a.throttle}
+ }
  private predict(w:R.World,p:V,vel:V){
   let t=Math.max(.12,Math.min(3.4,.35+vel.y*.15))
   let n=up
@@ -37,7 +90,7 @@ export class Flight {
   }
   this.prediction=n
  }
- update(w:R.World,p:V,q:Quat,v:V,rails:Rail[],airborne:boolean,shell:boolean,tick:number,speed:number){
+ update(w:R.World,p:V,q:Quat,v:V,rails:Rail[],airborne:boolean,shell:boolean,tick:number,speed:number,course=false){
   if(airborne){
    this.first=-1;this.planted=0
    this.free++
@@ -46,10 +99,18 @@ export class Flight {
    return
   }
   this.airAim=undefined
-  if(this.free>=36){
+  // A suspension rebound is part of the same landing, so it cannot
+  // upgrade a missed landing or grant another pulse on the next touch.
+  if(this.free>=36&&(!course||!this.landing||tick-this.free-this.landing.tick>=24)){
    this.first=tick;this.worst=speed;this.planted=0
    const n=unit(this.normal??this.prediction)
    this.angle=degrees*Math.acos(Math.max(-1,Math.min(1,dot(rotate(q,up),n))))
+   if(course){
+     // Compare heading to actual travel in the receiver plane. A steep
+     // approach can still align with a bank, a sideways skid cannot.
+     const heading=unit(tangent(rotate(q,vec(0,0,-1)),n)),travel=tangent(v,n)
+     this.aligned=!!this.normal&&norm(travel)>8&&dot(heading,unit(travel))>Math.cos(14/degrees)
+   }
   }
   this.free=0
   if(this.first<0)return
@@ -58,7 +119,7 @@ export class Flight {
   const stable=load>=3&&!shell
   this.planted=stable?this.planted+1:0
   if(this.planted>=6||tick-this.first>=16||shell){
-   const grade=this.planted>=6&&this.angle<=8&&this.worst<=14?'Clean':stable&&this.angle<=23?'Rough':'Hard'
+   const grade=this.planted>=6&&this.angle<=8&&this.worst<=14&&(!course||this.aligned)?'Clean':stable&&this.angle<=23?'Rough':'Hard'
    this.landing={tick,angle:this.angle,grade}
    if(grade==='Clean')this.lastClean=tick
    this.first=-1

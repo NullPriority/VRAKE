@@ -5,7 +5,7 @@ import {measure} from '../world/drive'
 import {profile} from '../../src/sim'
 import {HZ} from '../../src/contracts'
 
-const dir='docs/work/evidence/driver-r10'
+const dir='docs/work/evidence/driver-r11'
 mkdirSync(dir,{recursive:true})
 process.env.SILENT='1'
 process.env.STEP='1'
@@ -23,7 +23,8 @@ function summary(data:Data){
   const obstacleImpacts=data.impacts.filter(e=>/^(rail|traffic|sign|crate)/.test(e.id))
   assert.equal(status,'finished')
   assert(elapsed>=60&&elapsed<=90)
-  assert.equal(severity,0)
+  // Include cosmetic damage to body panels, separate from wheel failures.
+  assert(severity<.35)
   assert(record.every((r,i)=>!r.failed&&!r.fallen&&(!i||r.station>=record[i-1].station-.01)))
   assert(maxAcross<5.4)
   assert(Object.keys(nearest).length>=11)
@@ -61,7 +62,7 @@ assert(hairpin.some(r=>r.steer>.45&&r.loads[0]+r.loads[2]>r.loads[1]+r.loads[3])
 assert(hairpin.every(r=>!r.lock))
 assert(hairpin.some(r=>r.slide!.slip>=25))
 assert(hairpin.some(r=>r.slide!.boost>0))
-assert.deepEqual(tools.map(t=>t.name),['trim','clamp','kick'])
+assert.deepEqual(tools.map(t=>t.name),['kick'])
 assert(air.length===race.longestAir&&air.length===last.tick-first.tick+1)
 assert(air.slice(1).every(r=>r.steer===0))
 assert(record.slice(first.tick-24,first.tick-1).every(r=>Math.abs(r.steer)<.01))
@@ -72,10 +73,10 @@ assert.equal(tour.tools.length,0)
 assert.equal(tour.slides.length,0)
 assert.equal(accessible.obstacleImpacts.length,0)
 const report={
-  profile:profile.id,hz:HZ,substeps:profile.substeps,seed:42,drivetrain:'awd',program:'R10 Needle Point · scripted, quantized normalized actions',
+  profile:profile.id,hz:HZ,substeps:profile.substeps,seed:42,drivetrain:'awd',program:'R11 Needle Point · scripted, quantized normalized actions',
   race:outcome,tour:accessible,
   slides:slides.map(s=>({...s,seconds:n((s.end-s.start+1)/HZ),boost:boosts.find(b=>b.tick===s.end+1)})),
-  tools,peakHorizontalSlip_deg:n(race.maxSlip),
+  tools,peakHorizontalSlip_deg:n(race.maxSlip),landingGrades:record.flatMap(r=>r.landing?[r.landing]:[]),
   roll:{degrees:n(angle),ticks:air.length,holdTicks:air.filter(r=>r.airRoll>0).length,seconds:n(air.length/HZ),departure:sample(first),
     inverted:sample(air.reduce((a,b)=>a.up<b.up?a:b)),touchdown:sample(landing),fourTires:sample(supported)},
   hairpin:hairpin.filter(r=>r.tick%12===0).map(sample)

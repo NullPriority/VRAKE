@@ -81,6 +81,8 @@ try{
  await page.locator('[data-go=ramp]').click()
  assert.deepEqual(await page.evaluate(()=>window.calls),['descent',['rwd',0],['crash',false],['crash',true]])
  await page.locator('[data-go=controls]').click()
+ assert.match(await page.locator('.vr-instructions').textContent(),/Boost/)
+ assert.doesNotMatch(await page.locator('.vr-instructions').textContent(),/Trim|Clamp/)
  await press('Escape')
  for(const [width,height] of [[1920,1080],[1280,720],[1024,768],[844,390],[390,844]]){
   await page.setViewportSize({width,height})
@@ -94,25 +96,43 @@ try{
  await page.evaluate(async()=>{
   const {DrivingHud}=await import('/src/ui/hud.ts')
   const {stage}=await import('/src/world/endless.ts')
-  const course=stage(2)
-  const approach=course.pieces.find(m=>m.branch==='stunt'&&m.station>=94)
-  const takeoff=course.pieces.find(m=>m.kind==='launch')
+  const course=stage(2,196)
+  const approach=course.pieces.find(m=>m.branch==='stunt'&&m.station>=162)
+  const takeoff=course.pieces.find(m=>m.kind==='launch'&&m.branch==='stunt')
+  const stunt=course.routes.find(r=>r.risk==='stunt')
   const hud=new DrivingHud(document.querySelector('main'))
   menu.screen('driving','fare',null)
   hud.track({mode:'fare',endless:true,solids:[]})
   hud.visible(true)
   let tick=400
   window.draw=(car={},state={},family='Keyboard',controls={})=>hud.update({
-   mode:'fare',traffic:[],
-   hud:{status:'driving',tick:++tick,targets:[{type:'drop',label:course.title,p:course.drop}],
+   mode:state.mode??'fare',traffic:[],
+   hud:{status:'driving',tick:++tick,targets:[{type:'drop',label:stunt.title,p:stunt.destination}],stageX:196,locked:true,
     passenger:'Kei',score:1240,pending:820,tips:40,base:600,bonus:180,deliveries:2,stage:2,legTicks:1680,legTotal:3120,
     endless:true,message:'Drive to '+course.title,dwell:0,recovery:0,
-    routes:course.routes,choice:course.routes[2].id,guide:takeoff.a,...state},
+    routes:course.routes,choice:stunt.id,guide:takeoff.a,...state},
    car:{p:approach.a,q:{x:0,y:0,z:0,w:1},v:{x:0,y:0,z:-23},speed:23,
     wheels:Array.from({length:4},()=>({contact:!car.airborne,steer:0})),damage:[0,0,0,0],
     sections:[0,.4,0,0,.84,0,.11,0,0,0,0,0,0,.25,.42,.01,.68,0,.75],drivetrain:'rwd',
     broken:[],tools:{kick:true,clamp:true,trim:true},...car}
   },family,null,{gear:3,rpm:5200},controls)
+  window.offer=(risk='fast')=>{
+   const route=course.routes.find(r=>r.risk===risk)
+   window.draw({p:course.pickup,boostCharge:1,sections:[]},{locked:false,targets:[{type:'drop',p:route.destination,label:route.title}],
+    choice:route.id,guide:route.via[6],message:'Choose your destination'})
+   return route.title
+  }
+  window.connect=()=>{
+   window.draw({p:stunt.connector[2],sections:[]},{stage:3,stageX:stunt.nextPickup.x,connector:stunt.connector,locked:false,
+    choice:undefined,passenger:undefined,routes:undefined,guide:stunt.connector[5],targets:[{type:'pickup',label:'Mina',p:stunt.nextPickup}]})
+  }
+  window.descent=()=>{
+   hud.track({mode:'descent',solids:[]})
+   window.draw({sections:[],boostCharge:.4,tools:{kick:false}},{
+    tick:1100,mode:'descent',endless:false,subtitle:'',passenger:undefined,routes:undefined,score:823,
+    credit:{tick:1080,label:'Roll + Air + Flush',points:371},targets:[],progress:.41
+   },'Xbox')
+  }
   window.draw({airborne:true,airAim:{pitch:-12,bank:17}})
   return document.fonts.ready.then(()=>true)
  })
@@ -124,7 +144,18 @@ try{
  assert.match(await label('pitch'),/W +Nose down 12°/)
  assert.match(await label('bank'),/D +Roll right 17°/)
  assert.match(await label('repair'),/1 delivery/)
+ assert.equal(await page.locator('.vr-tools').isVisible(),false)
+ assert.equal(await label('boostKey'),'1')
+ assert.equal(await label('boostStatus'),'Ready')
+ assert.equal(await page.locator('.vr-route:visible').count(),1)
  await shot('approach')
+ for(const risk of ['safe','stunt','fast']){
+  const goal=await page.evaluate(risk=>window.offer(risk),risk)
+  assert.equal(await label('title'),goal)
+  assert.equal(await page.locator('.vr-route[aria-current=true]').getAttribute('data-risk'),risk)
+ }
+ assert.equal(await page.locator('.vr-route:visible').count(),3)
+ await shot('selection')
  for(const [width,height] of [[1920,1080],[1280,720],[1024,576],[844,390],[390,844]]){
   await page.setViewportSize({width,height})
   const collisions=await page.evaluate(()=>{
@@ -142,9 +173,20 @@ try{
   assert.deepEqual(collisions,[],'overlap at '+width+'×'+height+' '+collisions.join())
  }
  await page.setViewportSize({width:1280,height:720})
- await page.evaluate(()=>window.draw())
- assert.match(await label('caution'),/Aim 50–55 mph +· +Bank left/)
+ await page.evaluate(()=>window.draw({boostCharge:.56,tools:{kick:false}},{credit:{tick:405,points:270,label:'Precision drift'}},'Xbox'))
+ assert.match(await label('caution'),/Aim 47–54 mph/)
+ assert.equal(await label('boostKey'),'A')
+ assert.equal(await label('boostStatus'),'56%')
+ assert.equal(await label('skill'),'Precision drift')
+ assert.equal(await label('points'),'+270')
  await shot('takeoff')
+ await page.evaluate(()=>window.draw({flowBoost:{kind:'landing',strength:.77}},{},'PlayStation'))
+ assert.equal(await label('boostTitle'),'landing boost')
+ assert.equal(await label('boostKey'),'×')
+ await page.evaluate(()=>window.connect())
+ assert.equal(await label('title'),'Mina')
+ assert.equal(await page.locator('.vr-routes').isVisible(),false)
+ await shot('pickup')
  await page.evaluate(()=>window.draw({airborne:true,airAim:{pitch:7,bank:-10}},{},'Keyboard',{dedicated:true,inverse:true}))
  assert.match(await label('pitch'),/I +Nose up/)
  await page.evaluate(()=>window.draw({landing:{grade:'Clean',angle:2.1,tick:402}},{landingCredit:{tick:402,seconds:1.25}}))
@@ -163,6 +205,21 @@ try{
  await page.evaluate(()=>window.draw({repairTick:0,repaired:[4,13],landing:{grade:'Clean',angle:2,tick:0}},{tick:1000}))
  assert.equal(await page.locator('.vr-section[data-level=fixed]').count(),0)
  assert.equal(await label('action'),'')
+ await page.evaluate(()=>window.descent())
+ assert.equal(await label('skillPoints'),'823')
+ assert.equal(await label('skill'),'Roll + Air + Flush')
+ assert.equal(await label('points'),'+371')
+ assert.equal(await page.locator('.vr-tools').isVisible(),false)
+ await shot('descent')
+ await page.evaluate(()=>{
+  document.querySelector('.vr-hud').hidden=true
+  menu.screen('result','descent',8700)
+  menu.update({mode:'descent',car:{drivetrain:'awd',seed:927},
+   hud:{tick:8810,status:'finished',score:2340,bonus:120}})
+ })
+ assert.match(await page.locator('[data-detail]').textContent(),/Local best/)
+ assert.match(await page.locator('[data-skills]').textContent(),/2,340 skill points · includes 120 for speed/)
+ await shot('results')
  await page.evaluate(()=>{
   document.querySelector('.vr-hud').hidden=true
   menu.screen('pause','fare',null)

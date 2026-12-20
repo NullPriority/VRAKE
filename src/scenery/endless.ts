@@ -1,6 +1,6 @@
-import type {Group} from 'three/webgpu'
+import {Group,MeshStandardNodeMaterial,Mesh} from 'three/webgpu'
 import type {EndlessStage,EndlessPiece} from '../world/endless'
-import {spacing} from '../world/endless'
+import {spacing,stageFall,streetPoint,dropStation} from '../world/endless'
 import {v} from '../world/streets'
 import {generator} from '../art/world/kit'
 import {stageWater} from './marina'
@@ -11,6 +11,7 @@ import {rock} from './relief/lava'
 import {ridge,summit,mix} from './relief/field'
 import {Formation} from './relief/stone'
 
+export const coastWidth=300
 const half=Math.PI/2
 type Span={a:number;b:number}
 const frac=(m:EndlessPiece,s:number)=>Math.min(1,Math.max(0,(s-m.station)/(m.endStation-m.station)))
@@ -26,40 +27,51 @@ export function lotsAt(stage:EndlessStage,s:number,length=15.5){
   occupied.push({a:Math.min(edge(a,-1),edge(b,-1))-1.93,b:Math.max(edge(a,1),edge(b,1))+1.93})
  }
  occupied.sort((a,b)=>a.a-b.a)
- let x=-88
+ let x=stage.pickup.x-coastWidth+10
  const free:Span[]=[]
  for(const p of occupied){
   if(p.a>x+10)free.push({a:x,b:p.a})
   x=Math.max(x,p.b)
  }
- if(x+10<88)free.push({a:x,b:88})
+ const right=stage.pickup.x+coastWidth-10
+ if(x+10<right)free.push({a:x,b:right})
  return free
 }
 
-function deckY(stage:EndlessStage,s:number){
- const m=stage.pieces.find(p=>s>=p.station&&s<=p.endStation&&p.kind!=='launch')
- return m?mix(m.a.y,m.b.y,frac(m,s)):stage.pickup.y-26*s/spacing
+// The closest road owns the podium height. Adjacent branches now climb
+// and fall independently and can differ by tens of metres at one cut.
+function deckY(stage:EndlessStage,s:number,x:number){
+ let y=stage.pickup.y-stageFall*s/spacing,near=Infinity
+ for(const m of stage.pieces){
+  if(s<m.station||s>m.endStation||m.kind==='launch')continue
+  const f=frac(m,s),dx=x-mix(m.a.x,m.b.x,f)
+  const edge=Math.sign(dx)*mix(m.widthA,m.widthB,f)*.5
+  if(Math.abs(dx-edge)>=near)continue
+  near=Math.abs(dx-edge)
+  y=streetPoint(m,f,edge).y
+ }
+ return y
 }
 
-function bays(stage:EndlessStage,q:Quarter,r:RNG){
+function bays(stage:EndlessStage,q:Quarter,r:RNG,from:number,to:number){
  const d=q.walls, pick=stage.pickup
  const waterSide=(stage.index+Math.floor(stage.index/3))%2===0?-1:1
  const id=(stage.index%4) as QuarterId
  const regionStyle=[[4,0,6],[1,5,3],[7,3,2],[2,5,6]][id]
- for(let row=0;row<20;row++){
+ for(let row=from;row<to;row++){
   const s=-14+16.56*row,z=pick.z-s
-  const y=deckY(stage,s)
   for(const {a,b} of lotsAt(stage,s)){
-   const exterior=Math.abs(a)===88||b===88
-   const left=a===-88
+   const left=a===pick.x-coastWidth+10
+   const exterior=left||b===pick.x+coastWidth-10
    const direction=left?1:-1
    const heading=direction*half
    const waterside=(left?-1:1)===waterSide
-   const visible=s<38||s>238
+   const visible=s<54||Math.abs(s-dropStation)<57||s>spacing-70
    if(exterior&&waterside&&!visible&&r()<.87)continue
    if(!exterior&&b-a<11.6)continue
    if(exterior&&!visible&&r()<.12)continue
    const x=left?b-5.34:a+5.34
+   const y=deckY(stage,s,x)
    const base=v(x,y+.31,z)
    const trade=1+(stage.index+row+(left?0:1))%3
    const district=(id+(left?0:1)+(row%5===1?2:0))%4 as QuarterId
@@ -67,16 +79,16 @@ function bays(stage:EndlessStage,q:Quarter,r:RNG){
    // A low stepped masonry podium resolves the difference in elevation
    // between a level floor and adjacent sloping side streets.
    l.box(0,-1.82,0,15.31,3.65,10.2,0xb8a699,10)
-   if(visible&&(row+(left?1:0))%3!==0||!exterior||(row+stage.index)%4===0){
+   if(visible&&(row+(left?1:0))%3!==0||row%7===2){
     storefront(l,trade)
    }else{
-    villa(d,base,heading,r,13.84,5.8,2+(row+stage.index)%2,1,regionStyle[row%3])
+    villa(d,base,heading,r,13.84,5.8,2+(row+stage.index)%2,0,regionStyle[row%3])
    }
    if(!exterior&&b-a>=25){
-    const side=new Lot(q,v(b-5.34,y+.31,z),half,((id+1)%4) as QuarterId,stage.index*8863+row)
+    const side=new Lot(q,v(b-5.34,deckY(stage,s,b-5.34)+.31,z),half,((id+1)%4) as QuarterId,stage.index*8863+row)
     side.box(0,-1.83,0,15.31,3.66,10.25,0xb6a598,10)
-    if((stage.index+row)%3===0)storefront(side,1+(row+1)%3)
-    else villa(d,side.p,half,r,13.64,5.7,2,1,regionStyle[(row+2)%3])
+    if(visible||(stage.index+row)%8===0)storefront(side,1+(row+1)%3)
+    else villa(d,side.p,half,r,13.64,5.7,2,0,regionStyle[(row+2)%3])
    }
    if(!exterior||b-a<28)continue
    // Distant terraced rows face the three branches. The rail road keeps
@@ -98,29 +110,66 @@ function bays(stage:EndlessStage,q:Quarter,r:RNG){
  }
 }
 
-/** One addressable chunk, with no references to preceding or following scenes.
- * Its sea plane follows the same 26 m drop as the service-to-service interval.
- * All land heights are authored relative to that plane before translation. */
-export function dressStage(stage:EndlessStage,root:Group){
+/** A stage owns only its own coast. Scale the water geometry itself,
+ * preserving the height of wind-driven waves in the material. */
+function headland(stage:EndlessStage,root:Group){
  const {pickup}=stage
- const mid=v(0,pickup.y-50,pickup.z-144)
+ const mid=v(pickup.x,pickup.y-47-stageFall*(.5-24/spacing),pickup.z+24-spacing/2)
  const r=generator(17491+stage.index*179723)
- const q=new Quarter()
- bays(stage,q,r)
- q.add(root)
  const cliffs=new Formation([])
  for(const side of [-1,1]){
-  const width=66+r()*69
-  const island=ridge(side*(208+width*r()),mid.z,width,92+132*r(),115,stage.index*8+side+2)
-  const needle=ridge(side*(179+31*r()),mid.z-29,66,stage.index%2===Number(side>0)?187:103,102,stage.index*8+side+9)
-  const back=ridge(side*(526+r()*84),mid.z,219,196+r()*113,133,stage.index*8+side+5)
-  // The northern and southern edges are under water and do not overlap.
-  cliffs.grid(side===1?101:-858,mid.z-166,757,332,10.8,(x,z)=>
+  const width=93+r()*71
+  const island=ridge(mid.x+side*(451+width*r()),mid.z-232,width,92+132*r(),158,stage.index*8+side+2)
+  const needle=ridge(mid.x+side*(416+31*r()),mid.z+241,92,stage.index%2===Number(side>0)?187:103,172,stage.index*8+side+9)
+  const back=ridge(mid.x+side*(610+r()*64),mid.z,211,196+r()*113,247,stage.index*8+side+5)
+  cliffs.grid(mid.x+(side===1?305:-880),mid.z-spacing*.5+1,575,spacing-2,15,(x,z)=>
    Math.max(summit(needle,x,z),summit(island,x,z),summit(back,x,z)), 'distant')
  }
  const geo=cliffs.mesh(rock(),root,'open sea / '+stage.index)
  const pos=geo.getAttribute('position')
- for(let i=0;i<pos.count;i++)pos.setY(i,pos.getY(i)+mid.y+(pos.getZ(i)-mid.z)*26/spacing)
+ for(let i=0;i<pos.count;i++)pos.setY(i,pos.getY(i)+mid.y+(pos.getZ(i)-mid.z)*stageFall/spacing)
  geo.computeBoundingSphere()
- stageWater(root,mid)
+ const sea=new Group()
+ stageWater(sea,v(0,0,0))
+ sea.traverse(o=>{
+  if(o instanceof Mesh)o.geometry.scale(1,stageFall/26,spacing/336).translate(mid.x,mid.y,mid.z)
+ })
+ root.add(sea)
+}
+
+/** Distant silhouette, beyond the visible streets. Follow the long-term
+ * grade rather than the vehicle so jumps don't move the horizon. */
+export function skyline(){
+ const root=new Group()
+ const mountains=new Formation([])
+ const peaks=[
+  [-642,-742,193,217],[-395,-883,274,265],[-243,-730,169,195],
+  [-54,-810,221,228],[113,-864,198,300],[283,-734,162,181],
+  [417,-780,235,269],[653,-710,226,193]
+ ].map(([x,z,w,h],i)=>ridge(x,z,w,h,144,93+i,true))
+ mountains.grid(-845,-1032,1690,483,17,(x,z)=>{
+  let high=0
+  for(const p of peaks)high=Math.max(high,summit(p,x,z))
+  return high
+ },'distant')
+ mountains.mesh(new MeshStandardNodeMaterial({vertexColors:true,roughness:1}),root,'eastern cordillera')
+ return root
+}
+
+export function sceneryJobs(stage:EndlessStage,root:Group){
+ const jobs=[()=>headland(stage,root)]
+ const r=generator(17491+stage.index*179723)
+ for(let i=0;i<56;i+=8){
+  const q=new Quarter()
+  for(let j=i;j<i+8;j+=2)jobs.push(()=>bays(stage,q,r,j,j+2))
+  jobs.push(()=>{
+   const from=root.children.length
+   q.add(root)
+   for(const row of root.children.slice(from)){
+    row.userData.station=-22+i*16.56
+    row.userData.length=8*16.56
+   }
+  })
+ }
+ return jobs
 }

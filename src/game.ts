@@ -102,7 +102,7 @@ export async function game(setup:Setup){
   // An idle Worker can rebuild its world without recompiling WASM. Never reuse
   // one with a message outstanding because that reply belongs to the old run.
   if(busy||!ready){worker?.terminate();worker=undefined}
-  const cinematic=!!options.showcase&&!!sequence
+  const cinematic=(!!options.showcase||endless)&&!!sequence
   const switching=track?.mode!==next||!!track.endless!==endless||!!track.cinematic!==cinematic||currentSetup.seed!==options.seed||
    currentSetup.drivetrain!==options.drivetrain||!!currentSetup.showcase!==!!options.showcase
   currentSetup={...options}
@@ -132,7 +132,7 @@ export async function game(setup:Setup){
   if(mode==='fare')passengers??=createPassengers(scene,sedan)
   else if(passengers){passengers.dispose();passengers=undefined}
   ui.track(track)
-  boot.hidden=!switching;boot.textContent='VRAKE　/　Loading '+(mode==='yard'?'the proving ground':mode==='fare'?'Lowerworks':'Tidebreak City')+'…'
+  boot.hidden=!switching;boot.textContent='VRAKE　/　Loading '+(mode==='yard'?'the proving ground':mode==='fare'&&!endless?'Lowerworks':'Tidebreak City')+'…'
  }
  let demoRequest=0
  const specials=import.meta.glob<{default:Recording}>('./recordings/special-*.json')

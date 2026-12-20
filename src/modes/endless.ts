@@ -1,7 +1,8 @@
 import {HZ,type Actions,type Car,type HUD,type Rules,type Service,type Solid,type Track,type V} from '../contracts'
 import {distance,direction,v,pickupZone} from '../world/streets'
-import {stage} from '../world/endless'
-import {award,forward,stance,Style} from './style'
+import {stage,commitStation} from '../world/endless'
+import {forward,stance} from './style'
+import {Skills,skillAward} from './skills'
 import {dwellTicks,heavyContact,inBay,jobs} from './fare'
 import {planService,updateService} from './service'
 
@@ -19,15 +20,15 @@ function inPickup(p:V,s:Stage){
   return Math.abs(p.y-s.pickup.y)<.9&&Math.abs(dx*u+dz*w)<=pickupZone.halfWidth&&Math.abs(dx*w-dz*u)<=pickupZone.halfLength
 }
 
-function projection(route:Stage['routes'][number],p:V){
+function projection(path:V[],p:V){
   let offset=Infinity,index=1
-  for(let i=1;i<route.via.length;i++){
-    const a=route.via[i-1],b=route.via[i],x=b.x-a.x,z=b.z-a.z
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],x=b.x-a.x,z=b.z-a.z
     const u=Math.min(1,Math.max(0,((p.x-a.x)*x+(p.z-a.z)*z)/(x*x+z*z||1)))
     const lateral=Math.hypot(p.x-a.x-u*x,p.z-a.z-u*z)
     if(lateral<offset){offset=lateral;index=i}
   }
-  return {route,index,offset}
+  return {index,offset}
 }
 
 /** Pickup and delivery have independent clocks. The world still advances
@@ -49,7 +50,10 @@ export class Endless implements Rules {
   private dwell=0
   private spent=new Set<string>()
   private service?:Service
-  private ride?:{side:-1|1;style:Style}
+  private ride?:{side:-1|1;style:Skills}
+  private credit?:HUD['credit']
+  private locked=false
+  private connector?:V[]
   private selected=0
   private note=''
   private expires=0
@@ -57,7 +61,7 @@ export class Endless implements Rules {
 
   constructor(track:Track){
     this.track=track
-    this.course=stage((track as Track&{startStage?:number}).startStage??0)
+    this.course=stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x)
     this.total=this.remaining=legBudget(this.course.nextSeconds,false)
   }
   private get rider(){return this.course.index%riderNames.length}
@@ -68,51 +72,70 @@ export class Endless implements Rules {
   }
   private say(text:string){this.note=text;this.expires=this.tick+2*HZ}
   private begin(seconds:number){
+    this.credit=undefined
+    this.locked=false
     this.paidLanding=false
     this.landingCredit=undefined
     this.remaining=this.total=legBudget(seconds,!!this.ride)
     this.mistakes=0;this.dwell=0;this.lastImpact=-Infinity
     this.service=undefined
   }
+  private get route(){return this.course.routes[this.selected]}
+  private get drop(){return this.route.destination}
+  private get title(){return this.route.title}
+  private choose(p:V){
+    if(this.locked)return
+    const {routes,pickup}=this.course
+    const offsets=routes.map(r=>projection(r.via,p).offset)
+    const nearest=offsets.indexOf(Math.min(...offsets))
+    const commit=pickup.z-p.z>=commitStation
+    if(commit||offsets[nearest]+1.15<offsets[this.selected])this.selected=nearest
+    if(commit){
+      this.locked=true
+      this.event('route',this.route.multiplier,this.route.id)
+      this.say(this.title+' · ×'+this.route.multiplier)
+    }
+  }
+  private earnings(style:Skills){
+    return skillAward(this.course.base,this.remaining,this.total,style.stunts,style.property,this.locked?this.route.multiplier:1)
+  }
   private navigate(c:Car){
-    const {pickup,drop,routes}=this.course
-    const near=distance(c.p,drop)
-    const projections=routes.map(r=>projection(r,c.p))
-    const current=projections[this.selected]
-    const best=projections.reduce((a,b)=>b.offset<a.offset?b:a)
-    if(best.offset+1.4<current.offset&&near>25)this.selected=projections.indexOf(best)
-    const {route,index}=projections[this.selected]
-    let i=index
-    while(i<route.via.length-1&&distance(route.via[i],c.p)<Math.max(12,.83*c.speed))i++
-    const guide=near<25?drop:route.via[i]
+    const {pickup,routes}=this.course,route=this.route
+    const goal=this.ride?this.drop:pickup
+    const near=distance(c.p,goal)
+    const via=this.ride?route.via:this.connector??[pickup]
+    let i=projection(via,c.p).index
+    while(i<via.length-1&&distance(via[i],c.p)<Math.max(12,.83*c.speed))i++
+    const guide=near<25?goal:via[i]??goal
     const turn=delta(direction(c.p,guide)-direction(origin,forward(c.q)))
-    const routeHint=near<12?'Stop in the drop-off zone':
-      near<Math.max(36,c.speed*c.speed/14+10)?'Brake for drop-off':
-      distance(c.p,pickup)<42?'Steer to choose your road':
+    const routeHint=near<12?(this.ride?'Stop in the drop-off zone':'Stop in the pickup box'):
+      near<Math.max(36,c.speed*c.speed/14+10)?(this.ride?'Brake for drop-off':'Brake for pickup'):
+      this.ride&&!this.locked?'Steer to choose your road':
       Math.abs(turn)>2.25?'Turn around when clear':
-      Math.abs(turn)>.34?(turn>0?'Bear right':'Bear left'):'Follow '+route.name
-    return {guide,routeHint,choice:route.id,routes}
+      Math.abs(turn)>.34?(turn>0?'Bear right':'Bear left'):this.ride?'Follow '+route.name:'Next pickup'
+    return this.ride?{guide,routeHint,choice:route.id,routes}:{guide,routeHint}
   }
   private hud(c?:Car,status:HUD['status']='driving'):HUD{
     const s=this.course,a=this.ride,active=status==='driving'
     const p=c?.p??this.track.spawn.p
     const service=this.service
-    const earnings=a?award(s.base,this.remaining,this.total,a.style.stunts,a.style.property):{pending:0}
+    const earnings=a?this.earnings(a.style):{pending:0}
     const rideTicks=a?this.remaining:0
     const message=!active?this.note:service?.phase==='boarding'?this.name+' is boarding':
-      service?.phase==='alighting'?'Delivered · '+s.title:
+      service?.phase==='alighting'?'Delivered · '+this.title:
       this.dwell?'Hold still':this.tick<this.expires?this.note:
-      a?'Drive to '+s.title:'Pick up '+this.name
+      a?(this.locked?'Drive to '+this.title:'Choose your destination'):'Pick up '+this.name
     return {status,tick:this.tick,limit:0,endless:true,stage:s.index,legTicks:this.remaining,legTotal:this.total,landingCredit:this.landingCredit,
-      mistakes:this.mistakes,score:this.score,deliveries:this.deliveries,...earnings,
+      stageX:s.pickup.x,nextX:this.locked?this.route.nextPickup?.x:undefined,locked:this.locked,connector:this.connector,
+      credit:this.credit,mistakes:this.mistakes,score:this.score,deliveries:this.deliveries,...earnings,
       passenger:a?this.name:undefined,rider:a?this.rider:undefined,riderSide:a?.side,
-      fareTicks:rideTicks,fareTotal:a?this.total:0,variety:a?.style.last.size,
-      progress:a?Math.max(0,1-distance(p,s.drop)/Math.max(1,distance(s.pickup,s.drop))):0,
+      fareTicks:rideTicks,fareTotal:a?this.total:0,variety:a?.style.variety,
+      progress:a?Math.max(0,1-distance(p,this.drop)/Math.max(1,distance(s.pickup,this.drop))):0,
       dwell:this.dwell/dwellTicks,recovery:0,service,message,
       riders:active&&!a&&!service?[{rider:this.rider,bay:s.index,name:this.name,curb:s.curb}]:[],
-      targets:!active||service?.phase==='alighting'?[]:[a?{type:'drop',p:s.drop,label:s.title}:
-        {type:'pickup',p:s.pickup,label:this.name+' · '+s.title}],
-      ...(a&&c?this.navigate(c):{guide:s.pickup,routeHint:'Stop in the pickup box'})}
+      targets:!active||service?.phase==='alighting'?[]:[a?{type:'drop',p:this.drop,label:this.title}:
+        {type:'pickup',p:s.pickup,label:this.name}],
+      ...(c?this.navigate(c):{guide:s.pickup,routeHint:'Stop in the pickup box'})}
   }
   initial(){return this.hud()}
   traffic(_tick:number):Solid[]{return []}
@@ -131,31 +154,34 @@ export class Endless implements Rules {
     const hold=this.service!
     if(hold.phase==='boarding'){
       this.event('pickup')
-      this.ride={side:hold.side,style:new Style()}
-      this.selected=0
+      this.ride={side:hold.side,style:new Skills()}
+      this.selected=this.course.routes.findIndex(r=>r.risk==='fast')
+      this.connector=undefined
       this.begin(this.course.rideSeconds)
-      this.say(this.name+' → '+this.course.title)
+      this.say(this.name+' · Choose a route')
     }else{
       this.event('exit')
       const allowance=this.course.nextSeconds
-      this.course=stage(this.course.index+1)
+      this.connector=this.route.connector
+      this.course=stage(this.course.index+1,this.route.nextPickup.x)
+      this.selected=0
       this.begin(allowance)
       this.say('Next pickup · '+this.name)
     }
   }
-  advance(c:Car,a:Actions):{hud:HUD;refill?:boolean}{
+  advance(c:Car,a:Actions,traffic:Solid[]=[]):{hud:HUD;refill?:boolean}{
     if(this.frozen)return {hud:this.frozen}
     if(c.wreck)return this.end(c,'Wrecked · banked fares kept')
     const prior=this.spent
     this.spent=new Set(c.broken)
     const damaged=c.severity-this.priorDamage>.12
     this.priorDamage=c.severity
-    const heavy=c.impacts.some(i=>!i.id.endsWith('/crate')&&heavyContact(i))
+    const heavy=c.impacts.some(i=>!i.breakaway&&heavyContact(i))
     const s=this.course
     if(this.service){
       const stop=this.service
       if(c.speed>2||!stance(c)||heavy)return this.end(c,'Service interrupted')
-      this.service=updateService(stop,c,this.tick+1,stop.phase==='boarding'?s.pickup.y:s.drop.y)
+      this.service=updateService(stop,c,this.tick+1,stop.phase==='boarding'?s.pickup.y:this.drop.y)
       if(this.service.elapsed>=stop.duration)this.completeStop()
       this.tick++
       return {hud:this.hud(c)}
@@ -174,6 +200,7 @@ export class Endless implements Rules {
     }
     const rider=this.ride
     if(rider){
+      this.choose(c.p)
       if(!this.paidLanding&&c.landing?.tick===this.tick+1&&c.landing.grade==='Clean'&&!serious){
         const gained=Math.min(this.total-this.remaining,Math.round(HZ*1.25))
         this.remaining+=gained
@@ -187,21 +214,27 @@ export class Endless implements Rules {
         const prop=this.track.solids.find(o=>o.id===id&&o.kind==='prop')
         if(prop)props.push((prop.family==='sign'?'sign/':'crate/')+id)
       }
-      for(const credit of rider.style.update(this.tick,c,heavy,props.sort())){
-        this.event(credit.kind,credit.points,credit.source)
-        this.say(credit.kind.toUpperCase()+' +'+credit.points)
+      const events=rider.style.update(this.tick,c,a,traffic,heavy,props.sort())
+      if(events.length){
+        for(const event of events)this.event(event.label,event.points)
+        const points=events.reduce((n,x)=>n+x.points,0)
+        // Put the actual trick first, even when accumulated air time is
+        // worth more. Keep the combined popup short on narrow screens.
+        const names=events.filter(x=>events.length<3||x.label!=='Airtime').map(x=>x.label)
+        const label=names.length<=2?names.join(' + '):names.slice(0,2).join(' + ')+' combo'
+        this.credit={tick:this.tick+1,points,label}
       }
     }
-    const inside=rider?inBay(c.p,s.drop):inPickup(c.p,s)
+    const inside=rider?this.locked&&inBay(c.p,this.drop):inPickup(c.p,s)
     this.dwell=inside&&!heavy&&stance(c)&&c.speed<=2&&a.throttle<=.1?this.dwell+1:0
     let refill=false
     if(this.dwell>=dwellTicks){
       const obstacles=this.track.solids.filter(o=>(o.kind==='wall'||o.kind==='prop'&&!this.spent.has(o.id))&&distance(o.p,c.p)<28)
-      this.service=planService(c,obstacles,this.tick+1,this.rider,this.name,s.index,rider?.side,{curb:s.curb,ground:rider?s.drop.y:s.pickup.y})
+      this.service=planService(c,obstacles,this.tick+1,this.rider,this.name,s.index,rider?.side,{curb:s.curb,ground:rider?this.drop.y:s.pickup.y})
       this.dwell=0
       if(!this.service)this.say('Move closer · rear door blocked')
       else if(rider){
-        const {pending}=award(s.base,this.remaining,this.total,rider.style.stunts,rider.style.property)
+        const {pending}=this.earnings(rider.style)
         this.event('delivery',pending)
         this.score+=pending;this.deliveries++;this.ride=undefined;refill=true
       }

@@ -4,16 +4,17 @@ import {generator} from '../../art/world/kit'
 import {Ribbon} from '../../art/world/ribbon'
 import type {Track,V} from '../../contracts'
 import {foliage} from './atlas'
-import {streetPoint,type EndlessStage,type EndlessPiece} from '../../world/endless'
+import {coastWidth} from '../endless'
+import {spacing,streetPoint,type EndlessStage,type EndlessPiece} from '../../world/endless'
 import {cypress,pine,bunch,undergrowth} from './plant'
 export {foliage} from './atlas'
 
 /** Same grid cuts and interpolation as the streaming road owner. The
- * 96 m outer edge has ten graded spans and each link has a centre row. */
-export function stagePlant(m:EndlessPiece,k:number,f:number,offset:number){
+ * translated shoreline has ten graded spans and each link has a centre row. */
+export function stagePlant(m:EndlessPiece,k:number,f:number,offset:number,originX=0){
  const anchor=(i:number,t:number)=>{
   const a=streetPoint(m,t,k*(m.widthA+(m.widthB-m.widthA)*t)*.5,-.165)
-  const d=(96-k*a.x)*(i*.1)**2
+  const d=(coastWidth-k*(a.x-originX))*(i*.1)**2
   a.x+=k*d
   a.y+=Math.min(1,d/10)*(.69+.42*Math.cos(.136*a.z+d*.24)+.21*Math.sin(.35*a.z))
   a.y-=Math.max(0,d-38)*.113
@@ -21,7 +22,7 @@ export function stagePlant(m:EndlessPiece,k:number,f:number,offset:number){
  }
  const row=f<.5?0:.5,t=(f-row)*2
  const start=anchor(0,row),end=anchor(0,row+.5)
- const width=96-k*(start.x+(end.x-start.x)*t)
+ const width=coastWidth-k*(start.x+(end.x-start.x)*t-originX)
  const i=Math.min(9,Math.floor(Math.sqrt(offset/width)*10))
  const a=anchor(i,row),b=anchor(i+1,row),c=anchor(i+1,row+.5),d=anchor(i,row+.5)
  const u=(100*offset/width-i*i)/(2*i+1)
@@ -32,30 +33,39 @@ export function stagePlant(m:EndlessPiece,k:number,f:number,offset:number){
 }
 
 /** Created per stage so old vegetation is released with its geometry. */
-export function corridorGardens(stage:EndlessStage,root:T.Group){
+export function gardenJobs(stage:EndlessStage,root:T.Group){
  const plants=new Ribbon()
  const r=generator(0x6f41+stage.index*12489)
  const centres=new Map(stage.pieces.filter(m=>m.branch==='fast').map(m=>[m.station,m.a.x]))
- for(const m of stage.pieces){
-  if(m.kind==='launch'||m.branch==='fast')continue
-  if(m.station<12||m.endStation>277)continue
-  // The valley centre is no longer the road centre. A whole fork can
-  // start on the same side, with only its two outside verges plantable.
-  const axis=centres.get(m.station)
-  const sides=axis===undefined?[-1,1]:[Math.sign(m.a.x-axis)]
-  for(const k of sides){
-   const plant=(u:number,offset:number)=>stagePlant(m,k,u,offset)
-   if(r()<.26){
-    const p=plant(.5,4.75)
-    if(r()<.48)cypress(plants,p,r,3.8+3.67*r())
-    else pine(plants,p,r,4.34+r()*1.95)
+ const jobs:(()=>void)[]=[]
+ for(let i=0;i<stage.pieces.length;i+=48)jobs.push(()=>{
+  for(const m of stage.pieces.slice(i,i+48)){
+   if(m.kind==='launch'||m.shortcut||m.branch==='fast')continue
+   if(m.station<12||m.endStation>spacing-38)continue
+   // The valley centre is no longer the road centre. A whole fork can
+   // start on the same side, with only its two outside verges plantable.
+   const axis=centres.get(m.station)
+   const sides=axis===undefined?[-1,1]:[Math.sign(m.a.x-axis)]
+   for(const k of sides){
+    const plant=(u:number,offset:number)=>stagePlant(m,k,u,offset,stage.pickup.x)
+    if(r()<.19){
+     const p=plant(.5,7.42)
+     if(r()<.48)cypress(plants,p,r,3.8+3.67*r())
+     else pine(plants,p,r,4.34+r()*1.95)
+    }
+    for(let i=0;i<2;i++)undergrowth(plants,plant((i+r())/2,3.96+.58*r()),r,1.07+.65*r(),i%2===0)
+    for(let i=0;i<3;i++)bunch(plants,plant(r(),2.11+.72*r()),r,.54+.696*r(),8+Math.floor(r()*7))
    }
-   for(let i=0;i<3;i++)undergrowth(plants,plant((i+r())/3,2.29+.58*r()),r,1.07+.65*r(),i%2===0)
-   for(let i=0;i<6;i++)bunch(plants,plant(r(),1.21+.72*r()),r,.54+.696*r(),8+Math.floor(r()*7))
   }
- }
- const spray=plants.mesh('Stage '+stage.index+' · maritime windbreak',foliage(),true)
- if(spray)root.add(spray)
+ })
+ jobs.push(()=>{
+  const spray=plants.mesh('Stage '+stage.index+' · maritime windbreak',foliage(),true)
+  if(spray)root.add(spray)
+ })
+ return jobs
+}
+export function corridorGardens(stage:EndlessStage,root:T.Group){
+ for(const job of gardenJobs(stage,root))job()
 }
 export function fareGardens(track:Track,root:T.Group){
  if(track.mode!=='fare')return

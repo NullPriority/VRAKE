@@ -45,9 +45,18 @@ export class Chase{
  private showcase?:Showcase
  private runwaySide=0
  private runway=new Damper()
+ private drop=new Damper()
+ private sweep=new Damper()
+ private releaseTime=0
+ private touchdown=0
+ private impactAge=1
+ private vertical=0
+ private arc=1
+ private replayArc=false
  private tumbleHold=0
  private endless=false
  private district=-1
+ private stageX=0
  private shoulder=new Damper()
  private bank=new Damper()
  private bias=new Damper()
@@ -83,7 +92,7 @@ export class Chase{
  info(){
   const c=this.camera
   const {yaw,pitch,weight}=this.orbit
-  return {view:this.side?'side':this.showcase?'showcase':'chase',orbit:{yaw,pitch,weight},position:c.position.toArray(),rotation:c.quaternion.toArray(),fov:c.fov}
+  return {view:this.side?'side':this.showcase?'showcase':'chase',orbit:{yaw,pitch,weight},drop:this.drop.value,arc:this.sweep.value,landing:this.touchdown,position:c.position.toArray(),rotation:c.quaternion.toArray(),fov:c.fov}
  }
  track(t:Track){
   const view=typeof location==='undefined'?null:new URLSearchParams(location.search).get('camera')
@@ -92,7 +101,8 @@ export class Chase{
   this.showcase=t.mode==='yard'&&t.showcase===true&&film?new Showcase(t):undefined
   this.runwaySide=t.mode==='yard'&&t.showcase?(Math.sign(t.solids.find(s=>s.id==='catch')?.p.x??1)||1):0
   this.endless=!!t.endless;this.district=-1
-  if(this.endless)this.stream(0)
+  this.replayArc=!!t.endless&&film
+  if(this.endless)this.stream((t as Track&{startStage?:number}).startStage??0,t.spawn.p.x)
   else this.walls(t.solids)
   this.reset()
  }
@@ -106,16 +116,17 @@ export class Chase{
   })
  }
  /** Keep camera clearance in step with district retirement without resetting the chase springs. */
- stream(index:number){
-  if(!this.endless||index===this.district)return
-  const solids:Solid[]=[]
-  for(let i=Math.max(0,index-1);i<=index+1;i++)solids.push(...stage(i).solids)
+ stream(index:number,x=0){
+  if(!this.endless||index===this.district&&x===this.stageX)return
+  const solids=[...stage(index,x).solids]
+  if(index===this.district+1&&this.district>=0)solids.push(...stage(this.district,this.stageX).solids)
   this.walls(solids)
-  this.district=index
+  this.district=index;this.stageX=x
  }
  reset(){
   this.dirty=true;this.kick=this.response=0;this.lastKick=true;this.lastTick=-1
   this.tumbleHold=0
+  this.touchdown=this.releaseTime=this.vertical=0
   this.orbit.reset()
   this.lens.rush=this.lens.boost=this.lens.drift=this.lens.yaw=0
   this.serviceWeight.step(0,0,0,true)
@@ -224,6 +235,28 @@ export class Chase{
    else if(!car.airborne)this.tumbleHold=Math.max(0,this.tumbleHold-dt)
    const tumbling=this.tumbleHold>0
    const air=this.lift.step(car.airborne?1:0,dt,car.airborne?17:13,snap)
+   // Keep the horizon in the launch shot, then look down into the
+   // receiver. The boom follows fall speed, not a fixed jump timeline.
+   // A glancing curb hit or a wheel unloading alone cannot trigger it.
+   if(snap)this.touchdown=this.releaseTime=this.vertical=0
+   if(dt>0){
+    this.touchdown*=Math.exp(-dt*10)
+    this.impactAge+=dt
+    if(car.airborne){
+     if(!this.releaseTime)this.arc=car.v.x>0?-1:1
+     this.releaseTime+=dt
+     this.vertical=Math.max(this.vertical,-car.v.y)
+    }else{
+     if(this.releaseTime>.28){this.touchdown=smoothstep(this.vertical,3,16);this.impactAge=0}
+     this.releaseTime=this.vertical=0
+    }
+   }
+   const flight=smoothstep(this.releaseTime,.06,.5)
+   const plunging=this.drop.step(flight*smoothstep(-car.v.y,-1.5,14),dt,car.airborne?9:14,snap,5)
+   const pan=this.sweep.step(flight*this.arc,dt,car.airborne?5.6:8.4,snap,3.2)
+   const visibleMotion=motion*(1-this.orbit.weight)
+   const fall=plunging*visibleMotion
+   const compression=this.touchdown*visibleMotion
    const load=tumbling?0:(1-air)*smoothstep(upright,.35,.82)
    const heading=Math.atan2(face.x,-face.z)
    const travel=Math.atan2(car.v.x,-car.v.z)
@@ -251,21 +284,28 @@ export class Chase{
    const accel=this.acceleration.step(clamp(this.speed.velocity,-15,15),dt,11,snap)
    if(!snap&&this.lastKick&&!car.tools.kick)this.response=1
    this.lastKick=car.tools.kick
-   this.response=Math.max(this.response*Math.exp(-dt*3.5),car.drift?.boost??0)
+   const pulse=car.flowBoost
+   const release=pulse?.kind==='landing'?1.22:pulse?.kind==='drift'?.84:1
+   this.response=Math.max(this.response*Math.exp(-dt*4.3),pulse?pulse.strength*release:car.drift?.boost??0)
    const push=this.response,narrow=Math.max(0,1.2-aspect)
    // Springs affect only offsets. Workbench settings remain live while practice is paused.
-   const zoom=this.fov.step(-2.4+surge*9.8+push*6+accel*.036,dt,13,snap,41)
-   camera.fov=clamp(s.fov+motion*zoom,50,87)
+   const zoom=this.fov.step(-2.4+surge*10.2+push*7.8+accel*.043-2.3*air+fall*5.2-compression*5,dt,15,snap,52)
+   camera.fov=clamp(s.fov+motion*zoom*(1-this.orbit.weight*.64),50,91)
    const length=s.distance+this.distance.step(surge*.12+slide*.32+push*.25+air*.95,dt,12,snap)+narrow*1.9
    const height=s.height+this.height.step(-surge*.32+slide*.24+air*.68+Math.max(0,-accel)*.006,dt,13,snap)
    const sin=Math.sin(bearing),cos=Math.cos(bearing)
    // On the tall yard jump the car would hide the landing block all the way
    // down. Ease up and across the opposite shoulder as the climb slows.
    const runway=this.runway.step(this.runwaySide&&car.airborne?smoothstep(-car.v.y,-11,2):0,dt,7,snap,1.55)
+   const orbit=pan*visibleMotion*(this.replayArc?.63:.135)*(1-.54*fall)
    const shift=shoulder-2.18*runway*this.runwaySide
-   ideal.set(-sin*length+cos*shift,height+length*grade*.89+2.35*runway,cos*length+sin*shift).add(actor)
+   const elevation=height+length*grade*.89+2.35*runway+fall*(this.replayArc?3.36:2.47)
+   ideal.set(-Math.sin(bearing-orbit)*length+cos*shift,elevation,Math.cos(bearing-orbit)*length+sin*shift).add(actor)
    const lead=2.2+surge*3.6
    look.set(sin*lead+cos*bias,.42-grade*lead+surge*.68-air*.34-runway*.78,sin*bias-cos*lead).add(actor)
+   // Frame the body against a moving background while crossing the lip.
+   look.lerp(actor,Math.abs(orbit)*.72)
+   look.y-=fall*1.52
    // Dollying along an arc keeps the camera outside the sedan. Frame the hips, head and door sill
    // from behind the hinge, then clear the driver's sightline before the taxi leaves.
    const t=service?clamp(service.elapsed/Math.max(service.duration,1),0,1):0
@@ -298,6 +338,13 @@ export class Chase{
    this.orbit.apply(actor,ideal,look)
    this.obstruction(car,dt,snap)
    camera.position.y+=impact*.19*s.shake
+   // Damped single compression with a smaller rebound. Drive phase in
+   // seconds so a lighter strike starts at the same point in the cycle.
+   if(compression>0){
+    const age=this.impactAge
+    camera.position.y-=Math.sin(24*age)*compression*.56
+    look.y+=Math.sin(19*age)*compression*.15
+   }
    camera.lookAt(look)
    camera.rotateZ(bank*(1.32-s.horizon)*(1-this.orbit.weight))
    camera.updateProjectionMatrix()
@@ -307,7 +354,7 @@ export class Chase{
    lens.projection.set(this.fxX.step(inside?clamp(.5+.5*projected.x,.23,.77):.5,dt,12,snap),this.fxY.step(inside?clamp(.5+.5*projected.y,.35,.68):.5,dt,12,snap))
    const effects=motion*(1-framing)*(1-this.orbit.weight)
    lens.rush=surge*effects;lens.boost=push*effects;lens.drift=slide
-   lens.yaw=this.fxYaw.step(yawRate,dt,12,snap)*motion
+   lens.yaw=this.fxYaw.step(clamp(yawRate+.44*signedSlide,-1.85,1.85),dt,12,snap)*effects
    this.dirty=false
    return
   }

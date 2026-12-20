@@ -1,15 +1,16 @@
-import {streetPoint,type EndlessPiece,type EndlessStage} from '../../../world/endless'
+import {streetPoint,spacing,type EndlessPiece,type EndlessStage} from '../../../world/endless'
 import {mix,point,v} from '../../../world/streets'
 import {dark,lerp,Ribbon} from '../ribbon'
 import {batches,grouped} from '../modules/piece'
 import type {Streetscape} from '../modules/surfacing'
 import {Batch,iron,amber,navy,teal,ivory} from '../kit'
-import {barrier} from '../roads'
+import {local} from '../../../trackside/mesh'
+import {coastWidth} from '../../../scenery/endless'
 import {launchSupports} from '../../../trackside/launch'
-import type * as T from 'three/webgpu'
-import type {V} from '../../../contracts'
+import * as T from 'three/webgpu'
+import {joins,type Profile} from './joins'
 
-const tint={safe:0x24ccb0,fast:0xdb622f,stunt:0xffc936,shared:0xcbb782}
+const tint={safe:0x319eff,fast:0xff3944,stunt:0xffd22a,shared:0xcbb782}
 const white=0xede3d1
 const bias=.002
 type Layers=ReturnType<typeof batches>
@@ -26,24 +27,26 @@ export function project(m:EndlessPiece){
  }
 }
 
-function paving(m:EndlessPiece,b:Layers){
+function paving(m:EndlessPiece,b:Layers,soil:Ribbon,profile:Profile,normals:number[],lip?:EndlessPiece){
  const sample=project(m)
  const isJump=m.kind==='launch'
- const receiving=m.branch==='stunt'&&Math.abs(m.bankA)>.07
- const ribbon=isJump?b.plate:b.asphalt
- const tone=receiving?0xdadce8:m.branch==='stunt'?0xe8d5bc:m.branch==='fast'?0xfce3cd:0xffffff
+ const receiving=m.branch==='stunt'&&Math.abs(m.bankA)>.07&&
+  ((m.station>=246&&m.station<292)||(m.station>=498&&m.station<544))
+ const ribbon=m.shortcut?soil:isJump?b.plate:b.asphalt
+ const tone=m.branch==='stunt'?0xe8d5bc:m.branch==='fast'?0xfce3cd:0xffffff
  const len=m.endStation-m.station
  for(const k of [0,1]){
   ribbon.grid(2,2,(u,f)=>{
    const a=(k+u)/2,p=sample(a,f,isJump?.017:bias)
+   if(!m.shortcut)profile.normal(a,f,normals)
    return [p,p.x,-p.z,tone]
   })
  }
  const stripe=(x:number,width:number,a:number,c:number,color:number,dy=.016,skew=0)=>{
-  b.paint.grid(1,2,(u,w)=>{
+  const steps=Math.ceil((c-a)*(Math.abs(m.bankB-m.bankA)>.008?6:4))
+  b.paint.grid(1,steps,(u,w)=>{
    const f=lerp(a,c,w)
-   const t=x+(width*(u-.5)+skew*(w-.5))/lerp(m.widthA,m.widthB,f)
-   const p=sample(t,f,dy)
+   const p=profile.trim(x,f,width*(u-.5)+skew*(w-.5),dy)
    return [p,p.x,-p.z,color]
   })
  }
@@ -53,22 +56,33 @@ function paving(m:EndlessPiece,b:Layers){
   const wall=side<0?m.leftWall:m.rightWall
   if(wall||isJump){
    b.concrete.grid(1,1,(u,f)=>{
-    const p=sample(edge,f,.001-u*(isJump?.25:1.37))
+    // Continuous outside returns close the raised lane down past the
+    // adjacent pavement even at the highest take-off lip.
+    const p=sample(edge,f,(isJump?.017:.001)-u*(isJump?6:1.37))
     return [p,f*len,u,0x67584d]
    })
   }
-  if(isJump){
+  if(m.shortcut){
+   // Amber dotted shoulders outline the drivable grass skirt. Restrained
+   // flush diamonds distinguish the unguarded cut from the main path.
+   if(wall&&m.width>.68)stripe(edge+.08*sign,.22,.13,.64,0xb7ef49,.024)
+   if(m.width>2.7&&!wall){
+    const track=edge+sign*(1-2.5/m.width)
+    for(const k of [-1,1])stripe(track+k*.34/m.width,.27,.34,.65,0xb7ef49,.024,-k*.68)
+    stripe(track,.18,.08,.34,white,.022)
+   }
+  }else if(isJump){
    const count=Math.max(1,Math.round(len*.64))
    for(let i=0;i<count;i++){
-    stripe(edge+.031*sign,.83,i/count,(i+1)/count,i%2?0x1a2735:tint.stunt,.025)
+    stripe(edge+.031*sign,.83,i/count,(i+1)/count,i%2?0x1a2735:tint[m.branch],.025)
    }
    b.paint.grid(8,1,(u,w)=>{
     const p=sample(.5+side*.377*u,.701-.31*u+.136*w,.057)
-    return [p,p.x,-p.z,tint.stunt]
+    return [p,p.x,-p.z,tint[m.branch]]
    })
   }else{
-   stripe(edge+.045*sign,.157,0,1,wall?white:tint[m.branch])
-   if(m.branch!=='shared')stripe(edge+.071*sign,.11,.09,.77,tint[m.branch])
+   stripe(edge+.045*sign,.157,0,1,wall?white:tint[m.branch],.023)
+   if(m.branch!=='shared')stripe(edge+.071*sign,.135,0,1,tint[m.branch],.024)
    if(m.branch==='fast'&&wall)stripe(.5+side/6,.117,.095,.598,0xe8ddc8)
    if(m.branch==='safe'&&wall)stripe(.5+side*.249,.117,.095,.598,0xe8ddc8)
    if(receiving){
@@ -80,14 +94,27 @@ function paving(m:EndlessPiece,b:Layers){
      for(let i=0;i<3;i++)stripe(edge+sign*.106,.76,i/3,(i+1)/3,i%2?navy:tint.stunt,.021)
     }
    }
-   if(m.branch==='shared'&&m.station>=12&&m.station<276)stripe(.5+side*.1667,.112,.11,.64,white)
+   if(m.branch==='shared'&&m.station>=12&&m.station<30)stripe(.5+side*.1667,.112,.11,.64,white)
   }
  }
+ if(lip){
+  // A launch is the upper driving face, with a vertical headwall down
+  // to the through road. The air beyond the leading edge stays open.
+  const h=m.b.y-lip.b.y
+  const face=(u:number,y:number,z:number)=>v(m.b.x+(u-.5)*m.widthB,y,m.b.z-z)
+  b.concrete.grid(1,1,(u,t)=>[face(u,lip.b.y-.12+t*(h+.134),0),u,t,0x273948])
+  const n=Math.ceil(m.widthB/1.09)
+  for(let j=0;j<n;j++){
+   b.concrete.grid(1,1,(u,t)=>[face((j+u)/n,m.b.y-.24+t*.25,.016),u,t,j%2?white:tint[m.branch]])
+   b.concrete.grid(1,1,(u,t)=>[face((j+.08+u*.84)/n,lip.b.y+.16+t*(h-.62),.009),u,t,0x465768])
+  }
+  stripe(.5,m.widthB-.26,.964,1,white,.027)
+ }
  if(m.branch==='shared'){
-  if(m.station===12||m.station===266)for(let i=0;i<18;i++){
+  if(m.station===12)for(let i=0;i<18;i++){
    stripe(.099+i*.047,.386,.21,.38,white,.012)
   }
-  if(m.station===0||m.station===288)for(const s of [-1,1]){
+  if(m.station===0)for(const s of [-1,1]){
    for(let i=0;i<7;i++)stripe(.5+s*.393,.172,.043*i,.043*i+.031,0xba904e,.02,s*.312)
   }
  }
@@ -104,7 +131,7 @@ function landforms(stage:EndlessStage,soil:Ribbon){
   const side=(m:EndlessPiece,f:number,k:number)=>streetPoint(m,f,k*lerp(m.widthA,m.widthB,f)*.5,-.165)
   for(let j=1;j<pieces.length;j++){
    const a=pieces[j-1],b=pieces[j]
-   if(!a.rightWall||!b.leftWall)continue
+   if(a.a.x+a.widthA*.5>=b.a.x-b.widthA*.5-.001&&a.b.x+a.widthB*.5>=b.b.x-b.widthB*.5-.001)continue
    soil.grid(5,2,(u,f)=>{
     const p=mix(side(a,f,1),side(b,f,-1),u)
     p.y-=.09*Math.sin(Math.PI*u)
@@ -115,19 +142,19 @@ function landforms(stage:EndlessStage,soil:Ribbon){
    const m=k<0?pieces[0]:pieces[pieces.length-1]
    soil.grid(10,2,(u,f)=>{
     const from=side(m,f,k)
-    const d=(96-k*from.x)*u*u
+    const d=(coastWidth-k*(from.x-stage.pickup.x))*u*u
     const p=point(from,0,k*d)
     const crest=Math.min(1,d/10)
     p.y+=crest*(.69+.42*Math.cos(.136*p.z+d*.24)+.21*Math.sin(.35*p.z))
-    p.y-=Math.max(0,d-38)*.113
+    p.y-=Math.min(32,Math.max(0,d-38)*.113)
     return [p,p.x,-p.z,dark(.87+.1*crest)]
    },k===-1)
    soil.grid(4,2,(u,f)=>{
     const from=side(m,f,k)
-    const d=96-k*from.x
+    const d=coastWidth-k*(from.x-stage.pickup.x)
     const p=point(from,0,k*(d+u*1.74))
     const rise=.69+.42*Math.cos(.136*p.z+d*.24)+.21*Math.sin(.35*p.z)
-    p.y+=rise-Math.max(0,d-38)*.113-u*56
+    p.y+=rise-Math.min(32,Math.max(0,d-38)*.113)-u*85
     return [p,p.z,p.y,[0x957b58,0x795747,0x6e5441,0x725548,0x444242][Math.round(4*u)]]
    },k===-1)
   }
@@ -156,33 +183,49 @@ function shelter(b:Batch,stage:EndlessStage){
  x(.396,1.62,0,.035,.055,.573,teal)
 }
 
-function hardware(b:Batch,stage:EndlessStage){
- shelter(b,stage)
- launchSupports(b,stage)
- for(const s of stage.solids){
-  if(s.family==='rail')barrier(b,s)
-  else if(s.kind==='wall'&&s.family!=='waiting'){
-   b.piece(s.p,s.size.x,s.size.y,s.size.z,0xe87a26)
+/** Sweep the curb and two rail tubes in the same cut frame. Unlike
+ * independent boxes, both halves of a joint end at the same X/Y/Z. */
+function rail(b:Layers,m:EndlessPiece,side:number,profile:Profile){
+ const {steps,points}=profile.edge(side)
+ const cuts=Array.from({length:steps+1},(_,i)=>points(i/steps))
+ const band=m.branch==='shared'?ivory:tint[m.branch]
+ const shell=(row:number[][],colors:number[])=>{
+  for(let i=0;i<row.length-1;i++)b.concrete.grid(1,steps,(u,f)=>{
+   const [x,y]=row[i+u],p=cuts[Math.round(f*steps)](x,y)
+   return [p,u,f,colors[i]]
+  })
+ }
+ shell([[-.17,-.29],[-.17,.36],[-.136,.6],[-.104,.71],[.104,.71],[.136,.6],[.17,.36],[.17,-.29]],
+  [0xada08f,band,0xada08f,ivory,0xada08f,band,0xada08f])
+ for(const [w,y,tone] of [[.052,.85,navy],[.068,1.146,iron]]){
+  shell([[-w,y-w],[-w,y+w],[w,y+w],[w,y-w],[-w,y-w]],[tone,tone,tone,navy])
+ }
+ for(const f of [.25,.75]){
+  const at=points(f)
+  b.fixtures.beam(at(0,.69),at(0,1.21),.138,0x778282)
+ }
+ b.fixtures.beam(points(.444)(0,1.153),points(.556)(0,1.153),.15,band)
+}
+
+function hardware(b:Layers,stage:EndlessStage){
+ const fixtures=b.fixtures
+ if(stage.pieces[0]?.station<0)shelter(fixtures,stage)
+ launchSupports(fixtures,stage)
+ for(const m of stage.pieces){
+  if(m.kind==='launch'||m.shortcut||!m.leftWall||!m.rightWall)continue
+  if(Math.abs(m.bankA)>.065&&m.station%12===0){
+   const k=Math.sign(m.bankA)
+   const {piece:x,at}=fixtures.local(streetPoint(m,.5,k*(m.width*.5+1.2)),m.h+k*.48)
+   x(0,1.32,0,.127,2.71,.141,iron)
+   x(0,2.37,0,1.58,1.72,.13,navy)
+   x(0,2.37,-.072,1.43,1.57,.025,tint[m.branch])
+   for(const sign of [-1,1])fixtures.beam(at(k*.353,2.37+sign*.59,-.106),at(-k*.324,2.37,-.106),.27,ivory,.055)
   }
- }
- const lamps=stage.pieces.filter(m=>m.kind!=='launch'&&m.leftWall&&m.rightWall&&m.station>=66&&m.station<=216)
- // High-contrast advance boards visible from the flight path. The
- // outside rail is the high side of the banking in either orientation.
- for(const m of lamps){
-  if(m.branch!=='stunt'||m.station<174||m.station>204||(m.station-174)%12)continue
-  const k=Math.sign(m.bankA)
-  const {piece:x,at}=b.local(streetPoint(m,.5,k*(m.width*.5+.8)),m.h+k*.48)
-  x(0,1.32,0,.127,2.71,.141,iron)
-  x(0,2.37,0,1.58,1.72,.13,navy)
-  x(0,2.37,-.072,1.43,1.57,.025,tint.stunt)
-  for(const sign of [-1,1])b.beam(at(k*.353,2.37+sign*.59,-.106),at(-k*.324,2.37,-.106),.27,navy,.055)
- }
- for(let i=0;i<lamps.length;i+=4){
-  const m=lamps[i],side=i%8===0?-1:1
-  if(m.branch==='stunt'&&m.station>=156)continue
-  const p=streetPoint(m,.5,side*(m.width*.5+.11))
-  const {piece:x}=b.local(p,m.h)
-  x(0,3.245,0,.116,6.538,.116,iron,0,0,0,'barrel')
+  if(m.station<90||m.station%36!==0)continue
+  const side=m.station%72===0?-1:1
+  const p=streetPoint(m,.5,side*(m.width*.5+.48))
+  const {piece:x}=fixtures.local(p,m.h)
+  x(0,3.245,0,.116,6.538,.116,iron)
   x(-side*.678,6.51,0,1.461,.095,.102,navy)
   x(-side*1.36,6.444,0,.417,.145,.755,navy)
   x(-side*1.36,6.35,0,.369,.05,.605,ivory)
@@ -191,12 +234,53 @@ function hardware(b:Batch,stage:EndlessStage){
  }
 }
 
-export function avenue(stage:EndlessStage,root:T.Group,palette:Streetscape,grass:T.MeshStandardNodeMaterial){
- const b=batches(),soil=new Ribbon()
- for(const m of stage.pieces)paving(m,b)
- hardware(b.fixtures,stage)
- landforms(stage,soil)
- root.add(grouped(b,palette,'Terrace '+stage.index))
- const mesh=soil.mesh('Verge '+stage.index,grass)
- if(mesh)root.add(mesh)
+export function avenueJobs(stage:EndlessStage,root:T.Group,palette:Streetscape,grass:T.MeshStandardNodeMaterial){
+ const profiles=joins(stage)
+ const jumps=stage.pieces.filter(m=>m.kind==='launch')
+ const replaced=new Set(jumps.map(m=>m.branch+'/'+m.station))
+ const lip=new Map<EndlessPiece,EndlessPiece>()
+ for(const m of jumps){
+  if(!replaced.has(m.branch+'/'+m.endStation)){
+   const under=stage.pieces.find(p=>p.branch===m.branch&&p.station===m.station&&p.kind!=='launch')!
+   lip.set(m,under)
+  }
+ }
+ const jobs:(()=>void)[]=[]
+ for(let start=-24;start<spacing-24;start+=156){
+  const inside=(s:number)=>s>=start&&s<start+156
+  const pieces=stage.pieces.filter(m=>inside(m.station))
+  const solids=stage.solids.filter(s=>inside(stage.pickup.z-s.p.z))
+  const section={...stage,pieces,solids}
+  const b=batches(),soil=new Ribbon()
+  const asphalt:number[]=[],plate:number[]=[]
+  for(let i=0;i<pieces.length;i+=30)jobs.push(()=>{
+   for(const m of pieces.slice(i,i+30)){
+    if(m.kind!=='launch'&&replaced.has(m.branch+'/'+m.station))continue
+    paving(m,b,soil,profiles.get(m)!,m.kind==='launch'?plate:asphalt,lip.get(m))
+   }
+  })
+  for(let i=0;i<pieces.length;i+=20)jobs.push(()=>{
+   for(const m of pieces.slice(i,i+20)){
+    if(m.leftWall)rail(b,m,-1,profiles.get(m)!)
+    if(m.rightWall)rail(b,m,1,profiles.get(m)!)
+   }
+  })
+  jobs.push(()=>hardware(b,section),()=>landforms(section,soil),()=>{
+   for(const s of solids)if(s.kind==='wall'&&s.family!=='rail'&&s.family!=='waiting'){
+    const at=local(s)
+    b.fixtures.beam(at(0,-s.size.y/2,0),at(0,s.size.y/2,0),s.size.x,0xe87a26,s.size.z)
+   }
+   const group=grouped(b,palette,'Terrace '+stage.index+' / '+start)
+   for(const o of group.children)if(o instanceof T.Mesh){
+    if(o.material===palette.asphalt)o.geometry.attributes.normal.array.set(asphalt)
+    if(o.material===palette.plate)o.geometry.attributes.normal.array.set(plate)
+   }
+   group.userData.station=start
+   group.userData.length=156
+   const mesh=soil.mesh('Verge '+stage.index,grass)
+   if(mesh)group.add(mesh)
+   root.add(group)
+  })
+ }
+ return jobs
 }

@@ -24,6 +24,32 @@ try{
  await page.evaluate(()=>document.fonts.ready.then(()=>true))
  await page.waitForTimeout(500)
  await shot('home')
+ if(process.argv.includes('--fare')){
+  await page.locator('[data-play=fare]').click()
+  await page.waitForFunction(()=>vrake.frame()?.hud.passenger&&vrake.stats().ready)
+  await page.locator('.vr-route:visible').nth(2).waitFor()
+  await shot('routes')
+  assert.equal(await page.locator('.vr-tools').isVisible(),false)
+  assert.equal(await page.locator('.vr-thrust').isVisible(),true)
+  const preview=await page.evaluate(()=>vrake.frame().hud.routes.map(r=>r.title))
+  assert.equal(new Set(preview).size,3)
+  await page.keyboard.down('w')
+  await page.waitForFunction(()=>vrake.frame()?.hud.locked)
+  await page.keyboard.press('1')
+  await page.waitForTimeout(220)
+  await shot('locked')
+  await page.keyboard.up('w')
+  const status=await page.evaluate(()=>{
+   const {car,hud}=vrake.frame()
+   return {preview:!hud.locked,choice:hud.choice,destination:hud.targets[0].label,
+    charge:car.boostCharge,tick:hud.tick,backend:vrake.stats().render.backend}
+  })
+  assert.equal(status.preview,false)
+  assert.equal(await page.locator('[data-v=title]').textContent(),status.destination)
+  assert.equal(await page.locator('.vr-route:visible').count(),1)
+  assert.ok(status.charge<1)
+  console.log('Live route preview and lock',preview,status)
+ }else{
  await page.locator('[data-go=setup]').click()
  await page.locator('[data-drive=rwd]').click()
  await page.locator('#vr-seed').fill('927')
@@ -75,5 +101,6 @@ try{
  assert.equal(await page.locator('.vr-report li:not([data-level=""])').count(),damage.damaged)
  assert.match(damage.heading,/Hit from/)
  console.log('Offset contact',damage)
+ }
  assert.deepEqual(errors,[])
 }finally{await browser.close();await server?.close()}

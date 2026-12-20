@@ -3,9 +3,10 @@ import type {RouteOption} from '../contracts'
 
 export type Kind=RouteOption['risk']|'goal'|'pickup'
 export const inks={safe:'#27E7BE',fast:'#FF6526',stunt:'#FFD22A',goal:'#B67AFF',pickup:'#FFAE29'} as const
+export const downhillInks={...inks,safe:'#319EFF',fast:'#FF3944'} as const
 const navy='#0b202d'
 /** One small canvas per sign, redrawn on dispatch only. */
-export function badge(){
+export function badge(downhill=false){
  const board=new T.PlaneGeometry(1,1)
  const mat=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:T.DoubleSide})
  const mesh=new T.Mesh(board,mat)
@@ -22,7 +23,7 @@ export function badge(){
   mat.map=map
  }
  const set=(kind:Kind,body:string)=>{
-  const ink=inks[kind]
+  const ink=(downhill?downhillInks:inks)[kind]
   const text=body.toUpperCase()
   mesh.name='route/'+kind+'/'+body
   if(!g)return
@@ -51,6 +52,10 @@ export function badge(){
     poly(navy,54,97,57,79,74,68,91,68,106,80,109,97)
     break
    case 'safe':
+    if(downhill){
+     poly(navy,47,76,69,76,92,53,76,53,76,40,116,40,116,80,103,80,103,63,76,90,47,90)
+     break
+    }
     poly(navy,57,45,85,35,113,45,110,74,101,87,85,97,67,84,60,72)
     poly(ink,68,63,74,57,81,65,96,50,103,56,81,79)
     break
@@ -58,6 +63,13 @@ export function badge(){
     for(let x=53;x<=81;x+=28)poly(navy,x,41,x+18,41,x+42,66,x+18,91,x,91,x+23,66)
     break
    case 'stunt':
+    if(downhill){
+     c.lineWidth=13;c.strokeStyle=navy;c.lineJoin='round'
+     c.beginPath();c.moveTo(70,96);c.bezierCurveTo(70,71,114,82,103,66)
+     c.bezierCurveTo(91,51,46,65,74,41);c.stroke()
+     poly(navy,64,29,98,35,75,56)
+     break
+    }
     poly(navy,47,76,69,76,92,53,76,53,76,40,116,40,116,80,103,80,103,63,76,90,47,90)
     break
    case 'goal':

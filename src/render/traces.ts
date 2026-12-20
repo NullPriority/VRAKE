@@ -38,7 +38,7 @@ function exhaust(scene:T.Scene){
  group.add(...cores);group.visible=false
  scene.add(group)
  return (frame:Snapshot|null,warm=false)=>{
-  const boost=frame?.car.drift?.boost??0
+  const boost=frame?.car.flowBoost?.strength??frame?.car.drift?.boost??0
   group.visible=warm||!!frame&&boost>.035
   if(warm){group.position.set(0,-2200,0);for(const m of cores)m.frustumCulled=false;return}
   if(!frame||!group.visible)return
@@ -147,7 +147,7 @@ export function traces(scene:T.Scene,camera:T.Camera){
   if(tick<last)reset()
   if(last===tick)return
   last=tick
-  boost=car.drift?.boost??0;exhaustFX(frame)
+  boost=car.flowBoost?.strength??car.drift?.boost??0;exhaustFX(frame)
   rot.copy(car.q);up.set(0,1,0).applyQuaternion(rot);right.set(1,0,0).applyQuaternion(rot)
   forward.set(0,0,-1).applyQuaternion(rot)
   shadow.count=0

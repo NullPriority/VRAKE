@@ -32,7 +32,7 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
  refuges(root,track)
  const destination=delivery(root,ground)
  const routes=Array.from({length:3},()=>{
-  const arrows=trail(ground,track.endless),flag=badge()
+  const arrows=trail(ground,track.endless),flag=badge(track.endless)
   root.add(arrows.mesh,flag.mesh)
   return {arrows,flag}
  })
@@ -40,10 +40,14 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
  function apply(car:Car,hud:HUD){
   destination.apply(car,hud)
   const options=(hud.routes??[]).filter(r=>r.via.length>1).slice(0,3)
-  const key=(hud.stage??0)+'|'+(hud.passenger??'')+'|'+options.map(r=>r.id).join(',')
+  const key=(hud.stage??0)+'|'+(hud.stageX??0)+'|'+(hud.passenger??'')+'|'+options.map(r=>r.id).join(',')
   if(key!==dispatch){
    dispatch=key
-   const left=(options.find(r=>r.risk==='safe')?.via[2]?.x??0)<(options.find(r=>r.risk==='fast')?.via[2]?.x??0)
+   const position=(risk:'safe'|'fast')=>{
+    const r=options.find(route=>route.risk===risk)
+    return r?.destination?.x??r?.via[2]?.x??0
+   }
+   const left=position('safe')<position('fast')
    lines=layout(options,track.endless?{safe:left?0:2,fast:1,stunt:left?2:0}:undefined)
    forks=lines.map((_,i)=>fork(lines,i))
    for(const [i,ref] of routes.entries()){
@@ -51,7 +55,7 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
     ref.flag.mesh.visible=false
     ref.arrows.mesh.visible=!!line
     if(!line)continue
-    ref.flag.set(line.route.risk,line.route.name)
+    ref.flag.set(line.route.risk,line.route.title??line.route.name)
     ref.arrows.write(line.marks,line.route.risk)
    }
   }
@@ -71,8 +75,8 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
    if(arrows.mesh.visible)arrows.pulse(hud.tick,closest-2.7,opacity)
    if(!anchor)continue
    const d=distance(car.p,anchor.p)
-   const opacityTag=T.MathUtils.smoothstep(d,4.2,10)*(1-T.MathUtils.smoothstep(d,40,68))*relevant
-   const width=Math.min(track.endless?6.6:5.56,2.076+d*.111)
+   const opacityTag=T.MathUtils.smoothstep(d,4.2,10)*(1-T.MathUtils.smoothstep(d,58,82))*relevant
+   const width=Math.min(track.endless?7.45:5.56,2.076+d*.123)
    const y=(track.endless?3.2:2.16)+.014*d+.056*Math.sin(.034*hud.tick+i)
    const hit={...anchor.p,y:ground(anchor.p.x,anchor.p.z)}
    faceSign(flag.mesh,hit,car,y,width,closest>anchor.s+2?0:opacityTag)

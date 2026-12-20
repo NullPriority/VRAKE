@@ -9,7 +9,8 @@ import {landscape,slope,shore,verge} from '../../src/art/world/terrain'
 import {corridorGardens,fareGardens} from '../../src/scenery/flora'
 import {grade,createEndlessWayfinding} from '../../src/trackside/endless'
 import {createEndlessTrack} from '../../src/world'
-import type {Car,HUD} from '../../src/contracts'
+import {createDownhill} from '../../src/art/world/endless'
+import type {Car,HUD,Snapshot,V} from '../../src/contracts'
 
 test('Descent banks meet at the same grass and tide cuts and leave the usable road clear',()=>{
  const t=buildStreets('descent'), r=generator(109357)
@@ -73,7 +74,7 @@ test('Successive downhill jobs replace their projected guidance, including mirro
  const meshes=guide.root.children.length
  let max=0,gap=Infinity
  for(let index=0;index<12;index++){
-  const t=stage(index),ground=grade(t)
+  const t=stage(index,index*92-431),ground=grade(t)
   const region=new T.Group()
   corridorGardens(t,region)
   assert.equal(region.children.length,1)
@@ -95,9 +96,9 @@ test('Successive downhill jobs replace their projected guidance, including mirro
    }
   }
   const car={p:t.pickup,q:{x:0,y:0,z:0,w:1}} as Car
-  guide.apply(car,{tick:0,stage:index,targets:[{type:'pickup',label:'Pick up',p:t.pickup}]} as HUD)
+  guide.apply(car,{tick:0,stage:index,stageX:t.pickup.x,targets:[{type:'pickup',label:'Pick up',p:t.pickup}]} as HUD)
   assert(guide.root.getObjectByName('Pickup · curb box')!.visible)
-  guide.apply(car,{tick:200,stage:index,targets:[{type:'drop',p:t.drop,label:t.title}],routes:t.routes,dwell:0} as HUD)
+  guide.apply(car,{tick:200,stage:index,stageX:t.pickup.x,targets:[{type:'drop',p:t.drop,label:t.title}],routes:t.routes,dwell:0} as HUD)
   assert(!guide.root.getObjectByName('Pickup · curb box')!.visible)
   assert.equal(guide.root.children.length,meshes)
   for(const option of t.routes){
@@ -106,9 +107,52 @@ test('Successive downhill jobs replace their projected guidance, including mirro
    assert(a.array.every(Number.isFinite))
    assert(Math.abs(a.getZ(0)-t.pickup.z)<7)
    assert(row.geometry.drawRange.count>36*30)
+   const last=row.geometry.drawRange.count-1
+   assert(distance({x:a.getX(last),y:a.getY(last),z:a.getZ(last)},option.destination)<17)
   }
  }
  console.log('Maximum vegetation triangles per sampled endless stage',max)
  console.log('Minimum endless garden clearance',gap)
  assert(gap>=0)
+})
+
+test('Only the selected road supplies the next district and the connecting pickup paint',()=>{
+ const env=createDownhill(createEndlessTrack())
+ const current=stage(0),choice=current.routes[2],p=choice.nextPickup
+ const districts=()=>env.root.children.filter(o=>o.userData.stage!==undefined)
+ const frame=(index:number,x:number,position:V,extra:Partial<HUD>={})=>{
+  env.apply({car:{p:position,q:{x:0,y:0,z:0,w:1},broken:[]},traffic:[],
+   hud:{stage:index,stageX:x,targets:[],tick:10,...extra}} as unknown as Snapshot)
+ }
+ try{
+  frame(0,0,current.pickup)
+  assert.equal(districts().length,1)
+  for(let i=0;i<150;i++)frame(0,0,choice.via[36],{nextX:p.x,locked:true})
+  const [first,second]=districts()
+  assert.equal(districts().length,2)
+  assert.equal(second.userData.stageX,p.x)
+  assert.equal(second.visible,false)
+  frame(0,0,choice.destination,{nextX:p.x,locked:true})
+  assert(second.visible)
+  frame(1,p.x,choice.destination,{connector:choice.connector})
+  assert(first.visible&&second.visible)
+  const connector=env.root.getObjectByName('Connector · next pickup') as T.Mesh
+  assert(connector.visible)
+  const attr=connector.geometry.attributes.position
+  const last=connector.geometry.drawRange.count-1
+  assert(last>36*25)
+  assert(Math.abs(attr.getY(0)-choice.destination.y)<.25)
+  assert(Math.abs(attr.getY(last)-p.y)<.25)
+  const next=stage(1,p.x)
+  frame(1,p.x,next.routes[1].via[20])
+  assert.equal(districts().length,1)
+  assert.equal(districts()[0],second)
+  assert.equal(first.parent,null)
+  assert(!connector.visible)
+  second.traverse(o=>{
+   if(o instanceof T.Mesh)for(const attr of Object.values(o.geometry.attributes) as T.BufferAttribute[]){
+    assert(attr.array.every(Number.isFinite),o.name)
+   }
+  })
+ }finally{env.dispose()}
 })

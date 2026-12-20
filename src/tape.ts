@@ -2,7 +2,7 @@ import {encode,decode,FRAME_BYTES} from './codec'
 import type {Actions,Mode,Snapshot,SetupOptions} from './contracts'
 import {HZ} from './contracts'
 import {profile} from './sim/profile'
-export const ruleId='tidebreak-06.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
+export const ruleId='tidebreak-07.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
 export const defaultSetup:SetupOptions={seed:42,drivetrain:'awd'}
 const key=(m:Mode,endless=false,opts=defaultSetup)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId+'/'+opts.seed+'/'+opts.drivetrain
 type PoseSample=[number,number,number,number,number,number,number,number]

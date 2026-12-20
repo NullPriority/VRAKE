@@ -82,7 +82,10 @@ export class Simulation implements Physics {
       this.origin={stage,pending:false}
       if(stage>=8)this.origin.anchor=rounded(track.spawn.p)
     }
-    if(track.mode==='descent')this.rally=new Rally()
+    if(track.mode==='descent'||track.mode==='fare'&&track.endless){
+      this.rally=new Rally()
+      this.tools={kick:true,clamp:false,trim:false}
+    }
     w.timestep=dt
     w.numSolverIterations=profile.iterations
     w.numInternalPgsIterations=profile.pgs
@@ -175,7 +178,7 @@ export class Simulation implements Physics {
 
   get airborne(){return this.loss>=2}
   snapshot(){return snapshot(this)}
-  traffic(){return Array.from(this.actors.values(),({target,body})=>({...target,q:body.rotation(),p:this.absolute(body.translation())}))}
+  traffic(){return Array.from(this.actors.values(),({target,body})=>({...target,q:body.rotation(),p:this.absolute(body.translation()),velocity:body.linvel()}))}
 
   private moveTraffic(plans:Solid[],step:number){
     for(const plan of plans){
@@ -210,7 +213,7 @@ export class Simulation implements Physics {
       }
     }else rescue.hold=0
     if(rescue.remaining>0)rescue.remaining--
-    const turn=this.rally?-a.steer*this.rally.prepare(a,this.rails,speed):-a.steer*.58/(1+.0058*speed*speed)
+    const turn=this.track.mode==='descent'?-a.steer*this.rally!.prepare(a,this.rails,speed):-a.steer*.58/(1+.0058*speed*speed)
     const yard=this.track.mode==='yard'
     const target=this.airborne?0:turn
     this.steer+=yard?clamp(turn-this.steer,2.4/HZ):clamp((target-this.steer)*.185,2.8/HZ)
@@ -225,6 +228,15 @@ export class Simulation implements Physics {
       if(!this.reverse) this.qualification=speed<=.5?this.qualification+1:0
       this.reverse=this.qualification>=42
     } else { this.reverse=false; this.qualification=0 }
+    if(this.rally){
+      this.flight.controls(a,this.airborne)
+      if(a.kick&&this.tools.kick&&!a.handbrake&&a.brake<.1&&this.rails.some(r=>r.wheel.contact)){
+        this.flight.charge=0
+        this.timer.kick=profile.tools.kick
+        this.tools.kick=false
+      }
+      return
+    }
     for(const key of Object.keys(this.tools) as Tool[]){
       if(!a[key]||!this.tools[key])continue
       if(key==='clamp'&&!this.rails.some(r=>r.wheel.contact))continue
@@ -264,14 +276,19 @@ export class Simulation implements Physics {
     // Asymmetric damping, progressive end travel and a separate bump stop.
     const elastic=active?(extension-length)*ride.k+ride.progressive*Math.max(0,.27-length)**2
       :(extension-length)*spring.k
-    const damping=active?(approach<0?ride.reboundDamping:ride.bumpDamping):spring.c
+    const landing=this.rally&&(this.flight.free>=36||this.flight.first>=0||this.tick-(this.flight.landing?.tick??-1000)<24)
+    const rebound=landing?9300:ride.reboundDamping
+    const damping=active?(approach<0?rebound:ride.bumpDamping):spring.c
     const baseLoad=Math.min(37000,Math.max(0,elastic+approach*damping+Math.max(0,spring.maxBump-length)*spring.bumpStop))
     // Hydraulic end stroke: absorb excess normal kinetic energy over the
     // remaining compression distance. No rebound energy from this damper.
     // Limit impulse to a fraction of one corner's approaching momentum.
-    const overspeed=Math.max(0,approach-11)
+    // Open the high-speed compression circuit at touchdown. The whole
+    // suspension stroke can absorb a long drop before the hull bottoms.
+    const threshold=landing?1.5:11
+    const overspeed=Math.max(0,approach-threshold)
     const capture=up.y>.55&&n.y>.75&&length>0?
-      Math.min(overspeed*250/dt,270*overspeed*(approach+11)/(2*Math.max(.075,length-.16))):0
+      Math.min(overspeed*250/dt,(landing?420:270)*overspeed*(approach+threshold)/(2*Math.max(.075,length-.16))):0
     const load=baseLoad+capture
     this.contacts.observe('wheel'+r.index,surface.id,approach,this.absolute(point),load*dt,true,n,v)
     wheel.contact=load>0
@@ -288,8 +305,15 @@ export class Simulation implements Physics {
     wheel.slipSpeed=Math.sqrt(lateral*lateral+(lock?long*long:0))
     r.spinRate=lock?0:-long/spring.radius
     wheel.spin=(wheel.spin+r.spinRate*dt)%(2*Math.PI)
-    const tire=this.rally?.forces(wheel,wheel.surface,rear,this.response,long,lateral,lock,rwd)
-      ??roadForces(load,long,lateral,rear,rwd,lock,this.reverse,a,this.track.mode==='fare'?this.response:undefined)
+    const tire=this.track.mode==='descent'
+      ?this.rally!.forces(wheel,wheel.surface,rear,this.response,long,lateral,lock,rwd)
+      :roadForces(load,long,lateral,rear,rwd,lock,this.reverse,a,this.track.mode==='fare'?this.response:undefined)
+    if(wheel.surface==='grass'&&this.rally&&!lock){
+      if(this.track.mode==='fare')tire.grip=load*.82
+      // Rolling resistance rises with speed on soft ground. A timed
+      // boost can push through, but it cannot restore lateral grip.
+      tire.longitudinal-=clamp(long*190,3700)*(this.timer.kick?.2:1)
+    }
     const f=sum(scale(heading,clamp(tire.longitudinal,tire.grip)),scale(right,tire.side))
     const impulse=scale(sum(scale(n,load),limit(f,tire.grip)),dt)
     body.applyImpulseAtPoint(impulse,point,true)
@@ -316,14 +340,43 @@ export class Simulation implements Physics {
       }
     }
     b.applyImpulse(scale(v,-dt*(9+5.35*norm(v))),true)
-    if(this.timer.kick)b.applyImpulse(scale(rotate(q,forward),dt*21600),true)
+    if(this.timer.kick&&(!this.rally||support))b.applyImpulse(scale(rotate(q,forward),dt*21600),true)
     const boost=this.rally?.boost
-    if(boost&&support&&!a.handbrake&&a.brake<.1){
+    if(boost&&support&&!a.handbrake&&a.brake<.1&&!this.rails.some(r=>r.wheel.surface==='grass')){
       b.applyImpulse(scale(rotate(q,forward),dt*profile.rally.boostN*(.55+.45*boost)*a.throttle),true)
     }
-    if(this.airborne&&!support&&!this.hull&&!help.remaining&&this.air.impulse<profile.air.maxImpulse){
+    const flight=this.flight,tune=profile.course
+    if(this.track.endless){
+      // Crossing soft ground on the power stroke carries the wheels over
+      // the turf. Once they dig in, turf drag acts in the ground plane
+      // in addition to the reduced grip available to steer or accelerate.
+      const turf=this.rails.filter(r=>r.wheel.contact&&r.wheel.surface==='grass').length
+      flight.skim=Math.max(0,flight.skim-dt)
+      if(turf&&this.timer.kick>0&&flight.turfTime<.36&&norm(v)>14)flight.skim=1.85
+      flight.turfTime=turf>=2?flight.turfTime+dt:Math.max(0,flight.turfTime-4*dt)
+      if(!turf&&!flight.turfTime)flight.skim=0
+      if(turf>=2&&flight.normal&&flight.turfTime>.22&&!flight.skim){
+        const n=unit(flight.normal),plane=sub(v,scale(n,dot(n,v)))
+        const drag=Math.min(1,(flight.turfTime-.22)*4)*turf/4
+        b.applyImpulse(scale(limit(plane,7),-dt*2450*drag),true)
+      }
+    }
+    if(support&&flight.normal&&(flight.surge||flight.scrub)){
+      const n=unit(flight.normal)
+      const plane=(v:V)=>sub(v,scale(n,dot(v,n)))
+      if(flight.surge&&!a.handbrake&&a.brake<.1&&!this.rails.some(r=>r.wheel.surface==='grass')){
+        const strength=.45+.55*flight.surge/tune.landingTicks
+        b.applyImpulse(scale(unit(plane(rotate(q,forward))),dt*tune.landingN*strength),true)
+      }
+      if(flight.scrub){
+        const drag=flight.landing?.grade==='Hard'?1620:800
+        b.applyImpulse(scale(plane(v),-dt*drag*flight.scrub/tune.dragTicks),true)
+      }
+    }
+    const budget=this.rally?tune:profile.air
+    if(this.airborne&&!support&&!this.hull&&!help.remaining&&this.air.impulse<budget.maxImpulse){
       const w=rotate(invert(q),b.angvel())
-      const trim=this.timer.trim>0
+      const trim=this.rally?flight.free<=profile.tools.trim:this.timer.trim>0
       // Torque only, directed by local angular velocity, with no orientation target.
       function control(rate:number,input:number,limit:number,torque:number){
         if(!input&&Math.abs(rate)>limit*1.4)return 0
@@ -331,11 +384,12 @@ export class Simulation implements Physics {
         if(correction*rate>0 && Math.abs(rate)>limit)return 0
         return torque*dt*correction
       }
-      const angularImpulse=vec(control(w.x,a.pitch,1.75,trim?6050:4250),
-        control(w.y,this.response.yawWait?0:-a.steer,1.35,trim?4720:3120),
+      const yaw=this.response.yawWait?0:-a.steer
+      const angularImpulse=vec(flight.flip?control(w.x,a.pitch,tune.flipRate,tune.flipTorque):control(w.x,a.pitch,1.75,trim?6050:4250),
+        flight.yawControl?control(w.y,yaw*flight.yawRate/tune.yawRate,tune.yawRate,tune.yawTorque):control(w.y,yaw,1.35,trim?4720:3120),
         control(w.z,-a.roll,trim?profile.air.trimRate:profile.air.rollRate,trim?profile.air.trimRoll:profile.air.roll))
       const work=Math.max(0,dot(w,angularImpulse))
-      if(this.air.work+work<=profile.air.maxWork&&this.air.impulse+norm(angularImpulse)<=profile.air.maxImpulse){
+      if(this.air.work+work<=budget.maxWork&&this.air.impulse+norm(angularImpulse)<=budget.maxImpulse){
         b.applyTorqueImpulse(rotate(q,angularImpulse),true)
         this.air.work+=work;this.air.impulse+=norm(angularImpulse)
       }
@@ -476,9 +530,14 @@ export class Simulation implements Physics {
     this.syncShell()
     this.wreck=this.skin.fatal
     this.flight.update(this.world,p,q,this.cell.linvel(),this.rails,this.airborne,this.hull,this.tick+1,
-      this.impacts.reduce((hi,e)=>Math.max(hi,e.speed),0))
+      this.impacts.reduce((hi,e)=>Math.max(hi,e.speed),0),!!this.rally)
     this.rally?.finish(a,this.cell.translation(),this.cell.rotation(),this.cell.linvel(),this.cell.angvel(),
       this.rails,this.wreck||this.impacts.some(e=>e.speed>=profile.heavyThresholdMmps/1000))
+    if(this.rally){
+      const road=this.grounded>0&&!this.hull&&!this.wreck&&!this.rails.some(r=>r.wheel.surface==='grass')
+      this.flight.finish(a,this.tick+1,this.timer.kick,this.rally.boost,norm(this.cell.linvel()),road)
+      this.tools.kick=this.flight.charge===1
+    }
     for(const key of Object.keys(this.timer) as Tool[]) if(this.timer[key])this.timer[key]--
     this.tick++
     return this.read()
@@ -548,14 +607,18 @@ export class Simulation implements Physics {
       seed:this.track.seed??42,drivetrain:this.track.drivetrain??'awd',showcase:!!this.track.showcase,
       sections:this.skin.sections.slice(),dents:this.skin.dents.slice(),repaired:this.skin.repaired.slice(),repairTick:this.skin.repairTick,
       recovery:this.righting.remaining>0?1:this.righting.hold/24,airAim:this.flight.airAim,landing:this.flight.landing,
-      drift:this.rally?.read(),
+      drift:this.rally?.read(),flowBoost:this.flight.flowBoost,boostCharge:this.rally?this.flight.charge:undefined,
       detached:this.debris.map(d=>{const wheel=wheelPose(d);wheel.p=this.absolute(wheel.p);return wheel}),
       rails:this.rails.map(r=>({center:sum(coreOffset,r.position()),rest:r.rest,compression:r.compression})),
       wheels:this.rails.map(r=>({...r.wheel})),damage,severity:this.wreck?1:Math.min(.99,Math.max(...damage,...this.skin.sections)),
       airborne:this.airborne,roof:this.roof,hull:this.hull,blocked:this.blocked,
       reverse:this.reverse,wreck:this.wreck,tools:{...this.tools},impacts:this.impacts,broken:[...this.broken]}
   }
-  refill(){if(!this.wreck)this.tools=inventory()}
+  refill(){
+    if(this.wreck)return
+    if(this.rally){this.flight.charge=1;this.tools.kick=true}
+    else this.tools=inventory()
+  }
   recover({p,q}:POSE){
     if(this.wreck)return
     const old=this.read()

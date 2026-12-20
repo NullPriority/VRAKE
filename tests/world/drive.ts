@@ -89,9 +89,7 @@ function race(t:Streets,c:Car,tick:number,h:number,s:number){
       d.air++
       a.roll=d.air<=tuning.roll?1:0
       a.pitch=d.air<=tuning.pitch?-1:0
-      a.trim=c.tools.trim
     }
-    if(s>785&&!c.airborne&&c.tools.clamp)a.clamp=true
   }
   d.steer+=limit((clip(steer,-1)-d.steer)*.38,tuning.steerRate/HZ)
   d.pedal+=limit((pedal-d.pedal)*.3,tuning.gasRate/HZ)
@@ -181,7 +179,7 @@ export async function measure(mode:'descent'|'fare',avoid:boolean|'tour'=true){
     const delivery=hud.deliveries!==previous.deliveries
     const path=location(t,c.p)
     maxAcross=Math.max(maxAcross,Math.abs(path.across))
-    for(const name of ['kick','clamp','trim'] as const)if(a[name]&&!c.tools[name])tools.push({tick:i+1,name,station:n(path.s)})
+    if(a.kick&&!c.tools.kick)tools.push({tick:i+1,name:'kick',station:n(path.s)})
     const slide=c.drift
     const mph=n(c.speed/.44704)
     if(slide?.active){
@@ -216,7 +214,7 @@ export async function measure(mode:'descent'|'fare',avoid:boolean|'tour'=true){
         mph,steer:a.steer,accelerator:a.throttle,brake:a.brake,lock:a.handbrake,yaw:-c.omega.y,roll:rollDeg,slide,
         contact:c.wheels.filter(w=>w.contact).length,loads:c.wheels.map(w=>n(w.load)),surface:c.wheels.map(w=>w.surface),
         up:1-2*(c.q.x*c.q.x+c.q.z*c.q.z),airRoll:a.roll,pitch:a.pitch,fallen:c.roof,failed:c.wheels.some(w=>w.failed),
-        message:hud.message,score:hud.score,impacts:c.impacts.map(j=>j.id)}
+        message:hud.message,score:hud.score,impacts:c.impacts.map(j=>j.id),landing:c.landing?.tick===i+1?c.landing:undefined}
       if(!process.env.SILENT&&path.s>=Number(process.env.FROM??0)&&path.s<=Number(process.env.TO??1e4))console.log(
         n((i+1)/HZ),n(path.s),n(path.across),mph,n(c.severity),n(slide?.slip??slip,1),n(a.steer),n(-c.omega.y),
         n(a.throttle-a.brake),a.handbrake?'HB':'',slide?.active?'drift':'',slide?.boost?'boost':'',c.airborne?'air':'',row.impacts.join(','))

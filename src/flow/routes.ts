@@ -15,45 +15,51 @@ function random(seed:number,street:number){
  }
 }
 
-export function district(index:number,seed:number){
- const road=stage(index),rng=random(seed,index)
- const branches=road.pieces.filter(m=>m.branch==='safe'||m.branch==='fast')
+/** A closed two-way express lane. Vehicles reverse on the two widened
+ * aprons, never crossing the other branches or a stop box. */
+export function district(index:number,seed:number,originX=0){
+ const road=stage(index,originX),rng=random(seed,index)
+ const branch=road.pieces.filter(m=>m.branch==='fast'&&m.kind!=='launch'&&!m.shortcut)
  const lanes:Mark[]=[]
- const phase=rng()*Math.PI*2,change=rng()<.5?-1:1
- function lane(branch:EndlessPiece['branch'],s:number,offset=0){
-  const m=branches.find(p=>p.branch===branch&&p.station<=s&&p.endStation>=s)!
+ const phase=rng()*Math.PI*2
+ const low=116, high=652, radius=3.2
+ const hazards=road.solids.filter(o=>o.kind==='prop'&&o.id.includes('/fast/')).map(o=>{
+  const s=road.pickup.z-o.p.z
+  const m=branch.find(p=>p.station<=s&&p.endStation>=s)!
+  const lateral=o.p.x-streetPoint(m,(s-m.station)/(m.endStation-m.station)).x
+  return {s,side:Math.sign(lateral),space:Math.max(2.14,Math.abs(lateral)-2.12)}
+ })
+ function lane(s:number,x:number,sign:number,room:number){
+  const m=branch.find(p=>p.station<=s&&p.endStation>=s)!
   const u=(s-m.station)/(m.endStation-m.station)
-  const side=branch==='safe'?1:-1
-  return {p:streetPoint(m,u,offset),bank:side*(m.bankA+(m.bankB-m.bankA)*u),room:.9}
+  lanes.push({p:streetPoint(m,u,x),bank:sign*(m.bankA+(m.bankB-m.bankA)*u),room})
  }
- // Down the boulevard, back up the cut. Both turns fit on the open
- // aprons before the medians start, well outside the stop boxes.
- function turn(s:number,direction:number){
-  const a=lane(direction>0?'safe':'fast',s).p,b=lane(direction>0?'fast':'safe',s).p
-  const r=(b.x-a.x)/2
-  for(let i=0;i<14;i++){
-   const angle=i*Math.PI/14
-   const station=s+direction*Math.sin(angle)*Math.abs(r)
-   const p=lane('fast',station).p
-   lanes.push({p:v(a.x+r*(1-Math.cos(angle)),p.y,p.z),bank:0,room:.45})
+ function turn(s:number,sign:number){
+  for(let i=0;i<12;i++){
+   const a=i*Math.PI/12
+   lane(s+sign*radius*Math.sin(a),sign*radius*Math.cos(a),sign*Math.cos(a),.05)
   }
  }
- turn(58,-1)
- for(let s=58;s<230;s+=2){
-  const flare=ease((Math.min(s,288-s)-58)/22)
-  const x=change*(2.9+1.6*Math.sin(s*.068+phase))*flare
-  lanes.push(lane('safe',s,x))
+ function straight(s:number,sign:number){
+  const room=ease(Math.min(s-low,high-s)/26)
+  const wave=.51*Math.sin(s*.052+phase+sign)+.27*Math.sin(s*.098+sign*phase)
+  let x=radius+wave*room,avoidance=.6
+  for(const h of hazards){
+   if(h.side!==sign)continue
+   const weight=ease((25-Math.abs(s-h.s))/20)
+   x-=Math.max(0,x-h.space)*weight
+   avoidance=Math.min(avoidance,.6-.48*weight)
+  }
+  lane(s,sign*x,sign,avoidance*room)
  }
- turn(230,1)
- for(let s=230;s>58;s-=2){
-  const flare=ease((Math.min(s,288-s)-58)/22)
-  const x=(-3.25+1.15*Math.sin(s*.084+phase))*flare
-  lanes.push(lane('fast',s,x))
- }
- const path=schedule(lanes,17+3*rng(),true)
+ turn(low,-1)
+ for(let s=low;s<high;s+=2)straight(s,1)
+ turn(high,1)
+ for(let s=high;s>low;s-=2)straight(s,-1)
+ const path=schedule(lanes,21.5+3*rng(),true)
  const start=rng(),model=Math.floor(rng()*trafficFamilies.length)
- return [0,1,2].map(i=>actor('traffic/'+index+'/'+i,trafficFamilies[(model+2*i)%trafficFamilies.length],path,
-   path.duration*((start+(i+.16*rng())/3)%1)))
+ return Array.from({length:7},(_,i)=>actor('traffic/'+index+'/'+i,trafficFamilies[(model+2*i)%trafficFamilies.length],path,
+  path.duration*((start+(i+.22*rng())/7)%1)))
 }
 
 export function descent(t:Streets,seed:number){

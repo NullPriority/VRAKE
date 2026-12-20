@@ -11,13 +11,14 @@ export class Orbit{
  private goalPitch=0
  private hold=0
  private dragging=false
+ private stickReturn=false
  private centre=new Vector3()
  yaw=0
  pitch=0
  weight=0
  reset(){
   this.goalYaw=this.goalPitch=this.yaw=this.pitch=this.weight=this.hold=0
-  this.dragging=false
+  this.dragging=this.stickReturn=false
  }
  private move(yaw:number,pitch:number){
   this.goalYaw=wrap(this.goalYaw-yaw)
@@ -28,17 +29,24 @@ export class Orbit{
  drag(dx:number,dy:number){
   if(!dx&&!dy)return
   this.dragging=true
+  this.stickReturn=false
   this.move(dx*2*Math.PI,dy*1.97)
  }
  release(){this.dragging=false}
  step(dt:number,stick?:Look){
   if(dt<=0)return
   if(!this.dragging){
-   if(stick&&(stick.x||stick.y))this.move(stick.x*dt*3.1,stick.y*dt*1.62)
+   if(stick&&(stick.x||stick.y)){
+    this.move(stick.x*dt*3.1,stick.y*dt*1.62)
+    // Stick release should immediately restore sight of the next turn.
+    // Keep just enough dead time to absorb a stick passing through centre.
+    this.hold=.075
+    this.stickReturn=true
+   }
    else this.hold=Math.max(0,this.hold-dt)
   }
   if(!this.hold)this.goalYaw=this.goalPitch=0
-  const rate=this.hold?32:6,limit=(this.hold?12:3.55)*dt
+  const rate=this.hold?32:this.stickReturn?8.8:6,limit=(this.hold?12:this.stickReturn?4.45:3.55)*dt
   const gain=1-Math.exp(-rate*dt)
   this.yaw=wrap(this.yaw+clamp(wrap(this.goalYaw-this.yaw)*gain,-limit,limit))
   this.pitch+=(this.goalPitch-this.pitch)*gain

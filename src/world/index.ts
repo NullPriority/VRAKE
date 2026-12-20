@@ -10,7 +10,7 @@ export function createEndlessTrack(index=0):Track&{startStage:number}{
   const first=stage(index)
   return {mode:'fare',endless:true,startStage:index,
     spawn:{p:{...first.pickup,y:first.pickup.y+.08},q:{x:0,y:0,z:0,w:1}},
-    solids:[...first.solids,...stage(index+1).solids]}
+    solids:[...first.solids]}
 }
 export function createRules(track:Track):Rules{
   if(track.endless)return new Endless(track)

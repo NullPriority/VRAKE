@@ -81,13 +81,13 @@ test('A steering input clears the merging pickup. A direct hit displaces it and 
 test('Streamed loops enter at the current tick, retire by ID and keep service pads clear',()=>{
  const t=trackFor('fare',true)
  const seed=t.seed!
- assert.equal(actors(t).length,6)
+ assert.equal(actors(t).length,7)
  const tick=7385
- const snapshot=flowTargets(t,tick,undefined,2)
- assert.equal(snapshot.length,9)
- assert.deepEqual(snapshot.map(s=>s.id),[1,2,3].flatMap(i=>flowStage(i,seed).map(s=>s.id)))
- for(const fresh of flowStage(3,seed,tick)){
-  const next=flowTargets(t,tick+1,undefined,2).find(s=>s.id===fresh.id)!
+ const snapshot=flowTargets(t,tick,undefined,2,198)
+ assert.equal(snapshot.length,7)
+ assert.deepEqual(snapshot.map(s=>s.id),flowStage(2,seed).map(s=>s.id))
+ for(const fresh of flowStage(2,seed,tick,198)){
+  const next=flowTargets(t,tick+1,undefined,2,198).find(s=>s.id===fresh.id)!
   assert.deepEqual(snapshot.find(s=>s.id===fresh.id)!.p,fresh.p)
   assert.ok(Math.abs((next.p.z-fresh.p.z)*HZ-fresh.velocity!.z)<1e-7)
  }
@@ -95,11 +95,12 @@ test('Streamed loops enter at the current tick, retire by ID and keep service pa
   for(let k=0;k<40*HZ;k+=HZ/4){
    for(const s of flowStage(i,seed,k)){
     const station=-s.p.z-spacing*i
-    assert.ok(station>45&&station<243)
+    assert.ok(station>110&&station<660)
    }
   }
  }
- assert.deepEqual(flowTargets(t,tick,undefined,2),snapshot)
+ assert.deepEqual(flowTargets(t,tick,undefined,2,198),snapshot)
+ assert(Math.abs(snapshot[0].p.x-flowTargets(t,tick,undefined,2)[0].p.x-198)<1e-6)
 })
 
 test('A streamed district survives a physics origin shift with continuous traffic positions',async()=>{
@@ -110,17 +111,17 @@ test('A streamed district survives a physics origin shift with continuous traffi
  try{
   for(let tick=1;tick<=60;tick++)sim.step(neutral(),flowTargets(t,tick,undefined,7))
   const before=sim.traffic!()
-  sim.stream!([],stage(9).solids.concat(flowStage(9,t.seed,60)))
-  sim.step(neutral(),flowTargets(t,61,undefined,8))
+  sim.stream!([],stage(8).solids)
+  sim.step(neutral(),flowTargets(t,61,undefined,7))
   const after=sim.traffic!()
-  assert.equal(after.length,9)
+  assert.equal(after.length,7)
   for(const old of before){
    const current=after.find(a=>a.id===old.id)!
    assert.ok(distance(current.p,old.p)<.25)
    assert.ok(Math.abs(current.p.y-old.p.y)<.15)
   }
   sim.stream!([...stage(7).solids,...flowStage(7,t.seed)].map(s=>s.id),
-   stage(10).solids.concat(flowStage(10,t.seed,61)))
+   stage(9).solids.concat(flowStage(9,t.seed,61)))
   assert.deepEqual(sim.traffic!().map(s=>s.id),flowTargets(t,61,undefined,9).map(s=>s.id))
  }finally{sim.dispose()}
 })

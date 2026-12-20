@@ -67,7 +67,7 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
    panel.frame(dt,gfx.apply,gfx.status(),input.pad?input.family:'Keyboard')
    if(f){
     const frozen=panel.open||menu.state==='pause'||menu.state==='result'
-    chase.stream(f.hud.stage??0)
+    chase.stream(f.hud.stage??0,f.hud.stageX)
     chase.show(f.car,frozen?0:dt,panel.settings,menu.state==='home',f.hud.tick,f.hud.service,input.look)
     if(menu.state==='driving'&&!panel.open)hud.update(f,input.pad?input.family:'Keyboard',best,motor,input)
    }

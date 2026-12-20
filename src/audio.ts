@@ -149,7 +149,7 @@ export class Motor{
   const ratio=sat((speed+scrub*.13)/ratios[this.gear])
   const target=car.airborne?4200+load*2920:1000+ratio*5900+load*620
   this.rpm+=(target-this.rpm)*(1-Math.exp(-Math.max(0,dt)*16))
-  this.turbo(load,car.drift?.boost??0,tick,dt,this.gear>before)
+  this.turbo(load,car.flowBoost?.strength??car.drift?.boost??0,tick,dt,this.gear>before)
   const pitch=sat((this.rpm-1050)/6270),coast=1-.56*sat(1-load)
   const shift=tick-this.lastShift<10?.36:1
   const onCam=sat((pitch-.55)*2.7)
@@ -171,7 +171,7 @@ export class Motor{
    this.play('bump',landing?1:.22+.37*sat(shock/11000),.9+.36*sat(speed/36));this.lastBump=tick
   }
   if((car.detached?.length||0)>(old.car.detached?.length||0))this.play('tear',1.5)
-  if((old.car.tools.kick&&!car.tools.kick||!old.car.drift?.boost&&car.drift?.boost)&&tick-this.lastBoost>20){
+  if((old.car.tools.kick&&!car.tools.kick||!old.car.drift?.boost&&car.drift?.boost||!old.car.flowBoost&&car.flowBoost)&&tick-this.lastBoost>20){
    this.play('boost',.96);this.lastBoost=tick
   }
   if(f.hud.score>old.hud.score||!old.hud.passenger&&f.hud.passenger||f.hud.status==='finished')this.play('bell',1.6,f.hud.passenger?1.1:1)

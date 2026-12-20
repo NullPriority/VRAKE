@@ -53,13 +53,13 @@ const garage=`<div class="vr-sheet vr-garage"><section aria-labelledby="vr-setup
 </section></div>`
 const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-controller></span>
 <table><thead><tr><th>Action<th>Keyboard<th>Xbox<th>PlayStation</tr></thead><tbody>`+
-[['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Kick','1','A','Cross'],['Clamp','2','B','Circle'],['Trim','3','Y','Triangle'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
-`</tbody></table><p>¹ Release at takeoff, then steer to roll. Press W or S again to pitch. Match both angles to the landing slope. Trim gives extra air control.</p>
-<p>Kick adds thrust. Clamp helps grip. After a tumble hold T or D-pad down to right the car. Damage stays.</p>
-<p>Stop in the pickup box, release both pedals and drive to the violet gate. Each delivery refills tools. Every third delivery repairs up to two sections. Pause to see hit directions and remaining HP for all 19 sections.</p>
+[['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Boost','1','A','Cross'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
+`</tbody></table><p>¹ Center the stick or release the keys at takeoff. Steer to roll, press W or S again to pitch, and yaw with Q / E or the bumpers. Match the road angle for a clean landing.</p>
+<p>In Descent and endless Fare, clean landings, controlled drift exits and clean driving at speed charge Boost. Hold T or D-pad down after a tumble to right the car.</p>
+<p>Stop and release both pedals to board. Steer into a branch to lock in its destination. Red is fastest with tight traffic. Blue has sweeping jumps. Yellow combines drifts and jumps.</p>
+<p>Drifts, aerial tricks and close passes earn tips. The first clean landing adds up to 1.25 seconds. Stop at your drop-off, then follow the orange pickup marker. Every third delivery repairs up to two sections. Pause to inspect all 19.</p>
 <p>Drag with the left mouse button or move the right stick to look around. Release to recenter. Tap D-pad up or down or press + / − to zoom. R restarts. G changes the ghost.</p>
-<p>A clean landing gives up to 1.25 extra seconds on each downhill fare. Enter the stunt line at 50–55 mph and match the receiving bank.</p>
-<p>Press P in a menu to save a replay. Press L to open a saved run.</p>
+<p>Press P in a menu to save a replay or L to open one.</p>
 <div data-options></div><button data-go="back" class="vr-choice">Back</button></div>`
 const time=(ticks:number)=>Math.floor(ticks/HZ/60)+':'+(ticks/HZ%60).toFixed(2).padStart(5,'0')
 
@@ -208,13 +208,18 @@ export class GameMenu{
    return
   }else if(this.panel==='controls'){
    this.root.innerHTML='<div class="vr-sheet"><div class="vr-options-wrap">'+instructions+padConsole+'</div></div>';this.options()
+   if(this.state!=='home'&&(this.mode==='yard'||this.mode==='fare'&&!this.latest?.hud.endless)){
+    const body=this.root.querySelector('tbody')!
+    body.rows[6].cells[0].textContent='Kick'
+    body.rows[6].insertAdjacentHTML('afterend','<tr><td>Clamp<td>2<td>B<td>Circle</tr><tr><td>Trim<td>3<td>Y<td>Triangle</tr>')
+   }
   }else{
    const nav=`<nav><button data-go="controls">${icon('pad')} Controls</button><button data-go="graphics">${icon('display')} Graphics <kbd>F2</kbd></button><button data-go="sound">${this.sound()}</button></nav>`
    const front=state==='home'
    this.root.innerHTML=`<div class="vr-stack">
    <div class="vr-eyebrow"><i></i>Null Priority <b>/</b> Tidebreak City</div>
-   ${front?logo:'<h2 data-title></h2><p data-detail></p>'}
-   <div class="vr-selector">${front?tile('descent','Time trial · Local ghost')+tile('fare','Endless downhill · Two mistakes per leg')+tile('yard','Free drive · Stunt ramp'):
+   ${front?logo:'<h2 data-title></h2><p data-detail></p><p data-skills></p>'}
+   <div class="vr-selector">${front?tile('descent','Time trial · Local ghost')+tile('fare','Endless downhill · Three destinations')+tile('yard','Free drive · Stunt ramp'):
     (state==='pause'?simple('resume','Resume'):'')+simple('again','Restart')+simple('home','Main menu')}</div>
    ${front?`<button class="vr-setup" data-go="setup">${icon('tune')} Car &amp; traffic <b>${this.drive.toUpperCase()}</b><span>Seed ${this.seed}</span>${icon('arrow')}</button>`:''}
    ${front?`<div class="vr-shortcuts"><button data-go="ramp">Drive ramp ${icon('arrow')}</button><button data-go="practice">Lowerworks · 90s taxi practice ${icon('arrow')}</button></div>`:''}${nav}</div>
@@ -243,6 +248,8 @@ export class GameMenu{
   set('title',this.state==='pause'?'Paused':loss?(hud.status==='wrecked'?'Wrecked':'Time up'):this.mode==='fare'?'Shift over':'Finish')
   const config=frame.car.drivetrain?' · '+frame.car.drivetrain.toUpperCase()+(this.mode==='yard'||frame.car.seed===undefined?'':' · Seed '+frame.car.seed):''
   const label=frame.car.showcase?'Launch ramp':modeNames[this.mode]
+  const bonus=hud.bonus?' · includes '+hud.bonus.toLocaleString()+' for speed':''
+  set('skills',this.mode==='descent'?hud.score.toLocaleString()+' skill points'+bonus:'')
   set('detail',label+config+'  /  '+(this.mode==='fare'?hud.score.toLocaleString()+' banked · '+(hud.deliveries??0)+' delivered'+(loss?' · '+hud.message:''):(loss?'DNF · ':'')+time(hud.tick)+(this.mode==='descent'&&this.best!==null?' · Local best '+time(this.best):'')))
  }
 }

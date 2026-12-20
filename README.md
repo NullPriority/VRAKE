@@ -2,25 +2,37 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) on desktop in a recent WebGPU browser. All results are unranked and local.
 
-**New for this playtest** · [Compare 12 directional hits](https://nullpriority.com/VRAKE/?workshop&hits) · [Watch the ramp crash at ⅓ speed](https://nullpriority.com/VRAKE/?watch=crash&slow=1) · [Drive the ramp](https://nullpriority.com/VRAKE/?mode=yard&ramp=1) · [RWD 180](https://nullpriority.com/VRAKE/?watch=turn) · [AWD 180](https://nullpriority.com/VRAKE/?watch=awd)
+**Choose a destination** · [Drive Fare Frenzy](https://nullpriority.com/VRAKE/?mode=fare) · [Watch a complete three-fare shift](https://nullpriority.com/VRAKE/?watch=fare)
+
+| Route replay | First destination | Driving line | Fare factor |
+| --- | --- | --- | ---: |
+| [Red](https://nullpriority.com/VRAKE/?watch=red) | Exchange Hall | The shortest line. Thread between oncoming traffic, crates and overtakes. | 1.5× |
+| [Blue](https://nullpriority.com/VRAKE/?watch=blue) | Sunset Baths | Sweep into two jumps. Try the sideways takeoff and barrel roll or stay level. | 1× |
+| [Yellow](https://nullpriority.com/VRAKE/?watch=yellow) | Breakwater Fort | Catch the banking after a jump, drift through the bends or save Boost for the grass. | 1.75× |
+
+[Compare 12 directional hits](https://nullpriority.com/VRAKE/?workshop&hits) · [Watch the ramp crash at ⅓ speed](https://nullpriority.com/VRAKE/?watch=crash&slow=1) · [Drive the ramp](https://nullpriority.com/VRAKE/?mode=yard&ramp=1) · [RWD 180](https://nullpriority.com/VRAKE/?watch=turn) · [AWD 180](https://nullpriority.com/VRAKE/?watch=awd)
 
 Use Car & traffic to choose rear-wheel drive or all-wheel drive and set a traffic seed. The default is AWD and seed 42. A seed repeats the traffic plan. Cars can change their line in response to the player, so repeating a run also requires the same inputs. For a handbrake turn, reach about 34 mph, release the throttle, hold full steering with the handbrake for roughly 0.8 seconds, release the brake, countersteer briefly and drive out.
 
 Pause to inspect 19 body sections. The strongest contacts can cave in the shell, damage suspension mounts or tear off a wheel. Every third drop-off repairs up to two sections to full health, prioritizing failed mounts and then the worst damage. When tipped at low speed, hold T or D-pad down to rock the car upright. Damage stays with you. Total axle loss or extreme structural damage ends the run.
 
-On a yellow Fare jump, steer in the air and adjust the pitch to match the downhill bank. A clean touchdown with a passenger can add up to 1.25 seconds once per leg. Use the mouse or right stick to look around. The view swings back when released.
+**Jump and land.** Release steering on takeoff, then roll with a fresh input. Tap a bumper to turn the nose a few degrees or hold to spin. For the sideways line, flick the handbrake on the approach, release it before the lip and yaw the car back into its direction of travel. Match pitch and bank, then touch down on at least three tires. A clean alignment gives a burst of speed, a brief camera pullback and half a Boost charge. A rough landing costs momentum. The first clean landing with each passenger also adds up to 1.25 seconds. The camera swings back behind you when you release the right stick.
 
-Choose **Watch descent** on the title screen to play the recorded driver through the live simulation. Direct links open the [downhill race](https://nullpriority.com/VRAKE/?watch=descent), [four-delivery shift](https://nullpriority.com/VRAKE/?watch=fare) or [wheel loss from the side](https://nullpriority.com/VRAKE/?watch=wheel&camera=side). A browser may require a click to activate sound. The scripts supply inputs only. Esc pauses, R starts a new manual drive, and replays never replace the personal best.
+Choose **Watch descent** on the title screen to play the recorded driver through the live simulation. Direct links open the [downhill race](https://nullpriority.com/VRAKE/?watch=descent) or [wheel loss from the side](https://nullpriority.com/VRAKE/?watch=wheel&camera=side). A browser may require a click to activate sound. The scripts supply inputs only. Esc pauses, R starts a new manual drive, and replays never replace the personal best.
 
 **Daily Descent** follows the 1,477 m Needle Point rallycross stage through ten bends and a 102 m drop. The mph speedometer, pace notes, tire indicators and drift meter show how the car is responding. Watch for a merging pickup, a shuttle, an uphill hatchback and pinch points marked by drums, concrete or tire stacks. The left line at Launch Deck is a jump. The right line stays on the road. A finish saves your personal ghost for the next attempt. A wreck ends the run.
 
 **Slide through a corner.** Brake before turning. Briefly pull the handbrake on entry or use a weight-transfer flick, then release, countersteer and feed in throttle. At Needle Point, slow down for the tight 174° right, briefly steer left to load the right tires, then turn hard right. Catch the rear as it slides. A clean recovery with sufficient angle, distance and support can earn 0.45 seconds of additional forward thrust. Watch the charge meter. Dirt and gravel give way sooner than asphalt, and one tire on the berm can change the line. Drifting in Fare builds tips under its own rules.
 
-**Fare Frenzy** keeps generating downhill districts while you stay on time. You begin in the first orange pickup box. Let Nori get into the back seat before accelerating. Each rider has three routes to the same violet stop. Teal is the wider road, orange is the technical cut and yellow is the stunt route. Steer into a branch to change the guidance. The close map reads the actual road edges, wall positions and ramp geometry, with a separate overview of the whole fork.
+**Fare Frenzy** keeps generating downhill districts while you stay on time. You begin in the first orange pickup box. Let Nori get into the back seat before accelerating. The map previews three streets. Commit by steering into one at the split. At 90 m your choice locks. Each line has its own drop-off and next pickup. Your choice determines where the next district starts.
 
-Take 26 seconds to deliver, then 8.2 seconds to collect the next passenger. Come almost to rest and release the throttle for 0.4 seconds. Each boarding or exit takes four seconds and pauses the leg clock. Each leg allows two serious mistakes. A third incident, a missed stop deadline or a terminal wreck ends the shift. Your bank stays intact. Delivery pays the fare, speed bonus and earned tips, then refills KICK, CLAMP and TRIM. A recovered slide, a settled jump or a breakable obstacle can build tips. A rough landing can cost them.
+You have 54 seconds to deliver and 17.7 seconds to reach the next pickup. Come almost to rest and release the throttle for 0.4 seconds. Each boarding or exit takes four seconds and pauses the leg clock. Each leg allows two serious mistakes. A third incident, a missed deadline or a terminal wreck ends the shift. Your bank stays intact.
 
-Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) for a separate 90-second shift. The [street kit](https://nullpriority.com/VRAKE/?kit) lets you rotate, separate, select and rejoin a small demonstration district. The endless generator connects new districts every 336 meters and keeps a bounded road window. Every eight districts the solver shifts its local coordinate origin to keep wheel contact precise.
+**Score** · The route multiplies the base fare. The speed bonus adds twice the adjusted fare times the fraction of time remaining. Tips reward drift angle and distance, a well-timed handbrake release, exit speed and clean passes within 1.35 m of moving cars. Stable landings cash out airtime, sideways launches, rolls, spins and flips. You bank the total at the drop. Daily Descent adds 15 points per second left at the finish to the skill score. Best times still determine the personal ghost.
+
+**Boost** is the single ability on both main courses. Press once on the ground. A controlled drift exit or clean landing adds half a charge. Driving at speed recharges it gradually and delivery refills it. On Yellow, press just as your tires reach the grass. Without thrust soft turf slows you down enough to make the longer paved line faster.
+
+Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) for a separate 90-second shift. The [street kit](https://nullpriority.com/VRAKE/?kit) lets you rotate, separate, select and rejoin a small demonstration district. Endless pickups are spaced 936 m down-valley with 120 m of elevation loss per district. Every eight districts the solver shifts its origin to keep wheel contact precise.
 
 ## Drive
 
@@ -33,9 +45,8 @@ Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) 
 | Air pitch | Release then press W / S | Left stick | Left stick |
 | Air yaw | Q / E | LB / RB | L1 / R1 |
 | Map zoom | + / − | Tap D-pad up / down | Tap D-pad up / down |
-| KICK, forward thrust | 1 | A | Cross |
-| CLAMP, hold road contact | 2 | B | Circle |
-| TRIM, stronger air control | 3 | Y | Triangle |
+| Boost | 1 | A | Cross |
+| Clamp and Trim in Yard or Lowerworks only | 2 and 3 | B and Y | Circle and Triangle |
 | Lowerworks practice recovery | Hold T | Hold D-pad down | Hold D-pad down |
 | Pause, controls, restart | Escape, R | Menu | Options |
 | Graphics | F2 or menu | Menu → Graphics | Options → Graphics |
@@ -80,11 +91,14 @@ With Chrome, Node 24, FFmpeg on PATH and a local production preview running, ope
 npm run verify
 node --import tsx tools/dispatch.ts
 node --import tsx tools/wheel.ts docs/work/evidence/integration
+node --import tsx tools/crash.ts
+node --import tsx tools/forks.ts scratch/forks
+node tools/package-replays.mjs
 node tools/film.mjs docs/work/evidence/integration/descent.vrake scratch/race
 ```
 
-The driver in tests/world/drive.ts steers from observed heading, lane position and upcoming bends. Twelve cars move in opposing convoys on Descent. Each downhill fare stage has three moving cars. Lowerworks retains three actors on its circuit. Five traffic families share geometry across color variants.
+The driver in tests/world/drive.ts steers from observed heading, lane position and upcoming bends. Twelve cars move in opposing convoys on Descent. Seven cars weave through Red on each fare stage. Lowerworks retains three actors on its circuit. Five traffic families share geometry across color variants.
 
-Run the first three commands in the film recipe then `node tools/package-replays.mjs` to update race, shift and wheel-loss inputs. `node --import tsx tools/turns.ts` regenerates the handbrake demonstrations. `node --import tsx tools/crash.ts` verifies the blocked and unblocked landings and writes crash.vrake for the recorder. The replay viewer accepts `?slow=1` for the ramp impact. The [impact lab](https://nullpriority.com/VRAKE/?workshop&hits) solves a fresh 1,450 kg test carriage strike for each selection and centers only the damaged vehicle in the studio. Drag the camera or use Before, After, Play and the timeline to compare results.
+`node --import tsx tools/turns.ts` regenerates the handbrake demonstrations. The recording tools leave simulation authority in the game. The replay viewer accepts `?slow=1` for the ramp impact. The [impact lab](https://nullpriority.com/VRAKE/?workshop&hits) solves a fresh 1,450 kg test carriage strike for each selection and centers only the damaged vehicle in the studio. Drag the camera or use Before, After, Play and the timeline to compare results.
 
 The browser mixes seventeen ElevenLabs sound effects against speed, engine load, turbo pressure, slip, road surface and impacts. Four riders have 25 recorded responses each. Use the Audio button to mute, or choose Controls → Riders for text only. Code is [MIT licensed](LICENSE). See [art and sound attribution](ART.md), [Barlow OFL](public/Barlow-OFL.txt) and [third-party notices](public/THIRD-PARTY.txt).

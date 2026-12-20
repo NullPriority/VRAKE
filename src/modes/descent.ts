@@ -1,5 +1,7 @@
-import {HZ,type Car,type HUD,type Rules,type V} from '../contracts'
+import {HZ,neutral,type Car,type HUD,type Rules,type V,type Actions,type Solid} from '../contracts'
 import {at,location,trafficAt,type Streets} from '../world/streets'
+import {Skills} from './skills'
+import {heavyContact} from './fare'
 
 export class Descent implements Rules {
   tick=0
@@ -8,6 +10,8 @@ export class Descent implements Rules {
   private previous:V
   private frozen?:HUD
   private t:Streets
+  private skills=new Skills()
+  private credit?:HUD['credit']
   constructor(t:Streets){this.t=t;this.previous=t.spawn.p}
   traffic(tick:number){return trafficAt(this.t,tick)}
   private hud(status:HUD['status']='driving'):HUD{
@@ -25,12 +29,20 @@ export class Descent implements Rules {
       this.along>663&&this.along<743?'Jump left · Bypass right':
       this.along>918&&this.along<1028?'Dirt chicane · Right then left':
       cue?(cue>0?'Right':'Left')+' · '+next.name:next.name
-    return {status,tick:this.tick,limit:180*HZ,score:0,pending:0,progress:Math.max(0,Math.min(1,(this.along-18)/(t.finish-18))),
+    // Time remains the finish and personal-ghost criterion. The style
+    // score is independent, with 15 points per second left on the clock.
+    const bonus=status==='finished'?Math.max(0,Math.floor((180*HZ-this.tick)*15/HZ)):0
+    return {status,tick:this.tick,limit:180*HZ,score:this.skills.stunts+bonus,credit:this.credit,bonus,pending:0,progress:Math.max(0,Math.min(1,(this.along-18)/(t.finish-18))),
       message,dwell:0,fareTicks:0,recovery:0,guide,targets:[{type:next.at===t.finish?'finish':'gate',label:next.name,p}]}
   }
   initial(){return this.hud()}
-  advance(c:Car){
+  advance(c:Car,a:Actions=neutral(),traffic:Solid[]=[]){
     if(this.frozen)return {hud:this.frozen}
+    const events=this.skills.update(this.tick,c,a,traffic,c.impacts.some(i=>!i.breakaway&&heavyContact(i)),[])
+    if(events.length){
+      const best=events.reduce((x,y)=>x.points>y.points?x:y)
+      this.credit={tick:this.tick+1,label:best.label+(events.length>1?' combo':''),points:events.reduce((n,x)=>n+x.points,0)}
+    }
     this.tick++
     const t=this.t, next=t.sectors[this.sector], gate=at(t,next.at)
     const signed=(p:V)=>(p.x-gate.p.x)*Math.sin(gate.h)-(p.z-gate.p.z)*Math.cos(gate.h)

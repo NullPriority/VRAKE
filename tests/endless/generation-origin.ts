@@ -8,7 +8,7 @@ import {stage} from '../../src/world/endless'
 import {createPhysics} from '../../src/sim'
 import {setupFlow} from '../../src/flow'
 import {HZ} from '../../src/contracts'
-import {passingPilot} from './generation-lines'
+import {roadPilot} from './generation-pilot'
 
 const rounded=(x:number)=>+x.toFixed(5)
 async function stream(start:number){
@@ -18,12 +18,12 @@ async function stream(start:number){
   setupFlow(track)
   const sim=await createPhysics(track)
   const run=new Run(track,sim,createRules(track))
-  const pilot=passingPilot(['stunt','safe'])
+  const pilot=roadPilot(['stunt','safe'])
   let switchDistance=0, switchError=0, switchTick=0, maxStep=0, shiftDistance=0
   const drops=[]
   const trafficContacts=new Set<string>()
   try{
-    while(run.frame.hud.tick<70*HZ&&run.frame.hud.status==='driving'&&(run.frame.hud.deliveries??0)<2){
+    while(run.frame.hud.tick<150*HZ&&run.frame.hud.status==='driving'&&(run.frame.hud.deliveries??0)<2){
       const before=run.frame
       const {car,hud}=run.step(pilot(before))
       for(const impact of car.impacts)if(impact.id.startsWith('traffic/'))trafficContacts.add(impact.id)
@@ -35,6 +35,7 @@ async function stream(start:number){
         switchDistance=distance
         switchError=Math.hypot(actual.p.x-car.p.x,actual.p.y-car.p.y,actual.p.z-car.p.z)
         assert.equal(hud.stage,start+1)
+        assert.equal(hud.stageX,stage(start).routes[0].nextPickup.x)
         assert(actual.wheels.every(w=>w.contact))
       }
       if(switchTick&&hud.tick===switchTick+1){
@@ -44,9 +45,10 @@ async function stream(start:number){
       }
       assert(!car.wreck&&hud.mistakes===0)
       if(hud.deliveries!==before.hud.deliveries){
-        const target=stage(hud.stage!).drop
+        const target=stage(hud.stage!,hud.stageX).routes[hud.stage===start?0:2].destination
         const miss=Math.hypot(car.p.x-target.x,car.p.z-target.z)
-        drops.push({index:hud.stage,tick:hud.tick,offset_m:rounded(miss),speedMps:rounded(car.speed)})
+        assert(miss<7)
+        drops.push({index:hud.stage,originX:hud.stageX,dropX:target.x,tick:hud.tick,offset_m:rounded(miss),speedMps:rounded(car.speed)})
       }
     }
     assert.equal(drops.length,2)
@@ -62,6 +64,6 @@ for(const start of [7,55,999999]){
   console.log(JSON.stringify(row))
   rows.push(row)
 }
-const dir='docs/work/evidence/course-r10'
+const dir='docs/work/evidence/course-r11'
 mkdirSync(dir,{recursive:true})
 writeFileSync(dir+'/origin.json',JSON.stringify({hz:HZ,drivetrain:'awd',seed:42,rows},null,2)+'\n')

@@ -17,6 +17,7 @@ export const rulesFor=(track:Track)=>track.mode==='yard'?yardRules():createRules
 /** One fixed-order reducer shared with the headless practice verifier. */
 export class Run {
  frame:Snapshot
+ private previous?:{index:number;x:number}
  constructor(readonly track:Track, readonly sim:Physics, readonly rules:Rules){
   this.frame={mode:track.mode,car:sim.read(),hud:rules.initial(),traffic:sim.traffic?.()??rules.traffic(0)}
  }
@@ -30,25 +31,31 @@ export class Run {
   if(hud.status!=='driving') return this.frame
   const pre=this.rules.before?.(car,a,this.frame.traffic)
   if(pre?.recover) this.sim.recover(pre.recover)
-  const plan=mode==='descent'||this.track.endless?flowTargets(this.track,hud.tick+1,car,hud.stage??0):this.rules.traffic(hud.tick+1)
+  const plan=mode==='descent'||this.track.endless?flowTargets(this.track,hud.tick+1,car,hud.stage??0,hud.stageX):this.rules.traffic(hud.tick+1)
   const next=this.sim.step(pre?.hold?{...neutral(),handbrake:true}:pre?.neutral?neutral():a,plan)
-  const action=this.rules.advance(next,a)
+  let traffic=this.sim.traffic?.()??plan
+  const action=this.rules.advance(next,a,traffic)
   if(this.track.endless&&action.hud.stage!==hud.stage){
    const id=action.hud.stage!
    if(id!==(hud.stage??0)+1||!this.sim.stream)throw Error('Lost downhill section sequence')
-   // Keep the last block behind the taxi, the current stage and its successor.
+   // Only the committed destination creates its child district. Keep the
+   // entire last connector until service at the next drop, no car warp.
    const seed=this.track.seed??42
    const seeded=this.track.seed!==undefined
-   const retire=id>=2?[...stage(id-2).solids,...(seeded?flowStage(id-2,seed):[])].map(s=>s.id):[]
-   const insert=stage(id+1).solids.concat(seeded?flowStage(id+1,seed,action.hud.tick):[])
+   const x=action.hud.stageX??0
+   const retire=this.previous?stage(this.previous.index,this.previous.x).solids.map(s=>s.id):[]
+   if(seeded)retire.push(...traffic.map(s=>s.id))
+   const insert=stage(id,x).solids.concat(seeded?flowStage(id,seed,action.hud.tick,x):[])
+   this.previous={index:id-1,x:hud.stageX??0}
    this.sim.stream(retire,insert)
    const keys=new Set(retire)
    this.track.solids=this.track.solids.filter(s=>!keys.has(s.id)).concat(insert)
+   traffic=this.sim.traffic?.()??[]
   }
   if(action.refill) this.sim.refill()
   if(action.refill&&action.hud.deliveries&&action.hud.deliveries%repairInterval===0)this.sim.repair?.()
   if(action.recover) this.sim.recover(action.recover)
-  this.frame={mode,car:action.recover||action.refill?this.sim.read():next,hud:action.hud,traffic:this.sim.traffic?.()??plan}
+  this.frame={mode,car:action.recover||action.refill?this.sim.read():next,hud:action.hud,traffic}
   return this.frame
  }
  dispose(){this.sim.dispose()}

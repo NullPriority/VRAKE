@@ -83,12 +83,16 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
   }).ElseIf(gate,()=>{
    // Peripheral streaks preserve the focal zone. Use actual velocity, yaw and exit boost.
    const direction=uv().sub(vanishing)
-   const spread=direction.mul(vec2(1,.68)).length().smoothstep(.17,.57)
-   const skew=vec2(sweep.mul(.007),0)
+   // Keep tires, landing marks and apexes legible. Carry shoulder detail
+   // outward from projected travel, with an asymmetric pull during yaw.
+   const spread=direction.mul(vec2(1,.56)).length().smoothstep(.16,.55)
+   const skew=vec2(sweep.mul(.012),sweep.mul(direction.x).mul(-.004))
    const step=direction.mul(strength).add(skew).mul(spread)
    const samples=beauty.rgb.toVar()
    for(let i=1;i<=6;i++)samples.addAssign(beauty.sample(uv().sub(step.mul(i/6))).rgb)
-   rgb.assign(mix(beauty.rgb,samples.div(7),spread.mul(.86)))
+   const swept=samples.div(7)
+   const glint=swept.sub(beauty.rgb).max(0).mul(streak.mul(.73))
+   rgb.assign(mix(beauty.rgb,swept.add(glint),spread.mul(.87)))
   })
   return rgb
  })()
@@ -226,10 +230,10 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    closeup.value=lens.service
    defocus.value=title?1:T.MathUtils.smoothstep(lens.service,.18,.9)*.87
    portrait.value=title||defocus.value>.002
-   strength.value=active.rush*(.049*lens.rush+.035*lens.boost)
+   strength.value=active.rush*(.047*lens.rush+.059*lens.boost)
    sweep.value=lens.yaw*active.rush
    gate.value=!title&&strength.value>.00025
-   streak.value=lens.boost*.12+lens.rush*.06
+   streak.value=active.rush*(lens.boost*.14+lens.rush*.053)
    vanishing.value.copy(lens.projection)
    camera.getWorldDirection(dir)
    const alignment=dir.dot(sunDirection.value)

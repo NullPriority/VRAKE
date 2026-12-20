@@ -55,7 +55,7 @@ export class PassengerDirector {
   this.air=c.airborne?this.air+1:0
   if(gap<4.1||this.count>=5)return
   const near=h.targets[0]&&travel(h.targets[0].p,c.p)<38
-  if(!this.said.has('hit')&&c.impacts.some(i=>i.direct&&i.speed>5.5))return play('hit')
+  if(!this.said.has('hit')&&c.impacts.some(i=>i.direct&&i.speed>5.5&&(!i.part?.startsWith('wheel')||i.speed>14)))return play('hit')
   if(!this.said.has('air')&&this.air>=23)return play('air')
   if(!this.said.has('drift')&&this.slip>=24)return play('drift')
   if(!this.said.has('boost')&&old.car.tools.kick&&!c.tools.kick)return play('boost')

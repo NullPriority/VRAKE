@@ -5,6 +5,7 @@ import {distance,pickupZone} from '../world/streets'
 import {faceSign} from './drop'
 import {badge, inks} from './farePaint'
 import {createWayfinding} from './wayfinding'
+import {bake,trail} from './trails'
 
 /** Heights are needed only while baking a new trail. The two-metre bins
  * keep the cost independent of the number of stages already driven. */
@@ -27,7 +28,7 @@ export function grade(leg:EndlessStage){
    if(Math.abs(dx)>width*.5+.01)continue
    high=Math.max(high,streetPoint(m,t,dx).y)
   }
-  return high===-Infinity?leg.pickup.y-s*24/288:high
+  return high===-Infinity?leg.pickup.y-s*102/720:high
  }
 }
 
@@ -58,17 +59,40 @@ function pickup(){
  return {group,sign}
 }
 export function createEndlessWayfinding(track:Track){
- let last=-1,ground=grade(stage(0))
+ let last=-1,lastX=NaN,current=grade(stage((track as Track&{startStage?:number}).startStage??0,track.spawn.p.x))
+ let ground=current
  const guide=createWayfinding(track,(x,z)=>ground(x,z))
  const root=guide.root
+ const transfer=trail((x,z)=>ground(x,z),true)
+ root.add(transfer.mesh)
+ let marks:ReturnType<typeof bake>=[],linked=false
  root.name='Downhill dispatch · corridor guidance'
  const {group,sign}=pickup()
  root.add(group,sign.mesh)
  function apply(car:Car,hud:HUD){
-  const index=hud.stage??0
-  if(index!==last){
-   ground=grade(stage(index))
-   last=index
+  const index=hud.stage??0,origin=hud.stageX??0
+  if(index!==last||lastX!==origin){
+   const leg=stage(index,origin),here=grade(leg)
+   const previous=index===last+1?current:here
+   current=here
+   ground=(x,z)=>z>leg.pickup.z+24?previous(x,z):here(x,z)
+   last=index;lastX=origin;linked=false
+  }
+  const link=hud.connector
+  transfer.mesh.visible=!!link&&link.length>1
+  if(link&&transfer.mesh.visible){
+   if(!linked){
+    marks=bake(link)
+    transfer.write(marks,'safe',true)
+    transfer.mesh.name='Connector · next pickup'
+    linked=true
+   }
+   let best=Infinity,s=0
+   for(const m of marks){
+    const d=distance(car.p,m.p)
+    if(d<best){best=d;s=m.s}
+   }
+   transfer.pulse(hud.tick,s-2.7,1)
   }
   guide.apply(car,hud)
   const marker=hud.targets.find(g=>g.type==='pickup')
