@@ -1,6 +1,6 @@
 import type {PlateauRoad,Section} from '../geometry'
 import type {V} from '../../contracts'
-import {offset,lip} from './ribbon'
+import {offset} from './ribbon'
 const ramp=(n:number)=>{const a=Math.min(1,Math.max(0,n));return a*a*(3-2*a)}
 
 /** Traffic includes clearance beyond the running lane. A swept inner
@@ -68,31 +68,11 @@ export function alignStreets(roads:PlateauRoad[],seed:number,index:number){
 }
 
 
-/** Planting beds break up the former 90 m expanses of asphalt. The
- * turn-in ends stay rounded and flush so a driver can clip the nose. */
-export function blocks(f:PlateauRoad,seed:number,index:number,city:boolean){
- const rows=f.sections,open=f.type==='start',plaza=open||f.type==='finish'
- function bed(i:number,side:number,k:number,w:number,d:number,tree:boolean){
-  const p=rows[i],lane=offset(p,k),yaw=Math.atan2(p.right.z,p.right.x)
-  const at=(y:number,x=0):V=>({x:lane.x+x*Math.cos(yaw),y:lane.y+y,z:lane.z+x*Math.sin(yaw)})
-  const solid=(tag:string,center:V,width:number,height:number,depth:number)=>{
-   f.solids!.push({id:f.id+'/block/'+i+'/'+side+'/'+tag,kind:'wall',family:'facade',p:center,size:{x:width,y:height,z:depth},q:{x:0,y:-Math.sin(.5*yaw),z:0,w:Math.cos(.5*yaw)}})
-  }
-  const box=(h:number,width:number,height:number,depth:number,color:number,x=0,angle=0)=>{
-   f.boxes!.push({p:at(h,x),size:{x:width,y:height,z:depth},color,yaw:yaw+angle})
-  }
-  solid('bed',at(.29),w,.79,d)
-  box(.215,w,.58,d,0x9b8776)
-  box(.54,w+.046,.115,d+.046,0xf6ddac)
-  box(.82,w-.21,.49,d-.28,0x47764c)
-  box(1.025,w-.33,.13,d-.42,0x73984e)
-  if(!tree)return
-  solid('trunk',at(2.03),.31,3.1,.31)
-  box(2,.32,3.55,.31,0x63513a)
-  // Canopies and branches are built with the streetscape material.
-  ;(f.plantings??=[]).push({p:lane,yaw,side})
- }
- if(plaza){
+/** Flush refuge markings use the road's actual slope. No rigid beds or
+ * freestanding posts on shoulders. Plaza trees use the breakaway system. */
+export function blocks(f:PlateauRoad,seed:number,index:number){
+ const rows=f.sections,open=f.type==='start'
+ if(open||f.type==='finish'){
   const paving={role:'concrete' as const,visualOnly:true,color:0xc5b89c,points:[] as V[]}
   const stripe={role:'paint' as const,visualOnly:true,color:0xffd064,points:[] as V[]}
   for(const side of [-1,1]){
@@ -109,27 +89,12 @@ export function blocks(f:PlateauRoad,seed:number,index:number,city:boolean){
      arr.push(x,y,z,y,t,z)
     }
     panel(paving.points,-1,1,.082);panel(stripe.points,-1,-.95,.092);panel(stripe.points,.95,1,.092)
-    if(a.w>=4&&i%3===1)bed(i,side,a.x,Math.min(6.8,a.w*1.25),6.1,true)
+    if(a.w>=4&&i%3===1){
+     f.plantings??=[]
+     f.plantings.push({p:offset(p,a.x,.082),side})
+    }
    }
   }
   f.decks.push(paving,stripe)
- }
- // Keep recovery room for braking and wider slides on loose surfaces.
- if(!city||(f.type!=='main'&&f.type!=='out'))return
- for(const side of [-1,1]){
-  let until=0
-  for(let i=3;i<rows.length-3;i++){
-   const p=rows[i]
-   // Both blue streets use the wide apron to change lanes at speed.
-   // Keep a full return curve beyond each fork free of planter noses.
-   if((f.id.endsWith('/blue-out')&&p.s<72)||(f.id.endsWith('/blue-in')&&rows.at(-1)!.s-p.s<72))continue
-   if(p.s<until||p.s<22||rows.at(-1)!.s-p.s<20||p.width>22||p.width<14)continue
-   if(rows.slice(i-3,i+4).some(a=>a.median||!a.leftWall||!a.rightWall||side*(a.apex??0)>.08))continue
-   if(p.width/2-lip(p,side)<3.65)continue
-   const n=Math.floor((seed*13+index*27+i*71+side*31+p.s)*.73)
-   if(n%4!==0)continue
-   bed(i,side,side*(p.width/2-.99),1.36,2.8,n%12===0)
-   until=p.s+20+(n%17)
-  }
  }
 }

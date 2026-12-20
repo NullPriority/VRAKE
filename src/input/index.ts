@@ -2,7 +2,7 @@ import {neutral,type Actions,type Snapshot} from '../contracts'
 import {load,save,normalize,Mapper,centered,identity,standard,type Profile} from './profile'
 export type Nav='back'|'menu'|'up'|'down'|'left'|'right'|'ok'|'graphics'|'restart'|'horn'
 const keys:Record<string,Nav>={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok'}
-const bindings=['KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyI','KeyK','KeyQ','KeyE','Digit1','Digit2','Digit3','KeyT','KeyH','KeyC','Space']
+const bindings=['ShiftLeft','ShiftRight','KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyI','KeyK','KeyQ','KeyE','Digit1','Digit2','Digit3','KeyT','KeyH','KeyC','Space']
 export function stick(x:number,y:number,dead=.12){
  const mag=Math.hypot(x,y)
  if(!Number.isFinite(mag)||mag<=dead)return [0,0]
@@ -278,7 +278,7 @@ export class Adapter{
   const held=(...keys:string[])=>+keys.some(k=>this.held.has(k))
   const fresh=(...keys:string[])=>+keys.some(k=>this.held.has(k)&&!this.inhibit.has(k))
   a.steer=air?held('KeyE')-held('KeyQ'):held('ArrowRight','KeyD')-held('ArrowLeft','KeyA')
-  a.throttle=held('KeyW','ArrowUp')
+  a.throttle=held('KeyW','ArrowUp')*(!air&&held('ShiftLeft','ShiftRight')?.45:1)
   a.brake=held('KeyS','ArrowDown')
   a.pitch=air?(this.inverse?-1:1)*(this.dedicated?held('KeyK')-held('KeyI'):fresh('KeyS','ArrowDown')-fresh('KeyW','ArrowUp')):0
   a.roll=air?fresh('ArrowRight','KeyD')-fresh('ArrowLeft','KeyA'):0

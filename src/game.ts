@@ -82,7 +82,7 @@ export async function game(setup:Setup){
  let lane=0,chosen:RunLine|undefined
  const times:number[]=[],cost:number[]=[]
  const slowImpact=params.has('slow')
- const setupOptions:SetupOptions={...defaultSetup,tune:build.tune,plateau:true,driver:DEFAULT_DRIVER}
+ const setupOptions:SetupOptions={...defaultSetup,drivetrain:'rwd',tune:build.tune,plateau:true,driver:DEFAULT_DRIVER}
  function rebuild(next:Build){
   if(JSON.stringify(next)===JSON.stringify(shown))return
   passengers?.dispose();passengers=undefined
@@ -101,7 +101,10 @@ export async function game(setup:Setup){
   setupOptions.plateau=params.has('layout')?params.get('layout')!=='classic':saved.plateau!==false
   const seed=Number(params.get('seed')??saved.seed)
   if(Number.isInteger(seed)&&seed>=0&&seed<=999999)setupOptions.seed=seed
-  if((params.get('class')??saved.drivetrain)==='rwd')setupOptions.drivetrain='rwd'
+  // Older saves wrote the implicit AWD setting whenever a player
+  // changed paint or seed. Only restore a class chosen on this roster.
+  const drive=params.get('class')??(saved.driveRevision===1?saved.drivetrain:undefined)
+  setupOptions.drivetrain=drive==='awd'?'awd':'rwd'
   const driver=Number(params.get('driver')??(saved.roster===2||saved.driver>0?saved.driver:DEFAULT_DRIVER))
   setupOptions.driver=Number.isInteger(driver)&&DRIVERS[driver]?driver:DEFAULT_DRIVER
   setupOptions.guidance=(params.get('guidance')??saved.guidance)==='full'?'full':'street'
@@ -110,7 +113,7 @@ export async function game(setup:Setup){
   setupOptions.sandbox=params.has('sandbox')?params.get('sandbox')!=='0':saved.sandbox===true
  }catch{/* Browser storage may be unavailable. */}
  let currentSetup={...setupOptions}
- function saveSetup(){try{localStorage.setItem('vrake.setup',JSON.stringify({...setupOptions,roster:2}))}catch{}}
+ function saveSetup(){try{localStorage.setItem('vrake.setup',JSON.stringify({...setupOptions,roster:2,driveRevision:1}))}catch{}}
  function saveResult(){
   if(recorded||imported||playback||!frame||mode==='yard'||(mode==='fare'?(!frame.hud.endless||frame.hud.sandbox||!frame.hud.deliveries):frame.hud.status!=='finished'))return
   recorded=true

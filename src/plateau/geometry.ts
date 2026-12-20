@@ -5,7 +5,7 @@ import {alignStreets,blocks} from './geo/avenues'
 import {bake} from './geo/ribbon'
 
 export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;curb?:number}
-export type PlateauRoad=Feature & {plantings?:{p:V;yaw:number;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
+export type PlateauRoad=Feature & {plantings?:{p:V;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
 type Point=[number,number]
 const length=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t
@@ -226,7 +226,26 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   const lane=edge-side*(f.width*.5+throat/2)
   const path=new Path(lane,entry).line(lane,184).line(lane,214)
   const x1=choice(slot,3)
-  if(x1===0)weave(path,408,lane)
+  if(branch==='fast'){
+   // Clear the shared apron before the first compression. Seed the
+   // spacing of the gates separately from their lateral throw.
+   const reach=14+choice(slot+9,3)
+   const delta=choice(slot+10,5)-2
+   const offset=choice(slot+11,3)
+   const targets=[
+    [reach-3,1,reach+2,4,reach-1,0],
+    [reach-4,offset,reach+1,1,reach-1+offset,0],
+    [reach-2,4,reach,offset,reach+1,0]
+   ][x1]
+   path.line(lane,222)
+   const gates=[
+    [257,284+delta,320,349,374,402],
+    [256+delta,283+delta,315,344-delta,374-delta,403],
+    [257,284,310,344+delta,375+delta,403]
+   ][x1]
+   for(const [j,t] of gates.entries())weave(path,t,lane-side*targets[j])
+   path.line(lane,408)
+  }else if(x1===0)weave(path,408,lane)
   else if(x1===1)bends(path,408,[lane-7*side,lane,lane-8*side,lane])
   else bends(path,408,[lane-12*side,lane-2*side,lane])
   path.line(lane,438)
@@ -238,16 +257,27 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   for(let i=0;i<64;i++)steepest=Math.max(steepest,(grade((i+1)/64)-grade(i/64))*64/194)
   const linear=(b-a)/194,blend=steepest<.485?1:(.485-linear)/(steepest-linear)
   const fall=(t:number)=>lerp(lerp(a,b,t),grade(t),blend)
-  const shortcut=mk(branch+'-spur',branch==='fast'?'Service chute':'Market steps','cut',branch,path,10,8,
-   t=>t>=214&&t<=408?fall((t-214)/194):base-f.sections.find(q=>Math.abs(q.p.z-(origin-t))<1e-5&&Math.abs(q.p.x-x-edge)<.01)!.p.y,0)
+  // Match both parent tangents and use distance along the chute. An
+  // abrupt drop at the split used to lift the wheels before turn-in.
+  const arc=distances(path.path)
+  const from=arc[path.path.findIndex(p=>p[1]===214)],to=arc[path.path.findIndex(p=>p[1]===408)]
+  const run=to-from
+  const prior=f.sections[f.sections.indexOf(entrance)-1],next=f.sections[f.sections.indexOf(exit)+1]
+  const entrySlope=(prior.p.y-entrance.p.y)/(entrance.s-prior.s)
+  const exitSlope=(exit.p.y-next.p.y)/(next.s-exit.s)
+  const through=curve([0,a,entrySlope*run],[1,b,exitSlope*run])
+  const redFall=(u:number)=>lerp(through(u),fall(u),.24*smooth(Math.min(u,1-u)*4))
+  const width=branch==='fast'?6.85:10
+  const shortcut=mk(branch+'-spur',branch==='fast'?'Service chute':'Market steps','cut',branch,path,width,width-2,
+   (t,s)=>t>=214&&t<=408?(branch==='fast'?redFall((s-from)/(to-from)):fall((t-214)/194)):base-f.sections.find(q=>Math.abs(q.p.z-(origin-t))<1e-5&&Math.abs(q.p.x-x-edge)<.01)!.p.y,0)
   shortcut.kind='cut';shortcut.points=235
   for(const q of shortcut.sections){
    q.shop=false
    const t=origin-q.p.z
-   // A long funnel takes the entry from 14 m to 10 m. Keep the
+   // The wide shared apron tightens before the first change of direction. Keep the
    // inside edge flush with the main road through the shared section.
    const u=Math.min(t-214,408-t)
-   q.width=lerp(throat,10,smooth(u/34))
+   q.width=lerp(throat,width,smooth(u/(branch==='fast'?30:34)))
    q.drive=q.width-2
    // The first and last samples of a bend have a small residual yaw.
    // Weld the transverse vertices to the corresponding main-road edge.
@@ -511,7 +541,7 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   }
  }
  alignStreets(features,seed,index)
- const solids=features.flatMap(f=>{bake(f,theme);blocks(f,seed,index,theme==='city');return f.solids!})
+ const solids=features.flatMap(f=>{bake(f,theme);blocks(f,seed,index);return f.solids!})
  const routes=risks.map((risk,i)=>{
   const slot=30*sides[risk]
   const entry=start.sections.filter(q=>q.s>=24&&q.s<114).map(q=>world(slot*smooth((q.s-32)/73),q.s-24,base-q.p.y))

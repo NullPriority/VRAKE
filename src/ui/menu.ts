@@ -50,7 +50,7 @@ const garage=`<div class="vr-sheet vr-garage"><section aria-labelledby="vr-setup
  <div class="vr-shift"><button data-layout="plateau" aria-pressed="false"><b>Plateau</b>Three paths · one stop</button><button data-layout="classic" aria-pressed="false"><b>Classic</b>Separate destinations</button></div>
  <div class="vr-shift"><button data-shift="timed" aria-pressed="false"><b>Timed shift</b>90s · +40s → +20s</button><button data-shift="free" aria-pressed="false"><b>Sandbox</b>Unlimited time</button></div>
  <h3>Drive class</h3>
- <div class="vr-drives">${driveCard('awd','All wheels · Grip')}${driveCard('rwd','Rear wheels · Slide')}</div>
+ <div class="vr-drives">${driveCard('awd','All wheels · Grip')}${driveCard('rwd','Rear wheels · Drift')}</div>
  <h3><label for="vr-seed">City &amp; traffic seed</label></h3>
  <div class="vr-seeds">
   <button data-go="less" aria-label="Decrease seed">−</button>
@@ -65,6 +65,7 @@ const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-con
 <table><thead><tr><th>Action<th>Keyboard<th>Xbox<th>PlayStation</tr></thead><tbody>`+
 [['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Boost','1','A','Cross'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Hold / reset view','C','RS click','R3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
 `</tbody></table><p>¹ Center the stick or release the keys at takeoff. Steer to roll, press W or S again to pitch, and yaw with Q / E or the bumpers. Match the road angle for a clean landing.</p>
+<p>RWD · Turn in and squeeze the throttle to break rear grip. Ease off and countersteer to catch the slide. Tap the handbrake to scrub speed on tighter entries, then release and feed power back in. Use Shift + W for partial throttle.</p>
 <p>In Descent and endless Fare, clean landings, controlled drift exits and clean driving at speed charge Boost. Hold T or D-pad down after a tumble to right the car or push away from a wall at low speed.</p>
 <p>Open Garage on the title screen to change bodywork, paint and handling. Custom suspension or tires use a separate device-only board. A rider boards at the start. Plateau sends all three roads to a shared stop. Red usually favors traffic and direct lines, Yellow technical corners, and Blue jumps or alternate lines. Check the distance and dotted cuts each leg. A shorter path may be slower. Dotted mint lines mark shortcuts and cross streets. Choose Classic for Sunset Parking and Skyline Flyover. Your fare reflects the risk of the streets you actually drive.</p>
 <p>Take the side road to skip a jump. Ease off the throttle in a stop zone below 14 mph and the brakes help you settle. Stop straight near the center for a tip. Your shift starts at 90 seconds. The first five deliveries add 40 seconds each. After that, each fare adds two seconds less until the bonus reaches 20 seconds. Match the landing slope within 3° or power out of a drift to regain boost. Door animations pause the clock. The speed tip shrinks separately. Even a late fare can still pay. Sandbox removes the shift limit.</p>
@@ -83,7 +84,7 @@ export class GameMenu{
  state:Screen='home'
  private panel:'controls'|'setup'|null=null
  get help(){return this.panel!==null}
- private drive:Drive='awd'
+ private drive:Drive='rwd'
  private seed=42
  private theme:DistrictTheme='city'
  private free=false
@@ -266,7 +267,7 @@ export class GameMenu{
    this.root.innerHTML='<div class="vr-sheet"><div class="vr-options-wrap">'+instructions+padConsole+'</div></div>';this.options()
    if(this.phoneSetup){
     const title=this.root.querySelector('.vr-instructions h2')!
-    title.insertAdjacentHTML('afterend','<div class="ph-guide"><p>Hold Gas to accelerate. Slide down on Gas to brake, then hold for reverse. Hold Handbrake to drift or to right a tipped car. Tap Boost on the ground.</p><p>Tilt or drag on the left to steer. Center on takeoff, then tilt or drag left or right to roll. Tip the top of the phone toward you or drag down to lift the nose. Slide Gas sideways in the air to yaw.</p><p>Tap the map to zoom. Use Pause → Steering to center your grip or change sensitivity.</p><button class="vr-choice" data-go="phone">Steering</button></div>')
+    title.insertAdjacentHTML('afterend','<div class="ph-guide"><p>Hold Gas to accelerate. Slide down on Gas to brake, then hold for reverse. Ease Gas down slightly to feather a drift. Tap Handbrake to slow the rear, or hold it to right a tipped car. Tap Boost on the ground.</p><p>Tilt or drag on the left to steer. Center on takeoff, then tilt or drag left or right to roll. Tip the top of the phone toward you or drag down to lift the nose. Slide Gas sideways in the air to yaw.</p><p>Tap the map to zoom. Use Pause → Steering to center your grip or change sensitivity.</p><button class="vr-choice" data-go="phone">Steering</button></div>')
    }
    if(this.state!=='home'&&(this.mode==='yard'||this.mode==='fare'&&!this.latest?.hud.endless)){
     const body=this.root.querySelector('tbody')!

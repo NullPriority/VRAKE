@@ -2,13 +2,13 @@ import {normalizeTune,isStockTune} from '../garage/build'
 import type {Snapshot,SetupOptions} from '../contracts'
 import {DRIVERS} from '../drivers/roster'
 import type {RunLine,Sample} from './types'
-import {plateauSlot,ruleId} from '../tape'
+import {courseSlot,ruleId} from '../tape'
 
 export type Ladder=Pick<RunLine,'mode'|'theme'|'seed'|'drive'|'tune'|'plateau'>
 export function bracket(mode:Ladder['mode'],o:SetupOptions):Ladder{
  return {mode,plateau:mode==='fare'&&o.plateau||undefined,tune:isStockTune(o.tune)?undefined:normalizeTune(o.tune),theme:mode==='fare'?o.theme??'city':'city',seed:o.seed,drive:o.drivetrain}
 }
-export const ladderKey=(b:Ladder)=>[ruleId,b.mode,b.theme,b.seed,b.drive].join('/')+(b.plateau?plateauSlot:'')+(b.tune?'/'+Object.values(normalizeTune(b.tune)).join('.'):'')
+export const ladderKey=(b:Ladder)=>[ruleId,b.mode,b.theme,b.seed,b.drive].join('/')+courseSlot(!!b.plateau,b.drive)+(b.tune?'/'+Object.values(normalizeTune(b.tune)).join('.'):'')
 export const rank=(a:RunLine,b:RunLine)=>(a.mode==='fare'?b.score-a.score:0)||a.ticks-b.ticks||b.score-a.score||Number(a.source==='demo')-Number(b.source==='demo')||a.created-b.created||a.id.localeCompare(b.id)
 export function unique(lines:RunLine[],b:Ladder){
  const seen=new Set<string>()

@@ -94,6 +94,14 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
     if(i%2===0)lines(paint,i,a,b,.09,.13,.86,.048)
     lines(amber,i,k-side*.24,l-side*.24,.14,0,1,.049)
    }else lines(paint,i,k-side*.27,l-side*.27,.115)
+   if(f.type==='cut'&&f.branch==='fast'&&p.leftWall&&p.rightWall&&p.drive<6){
+    const bend=p.right.x*q.right.z-p.right.z*q.right.x
+    if(bend*side>.026){
+     // Alternating red and cream apex paint. Flush with the shoulder,
+     // with no physics objects in the travel lane.
+     lines(i%2?stripe:paint,i,k+side*.22,l+side*.22,.43,0,1,.073)
+    }
+   }
    // A narrow planting verge absorbs the surplus width at a flare.
    // Keep the continuous public walk and both sides of a cut mouth clear.
    if(!apron&&f.type!=='cut'&&f.type!=='cross'){

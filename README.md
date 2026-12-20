@@ -2,9 +2,15 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. The demo is unranked. Runs save on this device. You can choose to share a verified ghost.
 
+## RWD and the red chute
+
+Mara and rear-wheel drive are the starting combination. Squeeze RT or R2 as you turn in to start a power slide. Feather the trigger while countersteering to trim the angle. On a keyboard, hold W for full power and Shift + W for 45%. Tap the handbrake to scrub speed when the entry is too fast. AWD remains selectable in Streets & car.
+
+[Watch a brake-free drift exit](https://nullpriority.com/VRAKE/?watch=power&driver=8) · [Watch the new red service chute](https://nullpriority.com/VRAKE/?watch=service&driver=8) · [Drive seed 74 in RWD](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&seed=74&class=rwd&driver=8)
+
 ## Plateau shifts
 
-[Jump the creek bridge](https://nullpriority.com/VRAKE/?watch=gap&driver=8) or [ride both shortcut bridges](https://nullpriority.com/VRAKE/?watch=foundry&driver=8). The raised planters separate the fork into three streets. Look for the amber edge and brick on the inside of a bend. These aprons let you straighten the turn and rejoin before the next intersection. Their positions, lengths and depth vary with the street. Loose surfaces leave more room to slide on the outside.
+[Jump the creek bridge](https://nullpriority.com/VRAKE/?watch=gap&driver=8) or [ride both shortcut bridges](https://nullpriority.com/VRAKE/?watch=foundry&driver=8). The flush islands and breakaway trees separate the fork into three streets. Look for the amber edge and brick on the inside of a bend. These aprons let you straighten the turn and rejoin before the next intersection. Their positions, lengths and depth vary with the street. Loose surfaces leave more room to slide on the outside.
 
 The creek layout uses a separate Plateau board. Classic and Descent keep their existing personal records.
 

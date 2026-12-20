@@ -1,12 +1,12 @@
 import {DRIVERS} from '../src/drivers/roster'
 import {FRAME_BYTES} from '../src/codec'
 import {HZ,type SetupOptions} from '../src/contracts'
-import {plateauSlot,ruleId,type Recording} from '../src/tape'
+import {courseSlot,ruleId,type Recording} from '../src/tape'
 
 export const officialSeed=42
 export function grid(mode:string,theme:string,drive:string,plateau=false){
  if(!/^(fare|descent)$/.test(mode)||!/^(city|snow|dirt)$/.test(theme)||!/^(awd|rwd)$/.test(drive)||mode==='descent'&&theme!=='city')throw Error('Unsupported grid')
- return [ruleId,mode,theme,drive].join('/')+(mode==='fare'&&plateau?plateauSlot:'')
+ return [ruleId,mode,theme,drive].join('/')+courseSlot(mode==='fare'&&plateau,drive)
 }
 export const apiFor=(mode:string,theme:string,drive:string)=>'/VRAKE/api/runs/'+mode+'/'+theme+'/'+drive
 

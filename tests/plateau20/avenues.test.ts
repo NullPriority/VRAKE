@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {stage} from '../../src/world/endless'
-import {roads} from '../../src/plateau/streets'
+import {roads,sidewalks} from '../../src/plateau/streets'
 import {lip,offset} from '../../src/plateau/geo/ribbon'
 import {Field} from '../../src/plateau/art/terrain'
 import {crossing} from '../../src/plateau/art/creek'
@@ -9,26 +9,25 @@ import {Group,MeshBasicMaterial} from 'three/webgpu'
 
 const length=(a:{x:number;z:number},b:{x:number;z:number})=>Math.hypot(a.x-b.x,a.z-b.z)
 test('The planted splits keep the three routes open and the seeded inside line saves distance',()=>{
- let apices=0,blocks=0,metres=0,links=0,remaining=0,total=0
+ let apices=0,trees=0,metres=0,links=0,remaining=0,total=0
  const patterns=new Set<string>()
  for(const seed of [42,57,74,110])for(let leg=0;leg<4;leg++){
   const s=stage(leg,leg*19+5,'city',seed)
   const choices:number[]=[]
   for(const f of roads(s)){
    const a=f.sections
+   assert(!f.solids!.some(o=>o.id.includes('/block/')),'no rigid bed or trunk')
    if(f.type==='start'||f.type==='finish'){
-    const obstacles=f.solids!.filter(o=>o.id.includes('/block/')&&o.id.endsWith('/bed'))
-    assert(obstacles.length)
-    for(const o of obstacles){
-     blocks++
+    const plants=sidewalks(s).filter(o=>o.id.startsWith(f.id+'/island/'))
+    assert(plants.length)
+    for(const o of plants){
+     trees++
+     assert.equal(o.kind,'tree')
      for(const r of s.routes)for(const p of r.via){
-      if(Math.abs(o.p.z-p.z)>o.size.z/2+2.6)continue
-      assert(Math.abs(o.p.x-p.x)>o.size.x/2+1.15,'route pinched by planting')
+      if(Math.abs(o.z-p.z)>5.65)continue
+      assert(Math.abs(o.x-p.x)>4.55,'route pinched by planting')
      }
     }
-   }
-   if(f.id.endsWith('/blue-out'))for(const o of f.solids!){
-    if(o.id.includes('/block/'))assert(a[Number(o.id.split('/block/')[1].split('/')[0])].s>=72)
    }
    if(f.type==='cross')links++
    if(f.type!=='main'&&f.type!=='out')continue
@@ -54,8 +53,8 @@ test('The planted splits keep the three routes open and the seeded inside line s
   }
   patterns.add(choices.join(','))
  }
- console.log({apices,blocks,metres,links,patterns:patterns.size,narrow:remaining/total})
- assert(apices>32&&blocks>48&&metres>40&&patterns.size>12&&remaining/total>.63)
+ console.log({apices,trees,metres,links,patterns:patterns.size,narrow:remaining/total})
+ assert(apices>32&&trees>48&&metres>40&&patterns.size>12&&remaining/total>.63)
 })
 
 test('Every bridge has an open span and a creek below the wheels',()=>{

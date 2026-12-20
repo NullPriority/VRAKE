@@ -96,17 +96,6 @@ export function street(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetsca
  if(plaza)group.add(plaza)
  if(strip)group.add(strip)
  for(const b of f.boxes??[])if(b.color!==0x968478)props.piece(b.p,b.size.x,b.size.y,b.size.z,b.color,-(b.yaw??0),b.pitch,b.roll)
- for(const [i,{p,yaw,side}] of (f.plantings??[]).entries()){
-  const a=props.local(p,yaw)
-  const high=3.8+.8*Math.sin(i*32.71+p.x)
-  const green=s.theme==='snow'?0xa0c1b2:i%3===2?0x649947:0x3b7948
-  for(const k of [-1,1]){
-   props.beam(a.at(0,2.25,0),a.at(.4*k,high,.5*k),.12,0x66503b)
-   a.piece(.36*k,high,k*.52,1.75,1.78,2.02,green,.51*k,0,.22*k,'geo')
-  }
-  a.piece(-side*.12,high+.83,0,1.84,1.76,1.91,s.theme==='snow'?0xe4f5fa:0x7b9b4c,i*.96,.2,.04,'geo')
-  for(let j=-1;j<=1;j++)a.piece(.23*side,1.06,j*.65,.35,.21,.35,j?0xffb132:0xe76232,0,0,0,'geo')
- }
  highway(f,props)
  if(f.boxes?.length)group.add(props.mesh('Parapets',paint.fixtures))
  bounds(f.guide,group,s.pickup.z,60)
@@ -127,8 +116,16 @@ function lantern(b:Batch,p:ReturnType<typeof v>,h:number,k:number,accent:number)
  for(const y of [3.63,4.19,4.75])for(const j of [-1,1])
   b.beam(at(-k*.59,y+.16,-.055),at(-k*.59+j*.34,y-.07,-.055),.106,cream,.04)
 }
-function sign(b:Batch,p:ReturnType<typeof v>,h:number,k:number){
+function sign(b:Batch,p:ReturnType<typeof v>,h:number,k:number,compact=false){
  const {piece,at}=b.local(p,h+.36*k)
+ if(compact){
+  // On the narrow chute, keep the turn boards close to the rail.
+  piece(0,1.23,0,.08,.66,.08,0x565146)
+  piece(0,1.59,0,.79,.78,.085,cream)
+  piece(0,1.59,-.055,.73,.72,.035,ink)
+  for(const y of [-1,1])b.beam(at(.21*k,1.59+.27*y,-.084),at(-k*.18,1.59,-.084),.142,0xffc032,.032)
+  return
+ }
  piece(0,1.28,0,.118,2.64,.12,0x565146)
  piece(0,2.23,0,1.69,1.76,.14,0xffffcc)
  piece(0,2.23,-.092,1.58,1.65,.055,ink)
@@ -190,7 +187,8 @@ export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Stre
     // Leave the approach sightline to the neighborhood name unobstructed.
     if(a.s>=next[slot]&&!(f.type==='finish'&&k>0&&a.s>50)){
      if(change*k<-.29){
-      sign(hardware,p,h,k);any=true;next[slot]=a.s+5
+      const compact=f.type==='cut'&&f.branch==='fast'
+      sign(hardware,p,h,k,compact);any=true;next[slot]=a.s+(compact?9:5)
      }else if(a.s>9&&t.at(-1)!.s-a.s>16&&f.type!=='cut'&&f.type!=='cross'){
       lantern(hardware,p,h,k,hues[f.branch]);any=true;next[slot]=a.s+31
      }

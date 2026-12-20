@@ -1,6 +1,27 @@
 import type {Actions,Surface} from '../contracts'
 import {clamp} from './math'
 
+type TireForce={grip:number;side:number;longitudinal:number}
+function rising(x:number,low:number,high:number){
+ const u=Math.min(1,Math.max(0,(x-low)/(high-low)))
+ return u*u*(3-2*u)
+}
+
+/** Rear tires under power spend more of their contact budget driving.
+ * Ease off and the lateral part of the same friction ellipse returns.
+ * Only redistribute a tire's existing request; never turn the chassis by fiat. */
+export function powerOversteer(t:TireForce,long:number,throttle:number,steer:number,angle:number,brake:number){
+ if(long<=5||throttle<=.12||brake>=.12||t.longitudinal<=0||t.grip<=0)return
+ const slip=Math.abs(angle)
+ const load=Math.max(rising(Math.abs(steer),.12,.63),rising(slip,4,14))
+ const counter=rising(-steer*Math.sign(angle),0,.52)
+ const effort=rising(throttle,.12,.96)*rising(long,5,13)*load*
+   (1-.90*counter)*(1-.78*rising(slip,15,37))*(1-rising(brake,.01,.12))
+ const drive=Math.min(1,t.longitudinal/t.grip)
+ const reserve=Math.sqrt(Math.max(.16,1-drive*drive))
+ t.side*=1-effort*(1-reserve)
+}
+
 type Pedals=Pick<Actions,'throttle'|'brake'>
 
 // A locked contact slides along its full ground-relative velocity, even

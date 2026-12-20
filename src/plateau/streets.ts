@@ -19,6 +19,9 @@ export function sidewalks(s:EndlessStage){
  const rand=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296)
  for(const f of roads(s)){
   if(f.type==='cross'||f.type==='cut')continue
+  f.plantings?.forEach(({p,side},i)=>{
+   props.push({...p,id:f.id+'/island/tree/'+i,kind:'tree',yaw:side*1.57,r:.32})
+  })
   for(const side of [-1,1]){
    let next=9+rand()*10
    for(let i=2;i<f.sections.length-3;i++){

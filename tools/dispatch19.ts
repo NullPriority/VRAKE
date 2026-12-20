@@ -47,7 +47,7 @@ function line(h:Snapshot['hud'],option:RouteOption,choice:string,theme:DistrictT
 async function trial(name:string){
  const [terrain,sd,route,tuning='base']=name.split('_'),seed=Number(sd),theme=terrain as DistrictTheme
  const choices=route.split('-'),plan=choices.map(risk)
- const options={seed,theme,driver:8,plateau:true,drivetrain:'awd'} as const
+ const options={seed,theme,driver:8,plateau:true,drivetrain:process.env.DRIVE==='rwd'?'rwd':'awd'} as const
  const loaded=process.env.REPLAY?JSON.parse(readFileSync(process.env.REPLAY,'utf8')) as Recording:null
  const replay=loaded?unpack({...loaded,rules:ruleId}):null
  const run=await Run.start('fare',0,true,options)

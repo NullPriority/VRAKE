@@ -9,7 +9,7 @@ import {Contacts} from './contacts'
 import {snapshot} from './snapshot'
 import {detach,wheelPose,type Debris} from './detach'
 import {Rally} from './rally'
-import {roadForces} from './drive'
+import {powerOversteer,roadForces} from './drive'
 import {BodyDamage} from './damage'
 import {Flight,flushAngle} from './flight'
 import {mountCarrier} from '../urban/carrierSim'
@@ -288,6 +288,12 @@ export class Simulation implements Physics {
     const turn=this.track.mode==='descent'?-a.steer*this.rally!.prepare(a,this.rails,speed):-a.steer*.58/(1+.0058*speed*speed)
     const yard=this.track.mode==='yard'
     let target=this.airborne?0:turn
+    if(!this.airborne&&this.rally&&this.track.drivetrain==='rwd'&&!a.handbrake&&a.steer*this.rally.slip<0){
+      // The steering lock normally tapers with speed. Return some rack
+      // travel for a driver's actual countersteer during a powered slide.
+      const slide=Math.min(1,Math.max(0,(Math.abs(this.rally.slip)-6)/16))
+      target=clamp(target*(1+.62*slide),.58)
+    }
     if(this.track.plateau&&this.track.endless){
       // Set up before steering. Once speed is reduced, limit only excess
       // rack travel beyond the tire's useful slip range. No path following.
@@ -424,6 +430,10 @@ export class Simulation implements Physics {
       const restart=Math.max(0,Math.min(1,(24-long)/12))
       const extra=this.track.mode==='descent'?.12:loose?.15+.09*restart:.28+.27*restart
       tire.longitudinal*=1+extra*pedal*pedal*grip
+    }
+    if(rwd&&rear&&!lock&&!this.reverse&&wheel.surface!=='grass'){
+      const slip=this.rally?.slip??Math.atan2(-lateral,Math.max(.1,long))*180/Math.PI
+      powerOversteer(tire,long,this.response.throttle,a.steer,slip,this.response.brake)
     }
     if(wheel.surface==='grass'&&this.rally&&!lock){
       if(this.track.mode==='fare')tire.grip=load*.82
