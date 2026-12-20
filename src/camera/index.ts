@@ -213,10 +213,16 @@ export class Chase{
    const impact=this.contact.step(this.kick,dt,34,snap)
    // Follow the cell centre. The axle datum circles the centre through a front flip.
    this.local.set(0,.53,0).applyQuaternion(this.q).add(car.p)
-   actor.x=this.anchor[0].track(this.local.x,dt,28,snap)
-   actor.y=this.anchor[1].track(this.local.y-.53,dt,18,snap)
-   actor.z=this.anchor[2].track(this.local.z,dt,28,snap)
+   // The chase origin shares the rendered cell's clock. Filtering world
+   // translation again lets the camera overtake a held pose and then
+   // fall behind the next one. Dampen only relative framing below.
+   actor.copy(this.local)
+   actor.y-=.53
    if(this.showcase){
+    // The detached film rig deliberately travels independently.
+    actor.x=this.anchor[0].track(this.local.x,dt,28,snap)
+    actor.y=this.anchor[1].track(this.local.y-.53,dt,18,snap)
+    actor.z=this.anchor[2].track(this.local.z,dt,28,snap)
     lens.rush=motion*surge*this.showcase.show(camera,actor,car,upright,s,dt,snap,impact)*(1-this.orbit.weight)
     if(this.orbit.weight){
      this.orbit.apply(actor,ideal.copy(camera.position),this.showcase.look)
