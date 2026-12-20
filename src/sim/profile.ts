@@ -1,6 +1,6 @@
 import { HZ } from '../contracts'
 export const profile={
-  id:'strake-rail-v3', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
+  id:'strake-rail-v4', engine:'rapier3d-deterministic-compat@0.21.0', ranked:false,
   hz:HZ, substeps:2, iterations:6, pgs:1,
   massKg:{cell:850,corner:100,total:1250},
   // This allocation is included in the original 100 kg carrier, never added on top.
@@ -14,5 +14,16 @@ export const profile={
   props:{breakMmps:3000,crateImpulseKg:10,signImpulseKg:5,capNs:240},
   tools:{kick:42,clamp:72,trim:96},
   air:{maxWork:44000,maxImpulse:16000},
+  rally:{
+    enter:12,exit:7,chargeTicks:48,settleTicks:12,flickTicks:76,boostTicks:54,boostN:6100,
+    k:43000,damping:3800,extension:.4063,
+    surfaces:{
+      asphalt:{grip:1.31,relaxation:1,drag:0},
+      gravel:{grip:1.05,relaxation:1.17,drag:130},
+      dirt:{grip:.93,relaxation:1.24,drag:170},
+      rumble:{grip:1.12,relaxation:1.06,drag:100},
+      paint:{grip:.87,relaxation:1.09,drag:10},
+    }
+  },
 } as const
 export const dt=1/(HZ*profile.substeps)

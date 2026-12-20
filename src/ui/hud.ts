@@ -2,7 +2,10 @@ import { HZ, type Snapshot, type Track, type Tool, type V } from '../contracts'
 import type {Streets} from '../world/streets'
 import './hud.css'
 
-const cream = '#fff2d6', ink = '#082431', orange = '#ff782e', mint = '#5bf2cc'
+const cream = '#fff5e4', ink = '#071c27', orange = '#ff883f', mint = '#7cf3ce'
+const mph=(mps:number)=>Math.round(mps*3600/1609.344)
+const yards=(m:number)=>Math.round(Math.max(0,m)/.9144)+' yd'
+const clamp01=(n:number)=>Math.max(0,Math.min(1,n))
 const two = (n:number) => String(n).padStart(2,'0')
 function time(ticks:number, countdown=false) {
   const seconds = (countdown ? Math.ceil : Math.floor)(Math.max(0,ticks) / HZ)
@@ -28,28 +31,45 @@ const passengers:Record<string,[string,string]> = {
   Sato: ['#d69b3a','Watch the film reels!'],
 }
 
-const arc = 'M28.7 123A67 67 0 1 1 131.3 123'
-function speedDial(){
-  const ticks=Array.from({length:41},(_,i)=>`<path transform="rotate(${230+6.5*i} 80 80)" d="M80 19v${i%4?3:7}" />`).join('')
-  return `<svg class="vr-dial" viewBox="0 0 160 160" aria-hidden="true">
-    <g stroke="#85a8b4" stroke-width="1.6" fill="none">${ticks}</g>
-    <path d="${arc}" fill="none" stroke="#456471" stroke-width="6"/>
-    <path d="${arc}" fill="none" stroke="${orange}" stroke-width="6" stroke-dasharray="200" pathLength="200" data-v="needle"/>
-    <path d="M80 4V19" stroke="${cream}" stroke-width="3" data-v="tip"/>
-    <g data-v="axles" fill="none" stroke="currentColor" stroke-width="2.5">
-      <path d="M65 121H95M80 121V141M65 141H95"/>
-      ${Array.from({length:4},(_,i)=>`<g transform="translate(${i%2?94:66} ${i<2?121:141})" class="vr-hub" data-v="hub${i}">
-       <rect x="-4" y="-6" width="8" height="12" rx="2" stroke="none" data-v="wheel${i}"/>
-       <path d="M-4 -5L4 5M4 -5L-4 5" stroke="#ff7044" stroke-width="3"/>
-      </g>`).join('')}
-    </g>
-  </svg>`
+const arrows={
+  straight:'M26 46V6 M10 22L26 6L42 22',
+  turn:'M9 46V29Q9 18 20 18H45M33 6L45 18L33 30',
+  sweep:'M10 46Q10 19 42 10M25 4L43 10L38 28',
+  hairpin:'M9 47V22A15 15 0 0 1 39 22V39M28 28L39 40L49 28',
+  jump:'M5 43H46M8 34L33 9M15 9H34V28',
+  finish:'M10 48V6M12 8C24 1 32 17 45 9V31C33 38 24 22 12 29',
+  stop:'M11 11H41V41H11Z'
+}
+
+type MotorDisplay={gear:number;rpm:number;state?:string}
+/** Match the audio gearbox. With audio unavailable the strip indicates 0–120 mph. */
+function instrument(){
+  return `<div class="vr-readout">
+    <div class="vr-wheel-info">
+      <svg viewBox="0 0 40 42" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M6 11H34M20 11V31M6 31H34"/>
+        ${Array.from({length:4},(_,i)=>`<g transform="translate(${i%2?33:7} ${i<2?11:31})" class="vr-hub" data-v="hub${i}">
+          <rect x="-4.5" y="-7" width="9" height="14" rx="1.5" stroke="none" data-v="wheel${i}"/>
+          <path d="M-5 -6L5 6M5 -6L-5 6" stroke="#ff7044" stroke-width="3.5"/>
+        </g>`).join('')}
+      </svg>
+    </div>
+    <strong data-v="speed">0</strong>
+    <div class="vr-speed-unit"><b data-v="gear"></b><span>MPH</span></div>
+  </div>
+  <div class="vr-scale" aria-hidden="true">
+   <div class="vr-scale-fill" data-v="speedBar"></div>
+   <i data-v="needle"></i>
+  </div>
+  <div class="vr-track-info">
+    <span data-v="surface"></span><span data-v="steer" class="vr-steer"><i></i></span><span data-v="rpm"></span>
+  </div>`
 }
 
 const template = `
  <div class="vr-corner vr-left">
-  <section class="vr-ticket vr-clock">
-   <div class="vr-kicker"><b data-v="mode"></b><span>Practice</span></div>
+  <section class="vr-clock">
+   <div class="vr-kicker vr-discipline"><i></i><b data-v="mode"></b><span>Practice</span></div>
    <div class="vr-time"><b data-v="time"></b><span data-v="frac"></span><small data-v="unit"></small></div>
    <div class="vr-progress" data-v="progress"><i data-v="distance"></i></div>
    <div class="vr-small" data-v="best"></div>
@@ -62,17 +82,16 @@ const template = `
   <div class="vr-note" role="status" data-v="note"></div>
  </div>
  <div class="vr-corner vr-right">
-  <section class="vr-ticket vr-waypoint">
-    <div class="vr-direction" data-v="direction">
-      <svg viewBox="0 0 40 40" aria-hidden="true"><path data-v="pointer" fill="currentColor" d="M20 2L35 35L20 28L5 35Z"/></svg>
-      <b data-v="meters"></b>
-    </div>
+  <section class="vr-waypoint" data-v="waypoint">
     <div class="vr-sign">
       <div class="vr-kicker" data-v="category"></div>
       <strong data-v="title"></strong>
-      <span class="vr-small" data-v="subtitle"></span>
+      <div class="vr-summary"><b data-v="meters"></b><span data-v="subtitle"></span></div>
       <div class="vr-progress" data-v="hold"><i data-v="holdfill"></i></div>
     </div>
+    <svg class="vr-direction" data-v="direction" viewBox="-5 -5 62 62" aria-hidden="true">
+      <path data-v="pointer" stroke="currentColor" fill="none" stroke-width="6" stroke-linejoin="round"/>
+    </svg>
   </section>
   <div class="vr-caution" data-v="caution"></div>
   <div class="vr-rider" data-v="rider">
@@ -88,17 +107,22 @@ const template = `
   </div>
   <div class="vr-note" role="status" data-v="speech"></div>
  </div>
- <div class="vr-map vr-round">
-  <canvas data-v="map" width="400" height="400" role="img" aria-label="Road map, car points up"></canvas>
+ <div class="vr-map">
+  <canvas data-v="map" width="480" height="480" role="img" aria-label="Road map, car points up"></canvas>
  </div>
- <div class="vr-speed vr-round">
-   ${speedDial()}
-   <div class="vr-readout"><strong data-v="speed"></strong><span data-v="gear"></span></div>
+ <div class="vr-speed">
    <div class="vr-failure" data-v="failure" role="status"></div>
+   <div class="vr-drift" data-v="drift" hidden>
+     <div><strong data-v="slide"></strong><b data-v="slip"></b></div>
+     <div class="vr-progress"><i data-v="charge"></i></div>
+     <span data-v="exit"></span>
+   </div>
+   ${instrument()}
  </div>
  <div class="vr-center">
    <div class="vr-hint" data-v="hint"></div>
-   <div class="vr-tools">${tools.map((name,i)=>`<div data-v="${name}" class="vr-tool"><kbd data-v="key${i}"></kbd>
+   <div class="vr-tools">${tools.map((name,i)=>`<div data-v="${name}" class="vr-tool">
+    <kbd data-v="key${i}"></kbd>
     <span><b>${name}</b><small data-v="state${i}"></small></span>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="bevel" stroke-width="3.2" aria-hidden="true"><path d="${icons[i]}"/></svg>
    </div>`).join('')}</div>
@@ -111,34 +135,50 @@ function bearing(frame:Snapshot, last:number) {
   return x*x+z*z>.03 ? Math.atan2(x,z) : last
 }
 
-/** Each road is a projected OBB. Cache the resulting paths once per scene. */
+type Bend={entry:number;exit:number;side:'right'|'left';radius:number;surface:string;sweep:number}
+/** Bake the course circulation once. The apron and taxi map use the collision
+ * footprints while the stage trace follows its continuous graded centerline. */
 class Atlas {
   private roads=new Path2D()
   private route=new Path2D()
   private ramps=new Path2D()
   private blocks=new Path2D()
-  private bends:{entry:number; exit:number; side:string}[]=[]
+  private bends:Bend[]=[]
   private from=0
   private span=0
+  private stages:number[]=[]
   constructor(track:Track) {
     if(track.mode==='descent'&&'links' in track){
       const street=track as Streets
       this.from=street.sectors[0].at
       this.span=street.finish-this.from
+      this.stages=street.sectors.map(g=>(g.at-this.from)/this.span)
       this.route.moveTo(track.spawn.p.x,track.spawn.p.z)
       for(const link of street.links){
-        if(link.id.startsWith('leap'))continue
+        if(link.id.startsWith('leap')||link.start+link.length<this.from)continue
         this.route.lineTo(link.b.x,link.b.z)
-        if(!link.bend)continue
+        if(link.start>=street.finish)break
+        const sweep=Math.abs(link.bend),radius=link.length/sweep
+        if(!sweep||radius>250)continue
         const last=this.bends.at(-1)
-        const side=link.bend>0?'Right':'Left'
-        if(last&&last.side===side&&link.start-last.exit<.1)last.exit+=link.length
-        else this.bends.push({entry:link.start,exit:link.start+link.length,side})
+        const side=link.bend>0?'right':'left'
+        const exit=link.start+link.length
+        if(last&&last.side===side&&link.start-last.exit<10){
+          last.exit=exit
+          last.sweep+=sweep
+          if(radius<last.radius){
+            last.radius=radius
+            last.surface=link.surface||'asphalt'
+          }
+        }else this.bends.push({entry:link.start,exit,side,radius,surface:link.surface||'asphalt',sweep})
       }
+      this.bends=this.bends.filter(b=>b.sweep>.2)
     }
     for(const s of track.solids){
       if(s.kind!=='road'&&s.kind!=='wall')continue
-      const dest=s.kind==='wall'?this.blocks:/^(leap|launch|bump|curb)/.test(s.id)?this.ramps:this.roads
+      const ramp=/^(leap|launch|bump|curb)/.test(s.id)
+      if(track.mode==='descent'&&!ramp)continue
+      const dest=s.kind==='wall'?this.blocks:ramp?this.ramps:this.roads
       const {p,size,q}=s
       const a=(.5-q.y*q.y-q.z*q.z)*size.x
       const b=(q.x*q.z-q.y*q.w)*size.x
@@ -151,79 +191,84 @@ class Atlas {
       dest.closePath()
     }
   }
-  // Advisory only. Gate progress and all driving decisions stay with the Worker.
+  sectors(){
+    return this.stages.filter(x=>x>0&&x<1).map(x=>`<span style="left:${x*100}%"></span>`).join('')
+  }
+  // Advice is derived from the track geometry. No steering or braking is applied.
   corner(progress:number){
     const along=this.from+progress*this.span
     const bend=this.bends.find(b=>along<b.exit)
     if(!bend)return
-    return {side:bend.side,meters:Math.max(0,Math.ceil(bend.entry-along))}
+    const {radius,side,surface}=bend
+    const grip=surface==='dirt'?5.8:surface==='gravel'?6.2:7.7
+    return {side,meters:Math.max(0,bend.entry-along),hairpin:radius<1/.045,sweep:radius>58,
+      target:Math.sqrt(grip*radius),surface}
   }
   draw(ctx:CanvasRenderingContext2D, s:Snapshot, yaw:number){
     const {hud,car:{p}}=s
-    const scale=s.mode==='fare'?.67:s.mode==='descent'?.58:.96
-    const home=97
-    ctx.setTransform(2.5,0,0,2.5,0,0)
+    const race=s.mode==='descent'
+    const scale=s.mode==='fare'?.58:race?.48:.86
+    const home=race?110:92
+    ctx.setTransform(3,0,0,3,0,0)
     ctx.clearRect(0,0,160,160)
     ctx.save()
     ctx.translate(80,home)
     ctx.rotate(-yaw)
     ctx.scale(scale,scale)
     ctx.translate(-p.x,-p.z)
-    ctx.strokeStyle='#ffffff13';ctx.lineWidth=.8/scale
-    ctx.beginPath()
-    const x=Math.floor(p.x/40)*40, z=Math.floor(p.z/40)*40
-    for(let k=-240;k<=240;k+=40){
-      ctx.moveTo(x+k,z-240);ctx.lineTo(x+k,z+240)
-      ctx.moveTo(x-240,z+k);ctx.lineTo(x+240,z+k)
-    }
-    ctx.stroke()
-    ctx.fillStyle='#618694'
-    ctx.fill(this.roads)
-    ctx.fillStyle='#173d4c';ctx.fill(this.blocks)
-    if(s.mode==='descent'){
-      ctx.lineWidth=1.65/scale;ctx.strokeStyle=cream
-      ctx.setLineDash([4/scale,3/scale]);ctx.stroke(this.route);ctx.setLineDash([])
+    ctx.lineJoin='round'
+    ctx.lineCap='round'
+    if(race){
+      ctx.strokeStyle='#041320c9';ctx.lineWidth=7/scale;ctx.stroke(this.route)
+      ctx.strokeStyle='#fffaf1e3';ctx.lineWidth=3.4/scale;ctx.stroke(this.route)
+    }else{
+      ctx.fillStyle='#192831a8';ctx.fill(this.roads)
+      ctx.strokeStyle='#ebf7fb92';ctx.lineWidth=.75/scale;ctx.stroke(this.roads)
+      ctx.fillStyle='#425966b8';ctx.fill(this.blocks)
     }
     ctx.fillStyle=orange;ctx.fill(this.ramps)
-    ctx.strokeStyle=cream;ctx.lineWidth=1/scale;ctx.stroke(this.ramps)
-    if(hud.guide && s.mode==='fare'){
-      ctx.strokeStyle=cream;ctx.lineWidth=2/scale;ctx.setLineDash([4/scale,3/scale])
+    ctx.strokeStyle=cream;ctx.lineWidth=.9/scale;ctx.stroke(this.ramps)
+    if(hud.guide&&s.mode==='fare'){
+      ctx.strokeStyle=mint;ctx.lineWidth=1.6/scale;ctx.setLineDash([3/scale,3/scale])
       ctx.beginPath();ctx.moveTo(p.x,p.z);ctx.lineTo(hud.guide.x,hud.guide.z);ctx.stroke()
       ctx.setLineDash([])
     }
-    ctx.strokeStyle=ink
+    ctx.strokeStyle=ink;ctx.lineWidth=1.4/scale
     for(const t of s.traffic){
       ctx.fillStyle=cream
-      ctx.beginPath();ctx.arc(t.p.x,t.p.z,2.5/scale,0,Math.PI*2);ctx.fill();ctx.stroke()
+      ctx.beginPath();ctx.arc(t.p.x,t.p.z,2.2/scale,0,Math.PI*2);ctx.fill();ctx.stroke()
     }
     ctx.restore()
     const project=(v:V)=>{
       const dx=v.x-p.x,dz=v.z-p.z
       const x=scale*(Math.cos(yaw)*dx+Math.sin(yaw)*dz)
       const y=scale*(Math.cos(yaw)*dz-Math.sin(yaw)*dx)+home-80
-      const clamp=Math.max(1,Math.hypot(x,y)/68)
+      const clamp=Math.max(1,Math.hypot(x,y)/62)
       return [80+x/clamp,80+y/clamp]
     }
     for(let i=hud.targets.length-1;i>=0;i--){
       const target=hud.targets[i]
+      if(race&&Math.hypot(target.p.x-p.x,target.p.z-p.z)*scale>94)continue
       const [tx,ty]=project(target.p)
       ctx.fillStyle=target.type==='pickup'?orange:mint
-      ctx.lineWidth=1.8;ctx.strokeStyle=ink
-      if(target.type==='pickup'){
-        ctx.beginPath();ctx.arc(tx,ty,i===0?6:4.5,0,Math.PI*2)
-        ctx.fill();ctx.stroke()
-      }else {
+      ctx.lineWidth=1.4;ctx.strokeStyle=ink
+      if(race){
+        ctx.beginPath();ctx.arc(tx,ty,4.6,0,Math.PI*2);ctx.fill();ctx.stroke()
+      }else if(target.type==='pickup'){
+        ctx.beginPath();ctx.arc(tx,ty,i===0?5:3.8,0,Math.PI*2);ctx.fill();ctx.stroke()
+      }else{
         ctx.fillRect(tx-5,ty-5,10,10);ctx.strokeRect(tx-5,ty-5,10,10)
       }
       if(i===0){
-        ctx.strokeStyle=cream;ctx.lineWidth=1.5;ctx.beginPath()
-        ctx.arc(tx,ty,8.5,0,Math.PI*2);ctx.stroke()
+        ctx.strokeStyle=cream;ctx.lineWidth=1.3;ctx.beginPath()
+        ctx.arc(tx,ty,7,0,Math.PI*2);ctx.stroke()
       }
     }
     ctx.beginPath()
-    ctx.moveTo(80,home-11);ctx.lineTo(88,home+8);ctx.lineTo(80,home+5);ctx.lineTo(72,home+8);ctx.closePath()
-    ctx.fillStyle=cream;ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.stroke()
-    ctx.fillStyle=orange;ctx.beginPath();ctx.arc(80,home,2.5,0,Math.PI*2);ctx.fill()
+    ctx.moveTo(80,home-10);ctx.lineTo(87,home+8);ctx.lineTo(80,home+5);ctx.lineTo(73,home+8);ctx.closePath()
+    ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
+    ctx.strokeStyle=cream;ctx.lineWidth=1.6;ctx.stroke()
+    ctx.fillStyle=orange;ctx.fill()
   }
 }
 
@@ -233,6 +278,7 @@ export class DrivingHud {
   private map:CanvasRenderingContext2D|null
   private atlas?:Atlas
   private tick=-1
+  private lastSurface="Asphalt"
   private lastMap=-100
   private yaw=0
   private family=''
@@ -251,6 +297,9 @@ export class DrivingHud {
   }
   track(track:Track){
     this.atlas=new Atlas(track)
+    this.lastSurface="Asphalt"
+    this.el.progress.querySelectorAll("span").forEach(stamp=>stamp.remove())
+    this.el.progress.insertAdjacentHTML("beforeend",this.atlas.sectors())
     this.tick=-1;this.lastMap=-100;this.yaw=0
     this.rider='';this.lastSpeech=-Infinity;this.speechUntil=0;this.lines.clear()
   }
@@ -289,7 +338,63 @@ export class DrivingHud {
       this.speechUntil=h.tick+2.55*HZ
     }else if(h.tick>=this.speechUntil)this.text('speech','')
   }
-  update(s:Snapshot,input:string,bestTicks:number|null){
+  private drift(s:Snapshot,keys:string[]){
+    const {drift:d}=s.car
+    const e=this.el
+    const show=!!d&&(d.active||d.boost>0||d.charge>0)
+    e.drift.hidden=!show
+    if(!d||!show)return
+    const exit=d.boost>0
+    const angle=Math.round(Math.abs(d.slip))
+    const catchInput=keys===buttons.keyboard?d.slip>0?'A':'D':d.slip>0?'LS ←':'LS →'
+    e.drift.classList.toggle('vr-boost',exit)
+    e.drift.classList.toggle('vr-charged',d.charge>=1)
+    this.text('slide',exit?'Exit boost':'Drift')
+    this.text('slip',exit?keys[3].replace('WASD','W')+'  Throttle':
+      (d.chain/HZ).toFixed(1)+' s   /   '+angle+'°')
+    e.charge.style.transform='scaleX('+clamp01(exit?d.boost:d.charge)+')'
+    this.text('exit',exit?'':d.cooldown>0?'Boost cooling':
+      d.charge>=1?(angle<=7?'Hold straight':catchInput+'   Countersteer to exit'):
+      'Charge   '+Math.floor(d.charge*100)+'%')
+  }
+  private motion(s:Snapshot,keys:string[],motor?:MotorDisplay){
+    const {car:c}=s,e=this.el
+    const speed=mph(c.speed),rev=motor&&motor.state!=='locked'?motor.rpm:0
+    const fraction=clamp01(rev?rev/7600:speed/120)
+    this.text('speed',String(speed))
+    e.speed.classList.toggle('vr-triple',speed>99)
+    this.text('gear',c.reverse?'R':rev?String(motor!.gear):'D')
+    this.text('rpm',rev?Math.round(rev/100)*100+' rpm':'')
+    e.speedBar.classList.toggle('vr-redline',rev>=6810)
+    e.speedBar.style.transform='scaleX('+fraction+')'
+    e.needle.style.left=100*fraction+'%'
+    // Reflect wheel steer, not raw input. The steering mark can move with toe damage.
+    const front=c.wheels.slice(0,2).filter(w=>!w.failed)
+    const steer=front.reduce((a,w)=>a-w.steer,0)/Math.max(1,front.length)
+    e.steer.style.setProperty('--lock',Math.max(-1,Math.min(1,steer/.58)).toFixed(3))
+    const onGround=c.wheels.filter(w=>w.contact&&!w.failed)
+    const surface=onGround.find(w=>w.surface&&w.surface!=='asphalt')?.surface??onGround[0]?.surface
+    if(surface)this.lastSurface=surface
+    this.text('surface',c.roof?'Roof':c.airborne?'Airborne':this.lastSurface)
+    this.drift(s,keys)
+    const issue:string[]=[], lost:string[]=[]
+    for(let i=0;i<4;i++){
+      const w=c.wheels[i],d=c.damage[i]
+      const side=['FL','FR','RL','RR'][i]
+      // A failed mount can still have an attached wheel. Only a solver-owned
+      // detachment record removes its icon, independent of the damage amount.
+      const gone=!!c.detached?.some(wheel=>wheel.index===i)
+      e['hub'+i].classList.toggle('vr-gone',gone)
+      if(gone){lost.push(side+' wheel lost');continue}
+      e['wheel'+i].setAttribute('fill',w.failed?'#ff4c3c':d>.04?orange:w.contact?mint:'#648493')
+      if(w.failed)issue.push(side+' mount failed')
+      else if(d>.04)issue.push(side+' '+Math.round(d*100)+'%')
+    }
+    e.failure.classList.toggle('vr-loss',lost.length>0)
+    this.text('failure',lost.length?[...lost,...issue].join(' / '):issue.length?'Damage · '+issue.join(' / '):'')
+    return lost.length>0||c.wheels.some(w=>w.failed)
+  }
+  update(s:Snapshot,input:string,bestTicks:number|null,motor?:MotorDisplay){
     const {car:c,hud:h,mode}=s
     const family=input.toLowerCase()
     if(h.tick===this.tick&&input===this.family&&bestTicks===this.best)return
@@ -303,10 +408,10 @@ export class DrivingHud {
     const e=this.el
     if(this.root.dataset.mode!==mode)this.root.dataset.mode=mode
     this.yaw=bearing(s,this.yaw)
-    text('mode',fare?'Fare Frenzy':yard?'Proving ground':'Daily Descent')
+    text('mode',fare?'Fare Frenzy':yard?'Driving Yard':'Daily Descent')
     text('time',fare?time(h.limit-h.tick,true):time(h.tick))
     text('frac',fare?'':'.'+two(Math.floor(h.tick%HZ*100/HZ)))
-    text('unit',fare?'Shift':race?Math.floor(100*h.progress)+'%':'Run')
+    text('unit',fare?'Shift':race?Math.floor(100*h.progress)+'%':'')
     e.time.classList.toggle('vr-urgent',fare&&h.limit-h.tick<10*HZ)
     e.progress.hidden=yard
     e.distance.style.transform='scaleX('+(fare?1-h.progress:h.progress)+')'
@@ -321,15 +426,13 @@ export class DrivingHud {
     const aim=h.guide??target?.p
     const distance=target?Math.hypot(target.p.x-c.p.x,target.p.z-c.p.z):0
     const near=fare&&target&&distance<=9&&Math.abs(target.p.y-c.p.y)<1.5
-    e.direction.hidden=!target
-    if(aim){
-      const angle=(near?0:Math.atan2(aim.x-c.p.x,c.p.z-aim.z)-this.yaw)*180/Math.PI
-      e.pointer.setAttribute('transform','rotate('+angle.toFixed(1)+' 20 20)')
-      text('meters',near?'Stop':Math.round(distance)+' m')
-    }
-    let title='',sub='',cat='',note='',caution=''
+    let title='',sub='',cat='',note='',caution='',range=''
+    let arrow:keyof typeof arrows='straight', mirror=false, angle=0
     const activeRecovery=h.recovery>0&&!h.qualified
     if(fare){
+      range=near?'Stop':target?yards(distance):''
+      if(near)arrow='stop'
+      else if(aim)angle=(Math.atan2(aim.x-c.p.x,c.p.z-aim.z)-this.yaw)*180/Math.PI
       cat=h.passenger?'Drop off':'Pick up'
       const [label,base,risk]=(target?.label||'All fares attempted').split(' · ')
       title=label
@@ -351,47 +454,55 @@ export class DrivingHud {
         note=h.message
       }
     }else if(race){
-      const [a,b]=h.message.split(' · ')
-      cat=target?.type==='finish'?'Finish':'Next gate'
-      title=b||a
-      if(b)sub=a
-      if(a.includes('jump')){title=target?.label||'Route split';sub=h.message}
       const turn=this.atlas?.corner(h.progress)
-      if(turn&&turn.meters<86&&!a.includes('jump')){
-        sub=turn.meters>4?turn.side+' turn in '+turn.meters+' m':'Turn '+turn.side.toLowerCase()
-        const braking=(c.speed**2-15.5**2)/16+c.speed*.35
-        if(c.speed>18&&!c.airborne&&turn.meters<braking)caution=keys[8]+'   Brake for turn'
+      const jump=/jump|leap/i.test(h.message)
+      const wrongWay=aim&&Math.cos(Math.atan2(aim.x-c.p.x,c.p.z-aim.z)-this.yaw)<-.6&&distance>10
+      const call=!!turn&&turn.meters<Math.max(128,c.speed*4)
+      cat=target?.label??'Finish'
+      if(wrongWay){
+        arrow='hairpin';title='Turn back';range=yards(distance)
+      }else if(jump){
+        arrow='jump';title='Jump left';sub='Road right'
+      }else if(call){
+        mirror=turn.side==='left'
+        const hairpin=turn.hairpin||/^Hairpin/i.test(h.message)
+        arrow=hairpin?'hairpin':turn.sweep?'sweep':'turn'
+        title=(hairpin?'Hairpin ':turn.sweep?'Fast ':'')+turn.side
+        range=turn.meters>3?yards(turn.meters):'Now'
+        sub=turn.surface
+        const brake=(c.speed**2-turn.target**2)/16+c.speed*.48
+        const nearTurn=turn.meters<Math.max(22,c.speed*1.45)
+        const braking=!c.airborne&&c.speed>turn.target+2.5&&turn.meters<brake
+        if(hairpin&&turn.meters>1&&!c.drift?.active&&!c.airborne){
+          const input=keys===buttons.keyboard?(mirror?'D → A':'A → D'):(mirror?'LS → ←':'LS ← →')
+          if(turn.meters<79)sub='Scandinavian flick'
+          if(nearTurn&&c.speed<turn.target+8)caution='Flick now    '+input
+          else if(braking)caution=keys[8]+'   Brake for hairpin'
+          else if(turn.meters<75)caution='Set up    '+input
+        }else if(braking&&!c.drift?.active)caution=keys[8]+'   Brake for turn'
+      }else{
+        const finish=target?.type==='finish'
+        arrow=finish?'finish':'straight';title=finish?'Finish':'Straight'
+        range=yards(distance)
       }
     }else{
-      cat='Driving yard'
-      title=c.airborne?'Air control':h.tick===0?'Launch ramp':h.message.split('   ·   ')[0]
-      sub=c.airborne?keys[6]+'  Roll':h.message.split('   ·   ')[1]||''
+      cat='Proving ground'
+      title=c.airborne?'Air control':h.tick===0?'Launch ramp':h.message.split(/\s+·\s+/)[0]
+      sub=c.airborne?keys[6]+'  Roll':h.message.split(/\s+·\s+/)[1]||''
+      arrow=c.airborne||c.p.z>-78?'jump':'straight'
     }
+    e.direction.style.display=fare&&!target?'none':''
+    e.pointer.setAttribute('d',arrows[arrow])
+    e.pointer.setAttribute('transform',mirror?'translate(52 0) scale(-1 1)':'rotate('+angle.toFixed(1)+' 26 26)')
+    e.waypoint.dataset.kind=arrow
+    text('meters',range)
     text('category',cat);text('title',title);text('subtitle',sub);text('note',note)
     text('caution',caution)
+    e.caution.classList.toggle('vr-flick',caution.startsWith('Flick')||caution.startsWith('Set up'))
     const hold=h.dwell||h.recovery
     e.hold.hidden=hold===0
     e.holdfill.style.transform='scaleX('+hold+')'
-    const speed=Math.round(c.speed*3.6)
-    text('speed',String(speed))
-    text('gear',c.reverse?'R   ·   km/h':c.airborne?'Air   ·   km/h':'km/h')
-    e.needle.setAttribute('stroke-dashoffset',String(200-Math.min(200,speed)))
-    e.tip.setAttribute('transform','rotate('+(230+Math.min(200,speed)*1.3)+' 80 80)')
-    const issue:string[]=[], lost:string[]=[]
-    for(let i=0;i<4;i++){
-      const w=c.wheels[i],d=c.damage[i]
-      const side=['FL','FR','RL','RR'][i]
-      // A failed mount can still have an attached wheel. Only a solver-owned
-      // detachment record removes its icon, independent of the damage amount.
-      const gone=!!c.detached?.some(wheel=>wheel.index===i)
-      e['hub'+i].classList.toggle('vr-gone',gone)
-      if(gone){lost.push(side+' wheel lost');continue}
-      e['wheel'+i].setAttribute('fill',w.failed?'#ff4c3c':d>.04?orange:w.contact?mint:'#648493')
-      if(w.failed)issue.push(side+' mount failed')
-      else if(d>.04)issue.push(side+' '+Math.round(d*100)+'%')
-    }
-    e.failure.classList.toggle('vr-loss',lost.length>0)
-    text('failure',lost.length?[...lost,...issue].join(' / '):issue.length?'Damage · '+issue.join(' / '):'')
+    const impaired=this.motion(s,keys,motor)
     for(const [i,t] of tools.entries()){
       const available=c.tools[t]
       const ready=t==='kick'||(t==='clamp'?c.wheels.some(w=>w.contact&&!w.failed):c.airborne&&!c.roof)
@@ -399,12 +510,11 @@ export class DrivingHud {
       if(e[t].dataset.state!==state)e[t].dataset.state=state
       text('key'+i,keys[i]);text('state'+i,!available?'Used':ready?'Ready':t==='trim'?'Air only':'On road')
     }
-    const impaired=lost.length>0||c.wheels.some(w=>w.failed)
     const emergency=impaired&&!c.airborne&&!c.roof&&!h.dwell&&!h.qualified&&!activeRecovery
     const hints=c.airborne&&!yard?`${keys[6]}  Roll`:
       emergency&&c.speed>6&&!c.reverse?keys[8]+'  Brake gently  ·  Reduced grip':
       emergency&&!fare&&c.speed<.5?(keys===buttons.keyboard?'R  Restart':keys[5]+' → Restart'):
-      h.tick<4*HZ?`${keys[3]}  Drive    ·    ${keys[4]}  Handbrake    ·    ${keys[5]}  Pause`:
+      h.tick<2*HZ&&c.speed<8?`${keys[3]}  Drive    ·    ${keys[4]}  Handbrake    ·    ${keys[5]}  Pause`:
       fare&&c.speed<.45&&!c.reverse&&!h.dwell&&!h.qualified&&!activeRecovery?'Hold '+keys[8]+' for reverse':''
     text('hint',hints)
     if(this.map&&this.atlas&&h.tick-this.lastMap>=4){

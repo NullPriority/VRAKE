@@ -4,7 +4,9 @@ An original single-player driving game set in Tidebreak City. [Play VRAKE](https
 
 Choose **Watch descent** on the title screen to play the recorded driver through the live simulation. Direct links open the [downhill race](https://nullpriority.com/VRAKE/?watch=descent), [four-delivery shift](https://nullpriority.com/VRAKE/?watch=fare) or [wheel loss from the side](https://nullpriority.com/VRAKE/?watch=wheel&camera=side). A browser may require a click to activate sound. The scripts supply inputs only. Esc pauses, R starts a new manual drive, and replays never replace the personal best.
 
-**Daily Descent** follows one authored 1.5 km course. Drive through the gates, watch for traffic, and decide whether to take the marked jump. A finish saves your personal ghost for the next attempt. A wreck ends the run.
+**Daily Descent** follows the 1,477 m Needle Point rallycross stage through ten bends and a 102 m drop. The mph speedometer, pace notes, tire indicators and drift meter show how the car is responding. Watch for a merging pickup, a shuttle, an uphill hatchback and pinch points marked by drums, concrete or tire stacks. The left line at Launch Deck is a jump. The right line stays on the road. A finish saves your personal ghost for the next attempt. A wreck ends the run.
+
+**Slide through a corner.** Brake before turning. Briefly pull the handbrake on entry or use a weight-transfer flick, then release, countersteer and feed in throttle. At Needle Point, slow down for the tight 174° right, briefly steer left to load the right tires, then turn hard right. Catch the rear as it slides. A clean recovery with sufficient angle, distance and support can earn 0.45 seconds of additional forward thrust. Watch the charge meter. Dirt and gravel give way sooner than asphalt, and one tire on the berm can change the line. Drifting in Fare builds tips under its own rules.
 
 **Fare Frenzy** is a 90-second taxi practice shift. Stop in the starting ring for Nori, then follow the drop-off guidance downhill. Stop in the destination ring for 0.4 seconds. Each delivery banks the fare and refills all three tools. The left launch line offers an aerial route with breakable props. Land on the wheels to keep the stunt bonus. A wreck keeps only your banked points.
 
@@ -41,7 +43,7 @@ npm run dev
 
 Open [the game](http://127.0.0.1:5173/VRAKE/), [the yard](http://127.0.0.1:5173/VRAKE/?mode=yard), [the modeling studio](http://127.0.0.1:5173/VRAKE/?workshop&view=port), or [the solved impact timeline](http://127.0.0.1:5173/VRAKE/?workshop&impact&view=impact). The studio crush slider is a visual test. The impact timeline runs the Worker into an offset pole and retains every tick. Toggle carrier bounds and wheel contacts or scrub to compare points in the run. The ground datum is the projected axle midpoint, with +X right, +Y up and −Z forward.
 
-For the yard roll, drive straight at full throttle. As the wheels leave the ramp use E and TRIM, hold E for roughly 1.37 seconds, release and brake after landing. Try [the offset crash lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=12) for damage or [the head-on lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=24) for a wreck. R rebuilds the entire attempt.
+For the yard roll, drive straight at full throttle. As the wheels leave the ramp use E and TRIM, hold E for roughly 1.37 seconds, release and brake after landing. Try [the offset crash lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=12) for damage or [the head-on lane](http://127.0.0.1:5173/VRAKE/?mode=yard&lane=24) for a wreck. R rebuilds the entire attempt. The yard side view is available with &camera=side.
 
 ## Verify and build
 
@@ -68,4 +70,4 @@ node tools/film.mjs docs/work/evidence/integration/descent.vrake scratch/race
 
 The drive under tests/world/drive.ts steers from observed heading, lane position and upcoming bends. The three traffic actors have distinct meshes, trajectories, and rigid collision bodies. A safe line, an aggressive run and a centerline control are checked separately. To regenerate the bundled demonstrations after a rules change, run tools/package-replays.mjs with Node after generating the three recordings and rebuild the preview.
 
-Code is [MIT licensed](LICENSE). See [art attribution](ART.md) and [third-party notices](public/THIRD-PARTY.txt).
+The browser mixes thirteen ElevenLabs sound effects against speed, engine load, slip, road surface and impacts. Let the game tab play audio and use the Audio button to mute. Code is [MIT licensed](LICENSE). See [art and sound attribution](ART.md), [Barlow OFL](public/Barlow-OFL.txt) and [third-party notices](public/THIRD-PARTY.txt).

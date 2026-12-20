@@ -1,84 +1,133 @@
 import type {Actions,Snapshot} from './contracts'
-/** The entire audio bank is synthesized locally, including drivetrain harmonics and a filtered impact burst. */
+
+const loops=['idle','pull','redline','wind','scrub','grit'] as const
+const shots=['shift','boost','hit','bump','tear','horn','bell'] as const
+type Loop=typeof loops[number]
+type Shot=typeof shots[number]
+type Voice={source:AudioBufferSourceNode;volume:GainNode}
+const sat=(n:number)=>Math.max(0,Math.min(1,n))
+/** The thirteen recordings are ElevenLabs Sound Effects v3 takes. Graph nodes
+ * only play, filter and mix samples. Audio never determines grip or score. */
 export class Motor{
  private ctx?:AudioContext
- private out?:GainNode
- private rev?:GainNode
- private oscillators:OscillatorNode[]=[]
- private noise?:AudioBuffer
- private road?:GainNode
- private tires?:GainNode
- private rubber?:BiquadFilterNode
- private previousWheelLoss=0
+ private master?:GainNode
+ private engine?:BiquadFilterNode
  private muted=false
+ private buffers=new Map<Loop|Shot,AudioBuffer>()
+ private voices=new Map<Loop,Voice>()
+ private gear=0
+ private rpm=1100
+ private lastShift=-100
+ private lastBump=-100
+ private lastHit=-100
+ private lastBoost=-100
+ private failures:string[]=[]
+ private loading=new Map([...loops,...shots].map(k=>[k,this.fetch(k)] as const))
+ private async fetch(key:Loop|Shot){
+  try{
+   const r=await fetch(import.meta.env.BASE_URL+'sfx/'+key+'.mp3')
+   if(!r.ok)throw Error(key)
+   return await r.arrayBuffer()
+  }catch{this.failures.push(key);return null}
+ }
+ get info(){return {decoded:this.buffers.size,errors:this.failures.slice(),state:this.ctx?.state||'locked',gear:this.gear+1,rpm:Math.round(this.rpm)}}
  unlock(){
   if(!window.AudioContext)return
   if(!this.ctx){
-   const ctx=this.ctx=new AudioContext()
-   this.out=ctx.createGain();this.out.gain.value=this.muted?0:.45;this.out.connect(ctx.destination)
-   this.rev=ctx.createGain();this.rev.gain.value=0;this.rev.connect(this.out)
-   for(const harmonic of [1,2,3,5]){
-    const o=ctx.createOscillator(),g=ctx.createGain()
-    o.type=harmonic<3?'triangle':'sine';o.frequency.value=40*harmonic
-    g.gain.value=.62/harmonic;o.connect(g);g.connect(this.rev);o.start()
-    this.oscillators.push(o)
-   }
-   this.noise=ctx.createBuffer(1,ctx.sampleRate*.4,ctx.sampleRate)
-   const data=this.noise.getChannelData(0)
-   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
-   const surface=(hz:number,q:number)=>{
-    const src=ctx.createBufferSource(),g=ctx.createGain(),band=ctx.createBiquadFilter()
-    band.type='bandpass';band.frequency.value=hz;band.Q.value=q;g.gain.value=0
-    src.buffer=this.noise!;src.loop=true
-    src.connect(band);band.connect(g);g.connect(this.out!);src.start()
-    return {g,band}
-   }
-   this.road=surface(390,.67).g
-   const rubber=surface(1570,8)
-   this.tires=rubber.g
-   this.rubber=rubber.band
+   const c=this.ctx=new AudioContext({latencyHint:'interactive'})
+   const limiter=c.createDynamicsCompressor()
+   limiter.threshold.value=-12;limiter.ratio.value=5;limiter.knee.value=8
+   limiter.attack.value=.004;limiter.release.value=.15
+   const master=this.master=c.createGain()
+   master.gain.value=this.muted?0:.84
+   master.connect(limiter);limiter.connect(c.destination)
+   this.engine=c.createBiquadFilter()
+   this.engine.type='lowpass';this.engine.frequency.value=3200
+   this.engine.Q.value=.3;this.engine.connect(master)
+   for(const [key,data] of this.loading)void data.then(async bytes=>{
+    if(!bytes)return
+    try{
+     const sound=await c.decodeAudioData(bytes)
+     this.buffers.set(key,sound)
+     if(loops.includes(key as Loop)){
+      const source=c.createBufferSource(),volume=c.createGain()
+      source.buffer=sound;source.loop=true
+      volume.gain.value=0
+      source.connect(volume)
+      volume.connect(['pull','idle','redline'].includes(key)?this.engine!:master)
+      source.start()
+      this.voices.set(key as Loop,{source,volume})
+     }
+    }catch{this.failures.push(key)}
+   })
   }
   if(this.ctx.state==='suspended')void this.ctx.resume().catch(()=>{})
  }
- mute(m:boolean){this.muted=m;if(this.ctx&&this.out)this.out.gain.setTargetAtTime(m?0:.45,this.ctx.currentTime,.02)}
- private tone(start:number,end:number,duration:number,volume:number,delay=0){
-  const c=this.ctx;if(!c||!this.out)return
-  const at=c.currentTime+delay,o=c.createOscillator(),g=c.createGain()
-  o.type='triangle';o.frequency.setValueAtTime(start,at);o.frequency.exponentialRampToValueAtTime(end,at+duration)
-  g.gain.setValueAtTime(volume,at);g.gain.exponentialRampToValueAtTime(.0001,at+duration)
-  o.connect(g);g.connect(this.out);o.start(at);o.stop(at+duration)
+ private mix(key:Loop,gain:number,rate:number,tau=.065){
+  const c=this.ctx,voice=this.voices.get(key)
+  if(!voice||!c)return
+  voice.volume.gain.setTargetAtTime(gain,c.currentTime,tau)
+  voice.source.playbackRate.setTargetAtTime(Math.max(.38,Math.min(2,rate)),c.currentTime,.038)
  }
- horn(){this.tone(349,349,.5,.44);this.tone(440,440,.5,.35)}
- stop(){if(this.ctx)for(const node of [this.rev,this.tires,this.road])node?.gain.setTargetAtTime(0,this.ctx.currentTime,.04)}
+ private play(k:Shot,gain:number,rate=1){
+  const c=this.ctx,buffer=this.buffers.get(k)
+  if(!c||!this.master||!buffer)return
+  const source=c.createBufferSource(),g=c.createGain()
+  source.buffer=buffer
+  source.playbackRate.value=rate
+  g.gain.value=gain;source.connect(g);g.connect(this.master)
+  source.start()
+ }
+ mute(value:boolean){
+  this.muted=value
+  if(this.ctx&&this.master)this.master.gain.setTargetAtTime(value?0:.84,this.ctx.currentTime,.025)
+ }
+ horn(){this.play('horn',.55)}
+ stop(){for(const k of loops)this.mix(k,0,1,.025)}
+ reset(){this.stop();this.gear=0;this.rpm=1100;this.lastShift=this.lastBump=this.lastHit=this.lastBoost=-100}
  update(f:Snapshot,old:Snapshot|null,a:Actions){
   const c=this.ctx
-  if(!c||!this.out||!this.rev)return
-  const car=f.car,v=car.speed
-  const loss=car.detached?.length||0
-  const slip=Math.max(0,...car.wheels.map(w=>w.contact?w.slipSpeed||0:0))
-  const scrape=loss>0&&car.hull?Math.min(.42,v*.042):0
-  this.road?.gain.setTargetAtTime(Math.min(.2,v*.0048)*(car.airborne?.34:1),c.currentTime,.08)
-  this.tires?.gain.setTargetAtTime(Math.min(.64,Math.max(0,slip-1.35)*.14)+scrape,c.currentTime,.032)
-  this.rubber?.frequency.setTargetAtTime(scrape?560:1100+Math.min(520,slip*62)+70*Math.sin(f.hud.tick*.11),c.currentTime,.045)
-  if(loss>this.previousWheelLoss){this.tone(790,134,.34,.42);this.tone(200,53,.52,.6,.034)}
-  this.previousWheelLoss=loss
-  if(f.hud.status==='finished')for(const [i,n] of [392,493.88,587.33,783.99].entries())this.tone(n,n,.7,.42,.09*i)
-  const rev=38+v*1.7+Math.min(75,((v+1)%12)*4.5)+a.throttle*(car.airborne?57:18)
-  this.oscillators.forEach((o,i)=>o.frequency.setTargetAtTime(rev*[1,2,3,5][i],c.currentTime,.085))
-  this.rev.gain.setTargetAtTime(.115+a.throttle*.145+Math.min(.14,v*.004),c.currentTime,.06)
+  if(!c||!this.master)return
+  const car=f.car,tick=f.hud.tick,speed=car.speed,load=a.throttle
+  const moving=car.wheels.filter(w=>w.contact&&!w.failed)
+  const scrub=Math.max(0,...moving.map(w=>w.slipSpeed??0))
+  const loose=moving.filter(w=>w.surface==='dirt'||w.surface==='gravel').length/Math.max(1,moving.length)
+  const edge=moving.filter(w=>w.surface==='rumble').length
+  const ratios=[14.3,21.3,29.7,39.5,50.2,66]
+  const before=this.gear
+  if(tick-this.lastShift>32&&!car.airborne){
+   if(speed>ratios[this.gear]&&this.gear<5)this.gear++
+   if(this.gear>0&&speed<ratios[this.gear-1]*.79)this.gear--
+   if(this.gear!==before){this.play('shift',.52,this.gear>before?1.14:.94);this.lastShift=tick}
+  }
+  const dt=(tick-(old?.hud.tick||0))/120
+  const ratio=sat((speed+scrub*.13)/ratios[this.gear])
+  const target=car.airborne?4200+load*2920:1000+ratio*5900+load*620
+  this.rpm+=(target-this.rpm)*(1-Math.exp(-Math.max(0,dt)*16))
+  const pitch=sat((this.rpm-1050)/6270),coast=1-.56*sat(1-load)
+  const shift=tick-this.lastShift<10?.36:1
+  const onCam=sat((pitch-.55)*2.7)
+  this.engine!.frequency.setTargetAtTime(1380+8400*load+pitch*1400,c.currentTime,.052)
+  this.mix('idle',.47*sat(1.25-pitch*3.3),.87+1.5*pitch)
+  this.mix('pull',sat(pitch*4.5)*(.52-.32*onCam)*coast*shift,.56+pitch*1.05,.037)
+  this.mix('redline',onCam*.72*coast*shift,.49+pitch*.79,.042)
+  this.mix('wind',.41*sat(speed/43)**1.3,.76+.63*sat(speed/38))
+  this.mix('scrub',(.6-.38*loose)*sat((scrub-1.15)/5.5),.88+sat(scrub/14)*.34,.032)
+  this.mix('grit',sat(speed/21)*(.47*loose+.095*edge+(car.hull?.34:0)),.73+sat(speed/34)*.72,.035)
   if(!old)return
-  if(old.car.tools.kick&&!car.tools.kick)this.tone(86,327,.45,.45)
-  if(old.hud.score<f.hud.score||!old.hud.passenger&&f.hud.passenger){
-   const melody=old.hud.score<f.hud.score?[554,659,880,1108]:[392,523]
-   melody.forEach((n,i)=>this.tone(n,n,.45,.34,i*.082))
+  const impact=Math.max(0,...car.impacts.filter(i=>!i.id.startsWith('road')).map(i=>i.speed))
+  if(impact>3.2&&tick-this.lastHit>25){
+   this.play('hit',.31+sat(impact/15)*1.1,.88+.25*sat(impact/12));this.lastHit=tick
   }
-  const peak=Math.max(0,...car.impacts.map(i=>i.speed))
-  if(peak>2&&this.noise){
-   const at=c.currentTime,b=c.createBufferSource(),g=c.createGain(),filter=c.createBiquadFilter()
-   b.buffer=this.noise;filter.type='lowpass';filter.frequency.value=630+peak*85
-   g.gain.setValueAtTime(Math.min(.92,peak/13),at);g.gain.exponentialRampToValueAtTime(.0001,at+.37)
-   b.connect(filter);filter.connect(g);g.connect(this.out);b.start()
-   this.tone(96,26,.25,.56)
+  const landing=old.car.airborne&&!car.airborne
+  const shock=Math.max(0,...car.wheels.map((w,i)=>w.contact?w.load-(old.car.wheels[i]?.load??0):0))
+  if(tick>36&&tick-this.lastBump>21&&(landing||shock>6700||edge&&tick-this.lastBump>30)){
+   this.play('bump',landing?1:.22+.37*sat(shock/11000),.9+.36*sat(speed/36));this.lastBump=tick
   }
+  if((car.detached?.length||0)>(old.car.detached?.length||0))this.play('tear',1.5)
+  if((old.car.tools.kick&&!car.tools.kick||!old.car.drift?.boost&&car.drift?.boost)&&tick-this.lastBoost>20){
+   this.play('boost',.96);this.lastBoost=tick
+  }
+  if(f.hud.score>old.hud.score||!old.hud.passenger&&f.hud.passenger||f.hud.status==='finished')this.play('bell',1.6,f.hud.passenger?1.1:1)
  }
 }

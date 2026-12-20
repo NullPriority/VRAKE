@@ -47,7 +47,8 @@ try{
  await page.keyboard.press('Escape')
  await page.locator('[data-go=home]').click()
  await page.waitForFunction(()=>window.vrake.stats().screen==='home'&&window.vrake.stats().ready)
- await page.waitForTimeout(350)
+ await page.mouse.move(width-3,10)
+ await page.waitForTimeout(700)
  const cdp=await page.context().newCDPSession(page)
  const args=['-y','-loglevel','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0','-an','-vf','scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p','-c:v',...(process.env.CPU_ENCODE?['libx264','-crf','18','-preset','veryfast']:['h264_nvenc','-preset','p5','-rc','cbr','-b:v','8750k','-maxrate','8750k','-bufsize','15M']),'-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',video]
  encoder=spawn('ffmpeg',args,{stdio:['pipe','ignore','inherit'],windowsHide:true})
@@ -86,7 +87,7 @@ try{
  for(;;){
   const f=await page.evaluate(()=>{
    const {car:c,hud:h,traffic}=window.vrake.frame()
-   return {t:h.tick,status:h.status,speed:c.speed,p:c.p,q:c.q,score:h.score,progress:h.progress,message:h.message,air:c.airborne,contact:c.wheels.filter(w=>w.contact).length,damage:c.damage,detached:c.detached?.length||0,vehicles:traffic.map(a=>[a.id,a.p.x,a.p.y,a.p.z])}
+   return {time:Date.now(),t:h.tick,status:h.status,speed:c.speed,mph:c.speed*3600/1609.344,p:c.p,q:c.q,score:h.score,progress:h.progress,message:h.message,air:c.airborne,contact:c.wheels.filter(w=>w.contact).length,loads:c.wheels.map(w=>Math.round(w.load)),surfaces:c.wheels.map(w=>w.surface),drift:c.drift,damage:c.damage,detached:c.detached?.length||0,vehicles:traffic.map(a=>[a.id,a.p.x,a.p.y,a.p.z])}
   })
   series.push(f)
   if(Math.floor(f.t/1200)>msg){msg=Math.floor(f.t/1200);console.log(f.t,f.message,received,count)}

@@ -1,0 +1,72 @@
+/** Offline practice telemetry. Never used to control the live car. */
+import {strict as assert} from 'node:assert'
+import {writeFileSync,mkdirSync} from 'node:fs'
+import {measure} from '../world/drive'
+import {profile} from '../../src/sim'
+import {HZ} from '../../src/contracts'
+
+const dir='docs/work/evidence/driver'
+mkdirSync(dir,{recursive:true})
+process.env.SILENT='1'
+process.env.STEP='1'
+const n=(v:number)=>+v.toFixed(3)
+type Data=Awaited<ReturnType<typeof measure>>
+type Row=Data['record'][number]
+function sample(r:Row){
+  return {tick:r.tick,time_s:n(r.tick/HZ),station_m:n(r.station),offset_m:n(r.side),mph:r.mph,
+    steer:n(r.steer),throttle:n(r.accelerator),brake:n(r.brake),handbrake:r.lock,slip_deg:n(r.slide!.slip),
+    load_N:r.loads,contact:r.contact,surface:r.surface,flickTicks:r.flick,boost:n(r.slide!.boost),
+    airborne:r.air,upDot:n(r.up),integratedAirRoll_deg:n(r.roll)}
+}
+function summary(data:Data){
+  const {elapsed,status,record,topMph,exitMph,nearest,severity,maxAcross}=data
+  const obstacleImpacts=data.impacts.filter(e=>/^(rail|traffic|sign|crate)/.test(e.id))
+  assert.equal(status,'finished')
+  assert(elapsed>=60&&elapsed<=90)
+  assert.equal(severity,0)
+  assert(record.every((r,i)=>!r.failed&&!r.fallen&&(!i||r.station>=record[i-1].station-.01)))
+  assert(maxAcross<5.4)
+  assert.equal(Object.keys(nearest).length,3)
+  assert(Object.values(nearest).every(p=>p.gap>.5))
+  assert(obstacleImpacts.every(e=>/^(sign|crate)/.test(e.id)))
+  return {status,ticks:record.length,seconds:elapsed,topMph,exitMph,severity,maxOffset_m:maxAcross,
+    trafficPasses:Object.entries(nearest).map(([id,p])=>({id,tick:p.tick,station_m:n(p.station),gap_m:n(p.gap),mph:n(p.speed/.44704)})),
+    obstacleImpacts:obstacleImpacts.map(i=>({tick:i.tick,id:i.id,closingMph:n(i.speed/.44704)}))}
+}
+const race=await measure('descent')
+const tour=await measure('descent','tour')
+const {record,slides,boosts,tools,flicks}=race
+const hairpin=record.filter(r=>r.station>=476&&r.station<547)
+const air=record.filter(r=>r.air&&r.station>750&&r.station<800)
+const first=air[0],last=air.at(-1)!
+const landing=record[last.tick]
+const supported=record.slice(last.tick,last.tick+HZ).find(r=>r.contact===4)!
+const outcome=summary(race)
+const accessible=summary(tour)
+assert(race.exitMph>=95)
+assert.equal(slides.length,8)
+assert.equal(boosts.length,slides.length)
+assert(slides.every((s,i)=>s.counter>0&&s.end+1===boosts[i].tick))
+assert(hairpin.some(r=>r.flick===profile.rally.flickTicks))
+assert(hairpin.every(r=>!r.lock))
+assert(hairpin.some(r=>r.slide!.slip>=25))
+assert(hairpin.some(r=>r.slide!.boost>0))
+assert.deepEqual(tools.map(t=>t.name),['trim','clamp','kick'])
+assert(air.length===race.longestAir&&air.length===last.tick-first.tick+1)
+const angle=last.roll-record[first.tick-2].roll
+assert(angle>=360&&angle<363&&air.some(r=>r.up<-.9))
+assert(!landing.air&&landing.up>.95&&supported?.up>.95)
+assert.equal(tour.tools.length,0)
+assert.equal(tour.slides.length,0)
+assert.equal(accessible.obstacleImpacts.length,0)
+const report={
+  profile:profile.id,hz:HZ,substeps:profile.substeps,program:'R06 Needle Point · scripted, quantized normalized actions',
+  race:outcome,tour:accessible,
+  slides:slides.map((s,i)=>({...s,seconds:n((s.end-s.start+1)/HZ),boost:boosts[i]})),
+  flicks_m:flicks,tools,peakHorizontalSlip_deg:n(race.maxSlip),
+  roll:{degrees:n(angle),ticks:air.length,seconds:n(air.length/HZ),departure:sample(first),
+    inverted:sample(air.reduce((a,b)=>a.up<b.up?a:b)),touchdown:sample(landing),fourTires:sample(supported)},
+  hairpin:hairpin.filter(r=>r.tick%12===0||r.flick===profile.rally.flickTicks).map(sample)
+}
+writeFileSync(dir+'/needle-point.json',JSON.stringify(report,null,2)+'\n')
+console.log({race:outcome,tour:accessible,slides:slides.length,boosts:boosts.length,roll:n(angle),touchdown:landing.tick,supported:supported.tick})

@@ -1,10 +1,11 @@
-import type { Mode, POSE, Quat, Solid, Track, V } from '../contracts'
+import type { Mode, POSE, Quat, Solid, Track, V, Surface } from '../contracts'
 import { HZ } from '../contracts'
 
 export const v = (x:number, y:number, z:number):V => ({x,y,z})
-export const orient = (angle:number, pitch=0):Quat => {
+export const orient = (angle:number, pitch=0,bank=0):Quat => {
   const s=Math.sin(-angle/2), c=Math.cos(angle/2), a=Math.sin(pitch/2), b=Math.cos(pitch/2)
-  return {x:c*a,y:s*b,z:-s*a,w:c*b}
+  const u=Math.cos(bank/2),k=Math.sin(bank/2)
+  return {x:c*a*u+s*b*k,y:s*b*u-c*a*k,z:-s*a*u+c*b*k,w:c*b*u+s*a*k}
 }
 export const point = (p:V, heading:number, right=0, ahead=0, up=0):V =>
   v(p.x+right*Math.cos(heading)+ahead*Math.sin(heading),p.y+up,p.z+right*Math.sin(heading)-ahead*Math.cos(heading))
@@ -14,24 +15,23 @@ export const mix = (a:V,b:V,d:number) => v(a.x+(b.x-a.x)*d,a.y+(b.y-a.y)*d,a.z+(
 
 export type Link = {
  id:string; a:V; b:V; h:number; grade:number; width:number; length:number; start:number;
- bend:number; deck:Solid
+ bend:number; deck:Solid; hA:number; hB:number; bankA:number; bankB:number; bank:number; surface:Surface
 }
 export type Sector = {name:string; at:number}
 export type Streets = Track & {
  links:Link[]; sectors:Sector[]; finish:number
 }
-const names=['Upper Terraces','Turning Shelf','Residential Steps','Copper Row','Service Deck','Lowerworks','Kiln Market','Pump House Nine','Tideglass Terminal','Harbor Finish']
-const W=17
+const names=['Upper Terraces','Cliff Run','Clay Cut','Copper Row','Needle Point','The Switchback','Upper Wharf','Launch Deck','Kiln Market','Freight Chicane','Lowerworks','Breakwater','Tideglass','Harbor Sprint','Harbor Finish']
 const box=(id:string,kind:Solid['kind'],p:V,size:V,h=0,g=0):Solid=>({id,p,size,kind,q:orient(h,g)})
-function road(t:Streets,id:string,a:V,b:V,width:number,bend=0,extension=0.035) {
+function road(t:Streets,id:string,a:V,b:V,width:number,bend=0,extension=0.035,bakeBox=true) {
   const h=direction(a,b), length=distance(a,b), grade=Math.atan2(b.y-a.y,length)
   const depth=id.startsWith('leap-receiver')?.2:id.startsWith('leap')?.26:.95
   const center=point(mix(a,b,.5),h,0,Math.sin(grade)*depth/2,-Math.cos(grade)*depth/2)
   const deck=box(id,'road',center,v(width,depth,length/Math.cos(grade)+extension),h,grade)
   const last=t.links.at(-1)
-  const link={id,a,b,h,width,grade,length,bend,start:last?last.start+last.length:0,deck}
+  const link:Link={id,a,b,h,hA:h,hB:h,bankA:0,bankB:0,bank:0,surface:'asphalt',width,grade,length,bend,start:last?last.start+last.length:0,deck}
   t.links.push(link)
-  t.solids.push(deck)
+  if(bakeBox)t.solids.push(deck)
   return link
 }
 function guard(t:Streets,l:Link,side:number,offset=l.width/2,height=1.12) {
@@ -46,8 +46,17 @@ function item(t:Streets,p:V,heading:number,family:'crate'|'sign'){
   t.solids.push({...box(id,'prop',point(p,heading,0,0,size.y/2),size,heading),family})
 }
 export function at(t:Streets,s:number,lateral=0){
-  const l=t.links.find(l=>l.start+l.length>=s)??t.links[t.links.length-1]
-  return {p:point(mix(l.a,l.b,Math.max(0,Math.min(1,(s-l.start)/l.length))),l.h,lateral),h:l.h,g:l.grade,l}
+  // Keep exact connector ties on the incoming chord. The same query is made
+  // repeatedly for camera, vehicle trajectories and route warnings.
+  let low=0,high=t.links.length-1
+  while(low<high){
+    const i=(low+high)>>1,l=t.links[i]
+    if(l.start+l.length>=s)high=i
+    else low=i+1
+  }
+  const l=t.links[low]
+  const f=Math.max(0,Math.min(1,(s-l.start)/l.length))
+  return {p:ribbonPoint(l,f,lateral),h:l.hA+f*l.bend,g:l.grade,l}
 }
 export function location(t:Streets,p:V){
   let best=t.links[0], residual=Infinity, along=0, across=0
@@ -65,45 +74,126 @@ export function location(t:Streets,p:V){
   return {l:best,along,across,s:best.start+along,residual}
 }
 
-// Quarter-circle corner pieces share a single horizontal deck height.
-// Overlap follows the outer chord so neighboring collision strips never leave a hole.
+// Each pair is [run in metres,0] or [radius in metres,signed turn degrees].
+// A 174-degree right hairpin folds the plateau back toward the flyover.
+export const alignment=[
+  [156,0],[65,50],[35,0],[41,-73],[42,0],[50,58],
+  [100,0],[18,174],[58,0],[39,-92],
+  [186,0],[45,-98],[17,0],[29,63],[18,0],[32,-60],
+  [80,0],[60,110],[70,0],[36,-130],[190,0]
+]
+// [station, rise/run]. Sample the integral at the midpoint of each chord.
+const grades=[
+  [0,-.086],[100,-.086],[150,-.155],[181,-.04],[215,-.065],[238,.035],
+  [267,-.042],[292,-.07],[335,-.116],[363,-.057],[387,-.11],[444,-.11],
+  [476,-.015],[532,-.015],[566,-.08],[594,-.14],[630,-.03],[653,-.05],
+  [700,-.112],[831,-.112],[860,-.038],[890,-.02],[915,-.067],[975,-.074],
+  [1023,-.044],[1064,-.132],[1085,-.08],[1114,.026],[1146,-.04],[1229,-.05],
+  [1250,-.098],[1292,-.106],[1316,-.02],[1386,-.01],[1421,-.08],[1480,-.08],
+  [1510,-.005],[1570,0]
+]
+function slope(s:number){
+  for(let i=1;i<grades.length;i++)if(s<grades[i][0]){
+    const [x,k]=grades[i-1],[y,w]=grades[i]
+    return k+(w-k)*Math.max(0,(s-x)/(y-x))
+  }
+  return 0
+}
+const pavement=(s:number):Surface=>
+  s>220&&s<337||s>1215&&s<1294?'gravel':s>922&&s<1037?'dirt':'asphalt'
+function ribbonPose(a:V,b:V,bank:number,depth:number):POSE{
+  const h=direction(a,b),g=Math.atan2(b.y-a.y,distance(a,b))
+  return {p:point(mix(a,b,.5),h,Math.sin(bank)*depth/2,Math.sin(g)*Math.cos(bank)*depth/2,-Math.cos(g)*Math.cos(bank)*depth/2),q:orient(h,g,bank)}
+}
+/** Hinge lines are shared between the render surface and collision triangles.
+ * Fractions run from entry to exit, offset is local right in metres. */
+export function ribbonPoint(l:Link,fraction:number,offset=0,up=0):V{
+  const a=point(l.a,l.hA,offset,0,up+Math.tan(l.bankA)*offset)
+  const b=point(l.b,l.hB,offset,0,up+Math.tan(l.bankB)*offset)
+  if(fraction===0)return a
+  if(fraction===1)return b
+  return mix(a,b,fraction)
+}
+function ribbonDeck(t:Streets){
+  const meshes=new Map<Surface,V[]>()
+  for(const l of t.links){
+    const path=meshes.get(l.surface)??[]
+    const a=ribbonPoint(l,0,-7),b=ribbonPoint(l,0,7),c=ribbonPoint(l,1,7),d=ribbonPoint(l,1,-7)
+    // Split at the centreline to halve roll-transition interpolation error.
+    path.push(a,l.a,l.b,a,l.b,d,l.a,b,c,l.a,c,l.b)
+    meshes.set(l.surface,path)
+  }
+  for(const [surface,points] of meshes){
+    const mesh=box('ribbon/'+surface,'road',v(0,0,0),v(1,1,1))
+    t.solids.push({...mesh,family:'ribbon',surface,points})
+  }
+}
+function shoulder(t:Streets,l:Link,side:number){
+  const outside=Math.sign(l.bend)===-side
+  const kind=outside?'berm':l.bend?'rumble':'shoulder'
+  const strip=(family:string,surface:Surface,x:number,width:number,top:number,depth:number,
+    cross=0,from=0,to=1,suffix='')=>{
+    const a=ribbonPoint(l,from,x*side,top),b=ribbonPoint(l,to,x*side,top)
+    const bank=l.bank+cross*side
+    const size=v(width/Math.cos(bank),depth,Math.hypot(distance(a,b),a.y-b.y)+.05)
+    const pose=ribbonPose(a,b,bank,depth)
+    t.solids.push({id:family+'/'+l.id+'/'+side+suffix,kind:family==='rail'?'wall':'road',surface,family,size,...pose})
+  }
+  strip('rail','asphalt',7,.44,1.06,1.26)
+  if(kind==='berm'){
+    strip('berm','dirt',6.28,1.44,.196,.41,.265)
+  }else if(kind==='rumble'){
+    const n=Math.max(2,Math.round(l.length/1.38))
+    for(let k=0;k<n;k++)strip('rumble','rumble',6.03,1.12,k%2?.057:.026,.14,.018,k/n,(k+1)/n,'/'+k)
+  }else strip('shoulder','gravel',6.21,1.53,.016,.17)
+}
 function descent(t:Streets){
-  const anchors=[v(0,90,18),v(0,75,-210),v(198,64,-210),v(198,50,-417),v(42,42,-417),
-    v(42,21,-703),v(292,12,-703),v(292,5,-902),v(500,5,-902)]
-  const radii=[0,44,50,40,34,56,48,44,0]
-  let cursor=anchors[0]
-  for(let i=1;i<anchors.length;i++){
-    const c=anchors[i], r=radii[i], h=direction(anchors[i-1],c), b=point(c,h,0,-r)
-    const n=distance(cursor,b), e=10, slope=(b.y-cursor.y)/(n-e)
-    const pins=[cursor,point(cursor,h,0,e,slope*e*.5),point(b,h,0,-e,-slope*e*.5),b]
-    for(let j=0;j<3;j++)road(t,'leg'+i+'.'+j,pins[j],pins[j+1],W)
-    if(!r)break
-    const out=direction(c,anchors[i+1]), turn=Math.sign(Math.sin(out-h)), pivot=point(b,h,r*turn)
-    const bend=Math.PI/20*turn
-    cursor=b
-    for(let j=1;j<=10;j++){
-      const end=point(pivot,h+bend*j,-turn*r)
-      road(t,'arc'+i+'.'+j,cursor,end,W,bend,1.48)
-      cursor=end
+  let cursor=v(0,109,18),angle=0,s=0
+  for(const [i,[r,turn]] of alignment.entries()){
+    const sweep=turn*Math.PI/180
+    const count=turn?Math.ceil(Math.abs(sweep)*Math.max(5.5,r/6.2)):Math.ceil(r/8)
+    const bend=sweep/count,length=turn?2*r*Math.abs(Math.sin(bend/2)):r/count
+    for(let j=0;j<count;j++){
+      const end=point(cursor,angle+bend*.5,0,length,length*slope(s+length/2))
+      // Main deck is baked once below. OBB descriptor is retained for tools.
+      const l=road(t,(turn?'arc':'leg')+i+'.'+j,cursor,end,14,bend,.035,false)
+      l.hA=angle;l.hB=angle+bend;l.surface=pavement(s+length/2)
+      cursor=end;angle+=bend;s+=length
     }
   }
-  for(const l of t.links){guard(t,l,1);guard(t,l,-1)}
-  t.solids.push(box('buffer','wall',v(500,5.8,-902),v(.9,2,W)),box('stop','wall',v(0,90.8,18),v(W,2,.9)))
-  const marker=(id:string)=>t.links.find(l=>l.id===id)!.start
-  t.finish=marker('leg8.0')+88
-  t.sectors=[18,marker('arc1.1'),marker('leg3.1'),marker('leg4.1'),marker('leg5.1'),marker('leg5.1')+53,
-    marker('leg6.1'),marker('leg7.1'),marker('leg8.1'),t.finish].map((at,i)=>({name:names[i],at}))
-  // A continuously supported fast lane remains open to the right.
-  const ramp=at(t,marker('leg5.1')+73,-4.65)
+  const curves=alignment.flatMap(([r,turn],i)=>{
+    if(!turn)return []
+    const pieces=t.links.filter(l=>l.id.startsWith('arc'+i+'.'))
+    const end=pieces.at(-1)!
+    return [{s:pieces[0].start,end:end.start+end.length,bank:-Math.sign(turn)*Math.min(.165,.047+2.3/r)}]
+  })
+  const bankAt=(d:number)=>curves.reduce((b,c)=>b+c.bank*change(d,c.s-18,c.s+12)*(1-change(d,c.end-12,c.end+18)),0)
+  for(const l of t.links){
+    l.bankA=bankAt(l.start)
+    l.bankB=bankAt(l.start+l.length)
+    l.bank=(l.bankA+l.bankB)/2
+    Object.assign(l.deck,ribbonPose(l.a,l.b,l.bank,l.deck.size.y),{surface:l.surface})
+  }
+  ribbonDeck(t)
+  for(const l of t.links){shoulder(t,l,-1);shoulder(t,l,1)}
+  t.finish=1495
+  t.sectors=[18,146,304,411,482,569,677,713,841,935,1054,1203,1298,1411,t.finish].map((at,i)=>({name:names[i],at}))
+  const ramp=at(t,734,-4.02)
   let lip=ramp.p
-  for(const [i,slope] of [-.06,.035,.145,.21].entries()){
-    const next=point(lip,ramp.h,0,6,6*slope)
-    road(t,'leap-lowerworks.'+i,lip,next,5.5)
+  for(const [i,g] of [-.06,.035,.145,.21].entries()){
+    const next=point(lip,ramp.h,0,6,g*6)
+    road(t,'leap-lowerworks.'+i,lip,next,4.66)
     lip=next
   }
-  for(const [i,s,x,f] of [[1,75,6,0],[1,80,6,1],[2,28,-5.7,1],[3,66,4.4,0],[4,34,-6,0],[5,63,-4,1],[6,27,4,0],[6,31,4,0],[6,35,4,1],[7,58,-5.6,1],[8,38,-5,0]]) {
-    const a=at(t,marker('leg'+i+'.1')+s,x)
+  for(const [station,x,f] of [[65,-5,1],[80,5,0],[138,-4.6,0],[211,4,1],[316,4.6,0],[386,-4.3,0],[458,4.6,1],
+    [583,-4.4,0],[596,-4.5,0],[723,-4,1],[849,-4.8,0],[954,4,1],[1061,4,0],[1066,4,0],[1070,4,1],[1273,-4,1],[1428,-5,0]]){
+    const a=at(t,station,x)
     item(t,a.p,a.h,f?'sign':'crate')
+  }
+  for(const [station,x,w,d,f] of [[0,0,14,.8,1],[s-.3,0,14,.8,1],[236,5.52,2,2.4,0],[337,-5.65,2,3,1],
+    [660,5.48,2.2,2.5,0],[914,-5.33,2.6,2,0],[988,5.4,2.1,2.5,0],[1239,-5.48,2.3,2.3,1],[1398,5.23,2.5,3,0]]){
+    const a=at(t,station,x),family=f?'concrete':'tire'
+    t.solids.push({...box(family+'/'+Math.round(station),'wall',point(a.p,a.h,0,0,.6),v(w,1.36,d),a.h,a.g),family})
   }
 }
 
@@ -191,12 +281,12 @@ export function descentPlan(t:Streets,i:number,seconds:number){
           Math.max(22,1509-8.1*seconds)
   const lane=(d:number)=>i===0?3-4.28*change(d,73,111)+4.23*change(d,160,221):
     i===1?-3.45+4.56*change(d,400,447)+1.9*change(d,520,567):
-    -3.26+1.92*change(d,992,1072)-1.92*change(d,1130,1190)+3.51*(change(d,765,806)-change(d,886,937))
+    -3.26+1.92*change(d,992,1072)-1.92*change(d,1130,1190)+3.51*(change(d,660,704)-change(d,810,847))
   const offset=(d:number)=>{
     const base=at(t,d)
     // Tangent smoothing avoids lateral snaps at arc chord boundaries.
     const yaw=direction(at(t,d-5).p,at(t,d+5).p)
-    return point(base.p,yaw,lane(d))
+    return point(base.p,yaw,lane(d),0,Math.tan(base.l.bank)*lane(d))
   }
   const f=i===2?-1:1
   const back=offset(s-3*f),ahead=offset(s+3*f)

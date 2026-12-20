@@ -1,11 +1,13 @@
 import * as T from 'three/webgpu'
 import type {Environment} from '../../assets'
 import type {Track,V} from '../../contracts'
-import {bays,stops,shelters,point,v,type Streets,location} from '../../world/streets'
-import {Batch,breakable,generator,passenger,label,navy,red,lemon,amber,teal,ivory,concrete,iron,white,paving} from './kit'
+import {bays,stops,shelters,point,v,type Streets} from '../../world/streets'
+import {Batch,breakable,generator,passenger,label,navy,red,lemon,amber,teal,ivory,concrete,iron,white} from './kit'
 import {createTraffic,resetTraffic,spinTraffic} from '../../traffic'
-import {harbor,shop,tree,crane} from './harbor'
-import {street,terrace,gates,gantry,overlook} from './roads'
+import {scenery,crane} from './harbor'
+import {court} from './court'
+import {street,gantry} from './roads'
+import {rally} from './rally'
 
 const HALF=Math.PI/2
 function service(b:Batch,root:T.Group,p:V,i:number) {
@@ -57,7 +59,7 @@ function service(b:Batch,root:T.Group,p:V,i:number) {
     for(const s of [-1,1])x(s*2.49,3.97,2,.65,.79,.65,paint,0,Math.PI,0,'cone')
   }
 }
-function market(b:Batch,root:T.Group,t:Streets,r:()=>number) {
+function market(b:Batch,root:T.Group,t:Streets) {
   for(const solid of t.solids){
     if(!solid.id.startsWith('block/'))continue
     const {p,size}=solid
@@ -65,12 +67,6 @@ function market(b:Batch,root:T.Group,t:Streets,r:()=>number) {
     // below the shop windows and cover the courtyard from the approach streets.
     b.piece(point(p,0,0,0,-4.35),size.x,3.46,size.z,concrete)
     for(const side of [-1,1]){
-      shop(b,point(p,0,side*18.15,0,-2.9),side*HALF,r,10.6)
-      for(let j=-2;j<=2;j++){
-        const base=point(p,0,j*9.61,side*11.3,-2.72-side*1.81)
-        if(j===0&&side===1)tree(b,point(base,0,0,-6.2,4.7),r,1.8)
-        shop(b,base,side>0?0:Math.PI,r,9.47)
-      }
       const {piece:x}=b.local(p,side>0?0:Math.PI)
       const base=-3-side*2
       for(const sign of [-1,1]){
@@ -89,21 +85,8 @@ function market(b:Batch,root:T.Group,t:Streets,r:()=>number) {
     b.piece(v(82,y+.27,z),210,.64,.5,concrete)
     b.piece(v(82,y+1.1,z),210,.19,.23,teal)
     for(let j=-22;j<=186;j+=3)b.piece(v(j,y+.73,z),.12,.94,.2,iron)
-    for(let j=-16;j<=180;j+=12){
-      if(side<0)shop(b,v(j,y,z+7),0,r,11.7)
-      else if(j%36===8)tree(b,v(j,y,z-1.2),r,1.3)
-    }
   }
-  for(let j=0;j<4;j++){
-    const p=v(-30,12-j*2,-j*42)
-    shop(b,p,HALF,r,13)
-    tree(b,point(p,0,4.3,8),r,1.3)
-    crane(b,v(j*53,1,-194),j*.26-.8)
-  }
-  for(const x of [0,164])for(const z of [-41,-101]){
-    const y=z===-41?10:6
-    tree(b,v(x+(x===0?-1:1)*23.45,y,z),r,1.38)
-  }
+  for(let j=0;j<4;j++)crane(b,v(j*53,1,-194),j*.26-.8)
   // The open cross street is also the receiving corridor for a deliberate roll.
   // No structural member or sign hangs inside the airborne envelope.
   gantry(b,root,v(0,4,-164.5),0,47,'Pump House Nine')
@@ -116,37 +99,16 @@ export function createEnvironment(track:Track):Environment{
   root.name=fare?'Lowerworks':'Tidebreak descent'
   const material=new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.86,metalness:.025})
   material.name='Tidebreak · enamel and plaster'
-  const asphalt=material.clone(),aggregate=paving()
-  asphalt.name='Tidebreak · mineral aggregate'
-  asphalt.map=aggregate
   const r=generator(450289)
-  const horizon=new Batch()
-  harbor(horizon,fare?v(82,0,-71):v(145,0,-460),r)
-  // Stepped skyline outside the collision corridor.
-  for(let i=0;i<350;i++){
-    const x=fare?r()*360-100:r()*680-177,z=fare?r()*200-65:r()*1060-880
-    if(fare?x> -40&&x<217&&z<40:location(t,v(x,0,z)).residual<45*45)continue
-    const ht=Math.max(1,(fare?15:70)+z*.08)+r()*22
-    const w=9+r()*12
-    horizon.piece(v(x,ht/2,z),w,ht,w, [0xd79b75,0xe5c292,0x92adab,0xe5c3a4][i%4])
-    horizon.piece(v(x,ht,z),w+.4,1.3,w+.4,i%2?red:teal)
-    for(let j=1;j<4;j++)horizon.piece(v(x,ht-j*3,z),w+.1,1,w+.1,iron)
+  scenery(t,root,material)
+  const animate=fare?undefined:rally(t,root)
+  if(fare){
+   const surfaces=new Batch(),facades=new Batch()
+   for(const l of t.links)street(surfaces,l,t,r)
+   court(t,root,facades)
+   market(facades,root,t)
+   root.add(surfaces.mesh('Lowerworks streets',material),facades.mesh('Market',material))
   }
-  root.add(horizon.mesh('Harbor and headlands',material,false))
-  let surfaces=new Batch(),facades=new Batch()
-  let cell=0
-  for(const l of t.links){
-    street(surfaces,l,t,r)
-    if(!fare)terrace(facades,l,r)
-    if(l.id==='leg1.0')overlook(facades,generator(4089))
-    if(!fare&&l.id.endsWith('.10')){
-      root.add(surfaces.mesh('Road '+cell,asphalt),facades.mesh('Terraces '+cell,material))
-      surfaces=new Batch();facades=new Batch();cell++
-    }
-  }
-  if(fare)market(facades,root,t,r)
-  else gates(t,facades,root)
-  root.add(surfaces.mesh('Road '+cell,asphalt),facades.mesh('Landmarks',material))
   const actors=new Map(t.solids.filter(s=>s.kind==='traffic').map(s=>{
     const group=createTraffic(s)
     root.add(group)
@@ -189,7 +151,9 @@ export function createEnvironment(track:Track):Environment{
   const goal=marker.mesh('Service marker',material,false)
   goal.visible=false;root.add(goal)
   return {root,
-    apply({traffic,car,hud}){
+    apply(frame){
+      animate?.(frame)
+      const {traffic,car,hud}=frame
       moveTraffic(traffic,hud.tick)
       for(const p of props){
         if(car.broken.includes(p.s.id)){
@@ -215,15 +179,19 @@ export function createEnvironment(track:Track):Environment{
     },
     dispose(){
       root.removeFromParent()
-      const disposed=new Set<T.BufferGeometry|T.Material>()
+      const disposed=new Set<T.BufferGeometry|T.Material|T.Texture>()
       root.traverse(o=>{
         if(!(o instanceof T.Mesh))return
         if(!disposed.has(o.geometry)){o.geometry.dispose();disposed.add(o.geometry)}
-        if(o.material!==material&&o.material!==asphalt&&!disposed.has(o.material)){
-          o.material.map?.dispose();o.material.dispose();disposed.add(o.material)
+        for(const m of Array.isArray(o.material)?o.material:[o.material]){
+          if(m===material||disposed.has(m))continue
+          for(const map of [m.map,m.normalMap,m.roughnessMap,m.bumpMap,m.alphaMap,m.emissiveMap]){
+            if(map&&!disposed.has(map)){map.dispose();disposed.add(map)}
+          }
+          m.dispose();disposed.add(m)
         }
       })
-      material.dispose();asphalt.dispose();aggregate.dispose()
+      material.dispose()
     }
   }
 }

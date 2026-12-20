@@ -266,4 +266,4 @@ test('FX contact/slip follows support and actual handbrake lock',async()=>{
   assert(skid.wheels.slice(0,2).every(w=>!w.locked&&Math.abs(w.lateralSlip!)>.1))
   s.dispose()
 })
-test.after(()=>{if(process.env.VRAKE_RECORD_PHYSICS==='1')writeFileSync('docs/work/evidence/physics/fixtures-v3.json',JSON.stringify(fixtures,null,2)+'\n')})
+test.after(()=>{if(process.env.VRAKE_RECORD_PHYSICS==='1')writeFileSync('docs/work/evidence/physics/fixtures-v4.json',JSON.stringify(fixtures,null,2)+'\n')})

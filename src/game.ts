@@ -31,7 +31,7 @@ export async function game(setup:Setup){
  function toast(msg:string){notice.textContent=msg;notice.hidden=false;clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>notice.hidden=true,2300)}
  let frame:Snapshot|null=null, mode:Mode='descent',screen:Screen='home',panel=false
  let env:Environment|undefined,track:Track|undefined,ui:Presentation
- let worker:Worker|undefined,ready=false,busy=false
+ let worker:Worker|undefined,ready=false,busy=false,warmFrames=0
  let lastTime=0,accumulator=0,edge=neutral(),sent:Actions[]=[],tape:Tape
  let ghost:ReturnType<typeof createGhost>|undefined,opacity=.24
  let playback:Actions[]|null=null,latest:Recording|null=null
@@ -55,11 +55,11 @@ export async function game(setup:Setup){
   frame=data.frame
   if(!ready){
    if(screen==='home'&&frame.hud.tick===0){post({type:'step',a:neutral(),count:60});return}
-   ready=true
    if(screen!=='home')tape.append([],frame)
-   boot.hidden=true
    show(screen)
-   lastTime=performance.now()
+   // Resolve shadow and postprocessing pipelines on a stationary simulation.
+   // Startup time does not belong to the driver's clock or input recording.
+   warmFrames=2
   }else{
    if(cost.length<24000)cost.push(...data.cost)
    if(mode!=='yard'||frame.hud.tick<=180*HZ)tape.append(sent,frame)
@@ -75,7 +75,11 @@ export async function game(setup:Setup){
   }
  }
  function open(next:Mode,home=false,sequence:Actions[]|null=null,offset=0){
-  ready=false;busy=false;audio.stop();worker?.terminate()
+  // An idle Worker can rebuild its world without recompiling WASM. Never reuse
+  // one with a message outstanding because that reply belongs to the old run.
+  if(busy||!ready){worker?.terminate();worker=undefined}
+  const switching=track?.mode!==next
+  ready=false;busy=false;warmFrames=0;audio.reset()
   panel=false;mode=next;screen=home?'home':'driving';lane=next==='yard'?offset:0
   playback=sequence;tape=new Tape(mode,lane);frame=null;edge=neutral();sent=[]
   cost.length=0;times.length=0
@@ -84,7 +88,7 @@ export async function game(setup:Setup){
    const best=personal('descent')
    if(best)ghost=createGhost(scene,best)
   }
-  worker=new Worker(new URL('./bridge.ts',import.meta.url),{type:'module',name:'vrake-physics'})
+  worker??=new Worker(new URL('./bridge.ts',import.meta.url),{type:'module',name:'vrake-physics'})
   worker.onmessage=accept;worker.onerror=e=>fail(e.message)
   post({type:'start',mode,lane})
   if(track?.mode!==mode){
@@ -95,7 +99,7 @@ export async function game(setup:Setup){
   }
   sedan.taxi(mode==='fare')
   ui.track(track)
-  boot.hidden=false;boot.textContent='VRAKE　/　Loading '+(mode==='yard'?'the proving ground':mode==='fare'?'Lowerworks':'Tidebreak City')+'…'
+  boot.hidden=!switching;boot.textContent='VRAKE　/　Loading '+(mode==='yard'?'the proving ground':mode==='fare'?'Lowerworks':'Tidebreak City')+'…'
  }
  let demoRequest=0
  async function demo(name:string){
@@ -131,12 +135,17 @@ export async function game(setup:Setup){
   shade.position.add(flat.set(0,lift+.012,0).applyQuaternion(shade.quaternion))
   shade.rotateX(-Math.PI/2)
   ghost?.show(frame.hud.tick,opacity)
-  ui.draw(dt,frame)
+  ui.draw(dt,frame,audio.info)
  }
  function animate(now:number){
   const elapsed=Math.max(0,(now-lastTime)/1000)
   lastTime=now
-  if(ready&&frame){
+  if(warmFrames&&frame){
+   present(0)
+   if(--warmFrames===0){
+    lastTime=performance.now();ready=true;boot.hidden=true
+   }
+  }else if(ready&&frame){
    const dt=Math.min(.1,elapsed)
    const a=ui.poll(dt,frame)
    if(!ready){requestAnimationFrame(animate);return}
@@ -203,7 +212,7 @@ export async function game(setup:Setup){
  }
  // Read-only, structured-clone telemetry for repeatable smoke checks. No car write or pose injection.
  Object.assign(window,{vrake:{
-  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent')?.ticks??null,render:ui.info(),tickMs:metrics(cost),frameMs:metrics(times)}),
+  frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent')?.ticks??null,render:ui.info(),audio:audio.info,tickMs:metrics(cost),frameMs:metrics(times)}),
  }})
  const target=params.get('mode')
  const watch=params.get('watch')

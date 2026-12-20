@@ -14,13 +14,17 @@ export class Descent implements Rules {
     const t=this.t
     const next=t.sectors[Math.min(t.sectors.length-1,this.sector)]
     const p=at(t,next.at).p
-    const guide=at(t,Math.min(next.at,this.along+34)).p
+    const current=at(t,this.along)
+    const guide=at(t,Math.min(next.at,this.along+(Math.abs(current.l.bend)/current.l.length>.045?15:30))).p
     const turn=at(t,this.along+42).l.bend
-    const now=at(t,this.along).l.bend
+    const now=current.l.bend
     const cue=turn||now
     const message=status==='wrecked'?'DNF · Wrecked':status==='timeout'?'DNF · Time limit':
-      status==='finished'?'Tideglass · Finish':cue?(cue>0?'Right':'Left')+' · '+next.name:
-      this.sector===5?'Left for jump · Right for road':next.name
+      status==='finished'?'Tideglass · Finish':
+      this.along>398&&this.along<547?'Hairpin right · Needle Point':
+      this.along>663&&this.along<743?'Jump left · Bypass right':
+      this.along>918&&this.along<1028?'Dirt chicane · Right then left':
+      cue?(cue>0?'Right':'Left')+' · '+next.name:next.name
     return {status,tick:this.tick,limit:180*HZ,score:0,pending:0,progress:Math.max(0,Math.min(1,(this.along-18)/(t.finish-18))),
       message,dwell:0,fareTicks:0,recovery:0,guide,targets:[{type:next.at===t.finish?'finish':'gate',label:next.name,p}]}
   }

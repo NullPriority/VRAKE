@@ -11,7 +11,7 @@ export interface Presentation {
  /** Poll UI even while paused. */
  poll(dt:number,frame:Snapshot|null):Actions
  /** update HUD/camera/renderer and draw after lead places car and environment, once per frame */
- draw(dt:number,frame:Snapshot|null):void
+ draw(dt:number,frame:Snapshot|null,motor?:{gear:number;rpm:number}):void
  info():Record<string,unknown>
 }
 export type Setup = (args:{scene:T.Scene;camera:T.PerspectiveCamera;canvas:HTMLCanvasElement;app:HTMLElement;callbacks:Callbacks})=>Promise<Presentation>

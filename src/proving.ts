@@ -1,76 +1,171 @@
 import * as T from 'three/webgpu'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {Environment} from './assets'
-import type {Track} from './contracts'
+import type {Track,Solid} from './contracts'
+import {Batch,paving,generator} from './art/world/kit'
+import {v} from './world/streets'
+import {city} from './surfaces'
+import {facilities} from './proving-art/facilities'
+import {Stencils} from './proving-art/stencils'
 
-export function proving(track:Track):Environment{
- const root=new T.Group(),queue=new Map<number,T.BufferGeometry[]>()
- function add(color:number,g:T.BufferGeometry){
-  if(!queue.has(color))queue.set(color,[])
-  queue.get(color)!.push(g)
+const hot=0xff5e18,shell=0xc9c1af,white=0xfff1ce,steel=0x859094,ink=0x17232e,black=0x171a20
+const H=Math.PI/2
+
+function crashCell(s:Solid,b:Batch,art:Stencils){
+ const {x,y,z}=s.p,{x:w,y:h,z:d}=s.size
+ const {piece:p}=b.local(s.p)
+ const bays=s.id==='pole'?1:6
+ const spacing=w/bays
+ p(0,0,0,w-.08,h-.04,d-.045,ink)
+ p(0,-h*.5+.06,0,w,.12,d,steel)
+ p(0,h*.5-.07,0,w,.14,d,hot)
+ for(let i=0;i<bays;i++){
+  const mid=spacing*(i+.5)-w*.5
+  for(const side of [-1,1]){
+   p(mid,0,side*(d*.5-.075),spacing-.065,h-.3,.144,ink)
+   for(const edge of [-1,1])p(mid+edge*(spacing*.5-.065),0,side*(d*.5-.045),.091,h-.3,.096,steel)
+   art.wall('target',x+mid,y+.11,z+side*(d/2+.005),spacing-.16,1.17,side===1?0:Math.PI)
+   for(const j of [-1,1]){
+    p(mid,j*.95,side*(d/2-.021),spacing-.14,.08,.05,hot)
+    for(const dir of [-1,1])
+     p(mid+dir*.41,j*.79,side*(d/2-.013),.052,.067,.071,steel,0,H,0,'barrel')
+   }
+  }
  }
- const amber=0xff742c,cream=0xfff0cf,teal=0x124555,grey=0x627785
- const v=new T.Vector3(),q=new T.Quaternion()
- function box(color:number,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0){
-  add(color,new T.BoxGeometry(w,h,d).rotateY(yaw).translate(x,y,z))
+ for(const side of [-1,1]){
+  for(let i=0;i<5;i++){
+   p(side*(w*.5-.006),.41*i-.81,0,.028,.365,d-.11,black)
+   for(const j of [-1,1])p(side*(w*.5+.011),.41*i-.81,j*.46,.018,.245,.053,steel)
+  }
+  art.wall('#'+(bays===1?'04':'05'),x+side*(w*.5+.014),y,z,.81,.48,H*side)
+  art.wall('stripe',x+side*(w*.5+.014),y+.84,z,d-.12,.33,H*side)
+  art.wall('stripe',x+side*(w*.5+.014),y-.84,z,d-.12,.33,H*side)
+ }
+ // Instrument survey box aligned to the actual collision face.
+ for(const direction of [-1,1]){
+  art.road('orange',x+direction*(w/2+.38),z,.09,d+1.1)
+  art.road('orange',x,z+direction*(d/2+.55),w+.8,.09)
+ }
+}
+function boundary(s:Solid,b:Batch,art:Stencils){
+ const side=s.id.startsWith('edge'),dir=side?s.p.x>0?1:-1:s.p.z<0?1:-1
+ const count=side?55:17,length=side?s.size.z:s.size.x,step=length/count
+ const yaw=side?-H*dir:dir>0?Math.PI:0
+ const {piece:p,at}=b.local(s.p,yaw)
+ const half=(side?s.size.x:s.size.z)/2
+ p(0,0,-.04,length,2,2*half-.09,ink)
+ for(let i=0;i<count;i++){
+  const x=(i+.5)*step-length*.5
+  const surface=at(x,.14,half+.014)
+  p(x,-.06,.02,step-.038,1.8,2*half-.06,i%3===0?0xbfb9ac:shell)
+  p(x,-.83,half-.038,step-.03,.31,.08,ink)
+  p(x,.88,half-.07,step-.036,.23,.135,i%4<2?hot:white)
+  if(i%4===2)art.wall('#TIDEBREAK',surface.x,surface.y,surface.z,step-.15,.92,-yaw+Math.PI)
+  if(!side&&i%4!==2)art.wall('stripe',surface.x,surface.y,surface.z,step-.15,.92,-yaw+Math.PI)
+  p(x+step*.5,.13,0,.12,1.71,half*1.82,steel)
+  for(const sign of [-1,1]){
+   p(x+sign*(step/2-.24),.61,half-.01,.18,.1,.046,white)
+   p(x+sign*(step/2-.31),-.49,half-.04,.13,.13,.073,steel)
+  }
+ }
+ // Taller catch fence is outside the physical barrier.
+ for(let i=0;i<=count;i++)p(i*step-length*.5,1.46,-.42,.077,1.71,.082,ink)
+ for(let j=0;j<4;j++)p(0,1.17+.37*j,-.41,length,.04,.036,ink)
+}
+
+function markings(st:Stencils){
+ const r=generator(8894)
+ for(let i=-2;i<=2;i++){
+  const x=i*12
+  const stencil=['+KERB','+BUMP','+LAUNCH','!OFFSET','!CRASH'][i+2]
+  const tape=i>0?'orange':'light'
+  for(const dir of [-1,1]){
+   st.road(tape,x+dir*3.64,-1,.14,9.1)
+   st.road(tape,x+dir*3.29,3.5,.72,.16)
+   st.road(tape,x+dir*3.29,-5.5,.72,.16)
+   st.road(tape,x+dir*3.64,-10,.14,4.4)
+  }
+  st.road(tape,x,-5.5,7.41,.16)
+  st.road(stencil,x,-16.9,6.74,4.9)
+  for(const z of [-21.7,-24])st.road(i>0?'!arrow':'+arrow',x,z,2.6,1.76)
+ }
+ for(const sign of [-1,1]){
+  for(const x of [6,18,30]){
+   for(let j=0;j<53;j++)st.road('light',x*sign,28-6*j,.133,2.34)
+  }
+  st.road('light',sign*4.35,-49.5,.19,53)
+  st.road('orange',sign*4.65,-49.5,.125,53)
+  st.road('light',sign*5.5,-196,.2,171)
+  st.road('orange',sign*5.88,-196,.14,171)
+  st.road('orange',sign*42,-125,.22,325)
+  st.road('light',sign*43,-125,.12,325)
+  for(let j=0;j<80;j++){
+   st.road('light',sign*45.5,32-j*4,.16,5.65,.009,.61*sign)
+   st.road(j%5===0?'orange':'light',sign*38,32-j*4,j%5===0?7.3:2.8,.17)
+  }
+  for(let j=0;j<25;j++)st.road('light',sign*4.86,-114-6.8*j,.55,1.97)
+  for(let j=0;j<13;j++)st.road('orange',sign*4.93,-51.3-j*1.98,.17,1.12,.01,sign*.53)
+  for(let j=0;j<11;j++)st.road('orange',sign*3.14,-198-3.9*j,3.18,.4)
+ }
+ // Braking scales mark actual metres remaining to the end stop.
+ for(const [z,t] of [[-189,'+100'],[-239,'+50'],[-264,'+25']] as const){
+  for(const dir of [-1,1])st.road(t,dir*8.3,z,3.4,5.6)
+  st.road('light',0,z+.91,10.81,.25)
+ }
+ st.road('!BRAKE',0,-211,5.18,4.68)
+ for(let j=0;j<4;j++)st.road('+arrow',0,-60-j*3.45,4.12,2.32)
+ for(let j=0;j<6;j++)st.road('orange',0,-267-3.5*j,11.41,.39+r()*.72)
+ for(let i=0;i<8;i++)st.road(i%2?'orange':'light',-24.8,-27.83-i*.611,.59,.592,.115)
+}
+export function proving(track:Track):Environment{
+ const root=new T.Group(),b=new Batch(),art=new Stencils()
+ const pavement=city()
+ root.name='Tidebreak / S4 proving ground'
+ function deck(s:Solid){
+  const {x:w,y:h,z:d}=s.size,top=h*.5
+  const geom=new T.PlaneGeometry(w,d)
+  geom.rotateX(-H).translate(0,top,0)
+  const pos=geom.getAttribute('position'),uv=geom.getAttribute('uv')
+  geom.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(pos.count*3).fill(1),3))
+  for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)+s.p.x,-pos.getZ(i)-s.p.z)
+  const plane=new T.Mesh(geom,pavement)
+  plane.position.copy(s.p);plane.quaternion.copy(s.q)
+  plane.name='Yard / '+s.id;plane.receiveShadow=true
+  root.add(plane)
+  if(s.id==='testbed')return
+  const pitch=2*Math.atan2(s.q.x,s.q.w)
+  const {piece:p,at}=b.local(s.p,0,pitch)
+  p(0,-.009,0,w,h-.018,d,ink)
+  const launch=s.id.startsWith('launch')
+  for(const dir of [-1,1]){
+   p(dir*(w/2-.13),top+.005,0,.26,.01,d,hot)
+   p(dir*(w/2-.39),top+.006,0,.11,.012,d,white)
+   if(!launch)continue
+   p(dir*(w/2-.03),-.03,0,.1,.12,d,hot)
+   for(let i=-2;i<=2;i++){
+    const from=at(dir*(w/2+.023),-.11,i*d/5-.43)
+    const to=at(dir*(w/2+.023),.079,i*d/5+.43)
+    b.beam(from,to,.067,white)
+   }
+  }
+  if(launch)art.face('!arrow',(u,f)=>at(u*6.67,top+.011,f*3.61))
+  else if(s.id!=='curb')art.face('+arrow',(u,f)=>at(u*2.92,top+.011,f*1.49))
  }
  for(const s of track.solids){
-  const {id,p,size}=s
-  q.copy(s.q)
-  const block=(c:number,x:number,y:number,z:number,w:number,h:number,d:number)=>{
-   v.set(x,y,z).applyQuaternion(q).add(p)
-   add(c,new T.BoxGeometry(w,h,d).applyQuaternion(q).translate(v.x,v.y,v.z))
-  }
-  const top=size.y*.5
-  if(id==='testbed')block(0x495562,0,0,0,size.x,size.y,size.z)
-  else if(s.kind==='road'){
-   block(id==='curb'?amber:grey,0,0,0,size.x,size.y,size.z)
-   for(const side of [-1,1]){
-    block(amber,side*(size.x/2-.1),top+.005,0,.2,.012,size.z)
-    if(id.includes('launch')){
-     for(let i=0;i<6;i++)block(cream,side*(i*.67+.33),top+.006,1-i*.43,.73,.018,.46)
-    }
-   }
-  }else{
-   block(teal,0,0,0,size.x,size.y,size.z)
-   for(const sign of [-1,1])block(amber,0,top*sign*.66,0,size.x+.01,.16,size.z+.01)
-   if(id==='pole'||id==='crash')for(let j=0;j<4;j++)block(cream,0,(j-1.5)*.31,.608,size.x,.12,.025)
-  }
+  if(s.kind==='road')deck(s)
+  else if(s.id==='crash'||s.id==='pole')crashCell(s,b,art)
+  else boundary(s,b,art)
  }
- for(const x of [-30,-18,-6,6,18,30])for(let d=0;d<298;d+=6)box(cream,x,.008,15-d,.105,.012,3)
- for(let d=0;d<=250;d+=10)for(const side of [-1,1])box(d%50===0?amber:cream,side*38,.008,-d,d%50===0?8:3,.01,.15)
- for(const x of [0,12,24,-12,-24]){
-  box(cream,x,.01,-6,9,.012,.18)
-  for(let i=0;i<2;i++)for(const side of [-1,1])box(x>0?amber:cream,x+side*.48,.012,-11-i*2,.27,.012,1.5,-side*.75)
- }
- for(let i=0;i<15;i++){
-  const z=12-21*i
-  const h=7+Math.sin(i*21)*2
-  box(i%3===0?teal:0xb2a08b,-67,h*.5,z,24,h,20)
-  box(cream,-67,h,z,25,.5,21)
-  box(0x395265,-54.94,h*.55,z,.2,3.6,16)
-  for(let j=-3;j<=3;j++)box(0xabbac3,-54.8,h*.55,z+j*2.1,.4,3.7,.2)
-  if(i%3===0)for(const side of [-1,1]){
-   box(grey,side*50,5,z,.24,10,.24)
-   box(teal,side*48,10,z,4.5,.2,.4)
-   box(cream,side*46.25,9.8,z,1.5,.2,.65)
-  }
-  box([amber,teal,0x50879b][i%3],56,1.3,z,3,2.6,13)
- }
- for(let i=0;i<21;i++){
-  const t=i*Math.PI/10
-  add(i%2?0x558390:0x719897,new T.ConeGeometry(92,72+36*Math.sin(41*t),8).translate(235*Math.sin(t),-12,-135+315*Math.cos(t)))
- }
- box(0x318b9d,0,-4,-120,900,.1,1100)
- for(const [color,parts] of queue){
-  const geom=mergeGeometries(parts)
-  const mesh=new T.Mesh(geom,new T.MeshStandardNodeMaterial({color,roughness:.82}))
-  mesh.castShadow=mesh.receiveShadow=true
-  root.add(mesh)
-  parts.forEach(g=>g.dispose())
- }
+ markings(art)
+ facilities(root,b,art)
+ art.add(root)
+ const hardware=new T.MeshStandardNodeMaterial({map:paving(),vertexColors:true,roughness:.64,metalness:.19})
+ root.add(b.mesh('Proving ground / structures',hardware,true))
  return {root,apply(){},dispose(){
   root.removeFromParent()
-  root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.dispose()}})
+  const materials=new Set<T.MeshStandardNodeMaterial>()
+  root.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();materials.add(o.material)}})
+  for(const m of materials){
+   m.map?.dispose();m.normalMap?.dispose();m.roughnessMap?.dispose();m.dispose()
+  }
  }}
 }

@@ -26,7 +26,7 @@ export function snapshot(s:Simulation):Uint8Array{
     controller:{
       steer:s.steer,qualification:s.qualification,reverse:s.reverse,tools:s.tools,timer:s.timer,
       air:s.air,grounded:s.grounded,loss:s.loss,hull:s.hull,roof:s.roof,blocked:s.blocked??null,
-      wreck:s.wreck,
+      wreck:s.wreck,rally:s.rally,
     },
     cell:s.cell.handle,
     topology:{epoch:s.epoch,parts:s.parts.map(p=>({id:p.id,shape:p.shape.handle,body:p.body.handle})),

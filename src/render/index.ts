@@ -60,18 +60,18 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
    if(panel.open)menu.root.hidden=true
   },
   poll:(dt,f)=>input.poll(dt,f),
-  draw(dt,f){
+  draw(dt,f,motor){
    panel.frame(dt,gfx.apply,gfx.status(),input.pad?input.family:'Keyboard')
    if(f){
     chase.show(f.car,panel.open?0:dt,panel.settings,menu.state==='home')
-    if(menu.state==='driving'&&!panel.open)hud.update(f,input.pad?input.family:'Keyboard',best)
+    if(menu.state==='driving'&&!panel.open)hud.update(f,input.pad?input.family:'Keyboard',best,motor)
    }
    menu.update(f)
    if(lastStatus!==input.feedback){
     lastStatus=input.feedback;toast.textContent=lastStatus;linger=2.25
    }
    linger-=dt;toast.hidden=panel.open||menu.state!=='driving'||linger<=0
-   gfx.draw(f,menu.state==='home')
+   gfx.draw(f,menu.state==='home',chase.lens)
   },
   info:()=>({...gfx.info(),preset:panel.name,modified:panel.modified,input:input.pad?input.family:'Keyboard',controller:input.feedback,pad:input.diagnostics()})
  }
