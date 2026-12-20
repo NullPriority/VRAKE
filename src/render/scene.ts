@@ -229,7 +229,15 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    tireFX.warm();fx?.warm()
    // A sector crossing should not initiate shader compilation or send its first vertex buffers.
    // Prime each mesh on the hidden frame only. Keep authored visibility unchanged.
-   const culled:T.Mesh[]=[]
+   const culled:T.Mesh[]=[],hidden:T.Object3D[]=[],empty:T.InstancedMesh[]=[]
+   scene.traverse(o=>{
+    if(!o.userData.prime)return
+    if(!o.visible){hidden.push(o);o.visible=true}
+    if(o instanceof T.InstancedMesh&&!o.count){
+     empty.push(o)
+     o.count=1
+    }
+   })
    scene.traverseVisible(o=>{
     if(o instanceof T.Mesh&&o.frustumCulled){culled.push(o);o.frustumCulled=false}
    })
@@ -238,6 +246,8 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
     pipe.render()
    }finally{
     for(const o of culled)o.frustumCulled=true
+    for(const o of hidden)o.visible=false
+    for(const o of empty)o.count=0
     tireFX.reset();fx?.reset()
    }
   },

@@ -57,6 +57,9 @@ export class Scatter{
    if(!geo.attributes.color)geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(geo.attributes.position.count*3).fill(1),3))
    const mesh=batch('Scatter · '+shape,geo,capacity)
    mesh.setColorAt(0,this.tint);mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
+   // Instance color requires its own WebGPU pipeline, unlike intact props.
+   // Compile it on the hidden loading frame before the first contact.
+   mesh.userData.prime=true
    this.fragments.set(shape,mesh)
   }
  }

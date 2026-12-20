@@ -72,6 +72,8 @@ export function createEndlessWayfinding(track:Track){
  root.name='Downhill dispatch · corridor guidance'
  const {group,sign}=pickup()
  root.add(group,sign.mesh)
+ // Both the boarding and driving materials should be ready at launch.
+ root.traverse(o=>{o.userData.prime=true})
  function apply(car:Car,hud:HUD){
   const index=hud.stage??0,origin=hud.stageX??0
   if(index!==last||lastX!==origin){
