@@ -8,9 +8,13 @@ Press F3 during a drive for a live flame chart. The top plot covers the last 120
 
 For a repeatable measurement, serve a build with Vite preview on port 8875, then run `node tools/trace23.mjs 8875 before 2550 gap`. Repeat with the new build, changing the tag to `after`. Run `node tools/flame23.mjs before after` and open `scratch/r23/flame.html` to zoom into the sampled Chrome main-thread stacks. The raw .cpuprofile files also open in Chrome DevTools. For readable function names use `npx vite build --minify=false`. Use the same resolution and avoid other workloads while profiling.
 
+## Curb strikes
+
+The suspension on Plateau streets has a second spring stage at each corner. A hard strike against a steep curb compresses it, then the return damper settles the body. Slow crossings and normal weight transfer use the usual springs.
+
 ## RWD and the red chute
 
-Mara and rear-wheel drive are the starting combination. Squeeze RT or R2 as you turn in to start a power slide. Feather the trigger while countersteering to trim the angle. On a keyboard, hold W for full power and Shift + W for 45%. X or Space locks the rear wheels only. Tap it to rotate, then ease off power and countersteer as you release. A long pull keeps the rear sliding. For a tight switchback, try entering around 35 mph. Tap the handbrake for about a fifth of a second, hold the turn, ease to partial power and catch the rear as the exit comes into view. Open Pause → Controls to change keyboard or controller bindings. Assigning an occupied button swaps actions. Menu navigation stays on the standard controls. AWD remains selectable in Streets & car.
+Mara and rear-wheel drive are the starting combination. Squeeze RT or R2 as you turn in to start a power slide. Feather the trigger while countersteering to trim the angle. On a keyboard, hold W for full power and Shift + W for 45%. X or Space locks the rear wheels only. Tap it to rotate, then ease off power and countersteer as you release. A long pull keeps the rear sliding. If the rear is already stepping out in RWD, a quick tap lets you use more steering lock in the opposite direction. Countersteer, release the lever and ease back onto the gas. The car still rotates if you stay on the lever or keep steering into the turn. For a tight switchback, try entering around 35 mph. Tap the handbrake for about a fifth of a second, hold the turn, ease to partial power and catch the rear as the exit comes into view. Open Pause → Controls to change keyboard or controller bindings. Assigning an occupied button swaps actions. Menu navigation stays on the standard controls. AWD remains selectable in Streets & car.
 
 [Watch a brake-free drift exit](https://nullpriority.com/VRAKE/?watch=power&driver=8) · [Watch the new red service chute](https://nullpriority.com/VRAKE/?watch=service&driver=8) · [Drive seed 74 in RWD](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&seed=74&class=rwd&driver=8)
 

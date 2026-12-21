@@ -4,6 +4,7 @@ import { HZ } from '../contracts'
 import {vec,clamp,cross,dot,identity,invert,limit,mul,norm,rotate,scale,sub,sum,unit} from './math'
 import {SpinStop} from './spin'
 import {profile,dt} from './profile'
+import {edgeSpring,type SpringState} from './bump'
 import {Rail,dynamic,coreOffset,environment,group,shell} from './rail'
 import {Contacts} from './contacts'
 import {snapshot} from './snapshot'
@@ -73,7 +74,7 @@ export class Simulation implements Physics {
   readonly air={work:0,impulse:0}
   readonly spin=new SpinStop()
   readonly trail={braking:0,reserve:0,weight:0}
-  readonly response={throttle:0,brake:0,yawWait:0,rearTicks:0,catchGrip:0}
+  readonly response={throttle:0,brake:0,yawWait:0,rearTicks:0,catchGrip:0,slideTap:0,edges:undefined as SpringState['edges']}
   tools=inventory()
   impacts:Impact[]=[]
   loss=0
@@ -267,16 +268,22 @@ export class Simulation implements Physics {
     const pedal=this.response
     const supported=this.rails[2].wheel.contact&&this.rails[3].wheel.contact&&!this.airborne
     if(!supported||this.reverse||this.roof||this.hull||speed<6||this.spin.phase==='catch'){
-      pedal.rearTicks=pedal.catchGrip=0
+      pedal.rearTicks=pedal.catchGrip=pedal.slideTap=0
     }else if(a.handbrake){
+      // Only an established slide can use the extra countersteer range.
+      // Pulling the lever on entry must still rotate the car normally.
+      if(!pedal.rearTicks)pedal.slideTap=this.track.drivetrain==='rwd'&&this.rally&&Math.abs(this.rally.slip)>9?Math.sign(this.rally.slip):0
       pedal.rearTicks=Math.min(50,pedal.rearTicks+1)
+      if(pedal.rearTicks>26)pedal.slideTap=0
       pedal.catchGrip=0
     }else{
       if(pedal.rearTicks){
         const held=pedal.rearTicks
         pedal.catchGrip=Math.min(1,held/9,Math.max(0,(46-held)/18))
+        if(pedal.slideTap)pedal.catchGrip*=Math.min(1,(27-held)/8)
         pedal.rearTicks=0
-      }else pedal.catchGrip=Math.max(0,pedal.catchGrip-1/34)
+      }else pedal.catchGrip=Math.max(0,pedal.catchGrip-1/(pedal.slideTap?52:34))
+      if(!pedal.catchGrip||pedal.slideTap*(this.rally?.slip??0)<2)pedal.slideTap=0
     }
     const rescue=this.righting,localUp=rotate(invert(this.cell.rotation()),UP)
     if(rescue.cooldown>0)rescue.cooldown--
@@ -311,6 +318,15 @@ export class Simulation implements Physics {
       const slide=Math.min(1,Math.max(0,(Math.abs(this.rally.slip)-6)/16))
       target=clamp(target*(1+.62*slide),.58)
     }
+    const catching=pedal.slideTap*a.steer<0&&this.rally&&this.rally.slip*pedal.slideTap>0
+    if(catching){
+      // Recover some steering travel lost to high-speed rack reduction.
+      // Use only the player's opposite input. Return it as sideslip settles.
+      const angle=Math.abs(this.rally!.slip)
+      const weight=Math.min(1,a.handbrake?(27-pedal.rearTicks)/8:pedal.catchGrip*2)*Math.min(1,angle/15)
+      const lock=-a.steer*Math.min(.58,.22+angle*.019)
+      if(Math.abs(lock)>Math.abs(target))target+=weight*(lock-target)
+    }
     if(this.track.plateau&&this.track.endless){
       // Set up before steering. Once speed is reduced, limit only excess
       // rack travel beyond the tire's useful slip range. No path following.
@@ -328,7 +344,7 @@ export class Simulation implements Physics {
         }
       }
     }
-    this.steer+=yard?clamp(turn-this.steer,2.4/HZ):clamp((target-this.steer)*.185,2.8/HZ)
+    this.steer+=yard?clamp(turn-this.steer,2.4/HZ):clamp((target-this.steer)*.185,(catching?4.25:2.8)/HZ)
     // Pressure and torque rise/fall in physical time. The raw controls
     // remain authoritative for edges, qualification and neutralization.
     const r=this.response
@@ -396,7 +412,9 @@ export class Simulation implements Physics {
     const landing=this.rally&&(this.flight.free>=36||this.flight.first>=0||this.tick-(this.flight.landing?.tick??-1000)<24)
     const rebound=landing?9300:ride.reboundDamping
     const damping=active?(approach<0?rebound:ride.bumpDamping):spring.c
-    const baseLoad=Math.min(37000,Math.max(0,elastic+approach*damping+Math.max(0,spring.maxBump-length)*spring.bumpStop))
+    const edge=this.track.plateau&&surface.family==='ribbon'&&!landing&&up.y>.76?
+      edgeSpring(this.response,r.index,this.tick,dot(up,n),approach,length-this.lift,dot(v,v)):0
+    const baseLoad=Math.min(37000,Math.max(0,elastic+edge+approach*damping+Math.max(0,spring.maxBump-length)*spring.bumpStop))
     // Hydraulic end stroke: absorb excess normal kinetic energy over the
     // remaining compression distance. No rebound energy from this damper.
     // Limit impulse to a fraction of one corner's approaching momentum.
@@ -905,6 +923,8 @@ export class Simulation implements Physics {
     Object.assign(this.spin,new SpinStop())
     this.trail.braking=this.trail.weight=this.trail.reserve=0
     this.response.throttle=this.response.brake=this.response.yawWait=0
+    this.response.rearTicks=this.response.catchGrip=this.response.slideTap=0
+    delete this.response.edges
     this.impacts=[];this.grounded=this.loss=0;this.hull=this.roof=false
     this.blocked=undefined
     if(this.track.endless){
