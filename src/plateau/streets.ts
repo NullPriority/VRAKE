@@ -4,7 +4,7 @@ import type {Car,V,HUD} from '../contracts'
 import type {StreetProp} from '../chaos/layout'
 import {closest} from '../urban/clearance'
 import {stance} from '../modes/style'
-import {offset} from './geo/ribbon'
+import {offset,lip,curbHeight} from './geo/ribbon'
 import {distance} from '../world/streets'
 
 export const roads=(s:EndlessStage)=>s.features as PlateauRoad[]
@@ -32,12 +32,24 @@ export function sidewalks(s:EndlessStage){
     if(distance(p,s.pickup)<15||distance(p,s.drop)<16)continue
     const cart=a.shop&&rand()<.21
     const kind=cart?vendors[Math.floor(rand()*vendors.length)]:small[Math.floor(rand()*small.length)]
-    if(side*(a.apex??0)>.05){
-     const clear=offset(a,side*(a.width/2-.74),.095)
-     Object.assign(p,clear)
-    }
-    props.push({id:f.id+'/side/'+side+'/'+i,...p,kind,yaw:Math.atan2(-a.right.x*side,-a.right.z*side),r:cart?.78:kind==='bench'?.8:.32})
     next=a.s+6.3+rand()*7
+    // Use the narrowest part of the entire footprint. A cart's canopy
+    // must fit behind the gutter without disappearing into a doorway.
+    const tall=kind==='tree'||cart,clearance=tall?1.48:kind==='bench'||kind==='planter'?.82:.45
+    const rows=f.sections.slice(i-1,i+2)
+    if(rows.some(q=>q.median||q.span||q.gap||q.width>34))continue
+    const inner=Math.max(...rows.map(q=>lip(q,side)))+clearance+.38
+    const outer=Math.min(...rows.map(q=>q.width*.5))-clearance-(a.shop?.76:.30)
+    if(outer<inner)continue
+    const lateral=side*Math.max(inner,Math.min(outer,a.drive/2+1.35))
+    const place=(q:typeof a)=>offset(q,lateral,curbHeight(q,side)+.042)
+    const pos=place(a),u=place(rows[0]),w=place(rows[2])
+    const run=Math.hypot(w.x-u.x,w.z-u.z)
+    if(run<.5||Math.abs(w.y-u.y)>run*(tall?.24:.32))continue
+    const slope=(w.y-u.y)/run
+    const dx=a.right.x*a.right.y+(w.x-u.x)/run*slope
+    const dz=a.right.z*a.right.y+(w.z-u.z)/run*slope
+    props.push({id:f.id+'/side/'+side+'/'+i,...pos,kind,dx,dz,yaw:Math.atan2(-a.right.x*side,-a.right.z*side),r:cart?.78:kind==='bench'?.8:.32})
    }
   }
  }

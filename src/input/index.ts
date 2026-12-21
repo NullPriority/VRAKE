@@ -1,8 +1,9 @@
+import {Bindings} from './bindings'
 import {neutral,type Actions,type Snapshot} from '../contracts'
 import {load,save,normalize,Mapper,centered,identity,standard,type Profile} from './profile'
 export type Nav='back'|'menu'|'up'|'down'|'left'|'right'|'ok'|'graphics'|'restart'|'horn'
 const keys:Record<string,Nav>={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok'}
-const bindings=['ShiftLeft','ShiftRight','KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyI','KeyK','KeyQ','KeyE','Digit1','Digit2','Digit3','KeyT','KeyH','KeyC','Space']
+
 export function stick(x:number,y:number,dead=.12){
  const mag=Math.hypot(x,y)
  if(!Number.isFinite(mag)||mag<=dead)return [0,0]
@@ -13,6 +14,7 @@ export const trigger=(v:number,zone=.02)=>Number.isFinite(v)?Math.max(0,Math.min
 const bit=(n:number,i:number)=>!!(n&(1<<i))
 const label=(id:string)=>/sony|dualshock|dualsense|playstation|054c/i.test(id)?'PlayStation':/xbox|xinput/i.test(id)?'Xbox':'Standard'
 export class Adapter{
+ readonly bindings=new Bindings()
  private held=new Set<string>()
  private inhibit=new Set<string>()
  private edges=new Set<string>()
@@ -71,6 +73,11 @@ export class Adapter{
   window.addEventListener('keydown',e=>{
    if(e.metaKey||e.ctrlKey||e.altKey)return
    const k=e.code,t=e.target as HTMLElement
+   if(this.bindings.pending){
+    e.preventDefault();e.stopImmediatePropagation()
+    if(!e.repeat)this.bindings.key(k)
+    return
+   }
    if(e.key==='Escape'){e.preventDefault();if(!e.repeat)this.nav('back');return}
    if(t instanceof HTMLInputElement&&['file','text'].includes(t.type)||t.isContentEditable)return
    if(k==='F2'){e.preventDefault();if(!e.repeat)this.nav('graphics');return}
@@ -85,23 +92,25 @@ export class Adapter{
     if(keys[k]){e.preventDefault();if(!e.repeat||keys[k]!=='ok')this.nav(keys[k])}
     return
    }
-   if(!bindings.includes(k))return
+   if(!this.bindings.code(k))return
    e.preventDefault()
    if(!e.repeat)this.press(k)
   })
   window.addEventListener('keyup',e=>this.up(e.code))
-  window.addEventListener('blur',()=>{this.focused=false;this.clear()})
+  window.addEventListener('blur',()=>{this.focused=false;this.bindings.cancel();this.clear()})
   window.addEventListener('focus',()=>{this.focused=true;this.clear()})
   document.addEventListener('visibilitychange',()=>this.clear())
  }
- press(key:string){
+ press(physical:string){
+  const key=this.bindings.code(physical)
+  if(!key)return
   if(this.mode==='Controller'&&this.mapped)return
   if(this.pad){this.clear();this.source='keyboard'}
   this.held.add(key);this.edges.add(key)
   if(key==='KeyC'&&this.driving())this.view()
   if(key==='KeyH')this.nav('horn')
  }
- up(key:string){this.held.delete(key);this.inhibit.delete(key);this.previousRoadKeys.delete(key)}
+ up(physical:string){const key=this.bindings.code(physical)??physical;this.held.delete(key);this.inhibit.delete(key);this.previousRoadKeys.delete(key)}
  clear(){
   this.mapHold=0
   this.held.clear();this.inhibit.clear();this.edges.clear()
@@ -176,6 +185,7 @@ export class Adapter{
   this.apply({...this.profile,[key]:n<lo?hi:n>hi?lo:n},'Deadzone changed')
  }
  reset(){
+  this.bindings.reset()
   this.stopTest()
   this.glyphs='Auto';this.dedicated=this.inverse=false;this.mode='Auto'
   if(this.raw)this.apply(this.raw.mapping==='standard'?standard():null,'Controller reset')
@@ -187,7 +197,7 @@ export class Adapter{
  finishMapping(){
   if(this.mapper){this.apply(this.mapper.profile,'Custom layout ready');this.mapper=null}
  }
- stopTest(){this.testing=false;this.mapper=null;this.clear();this.message=''}
+ stopTest(){this.bindings.cancel();this.testing=false;this.mapper=null;this.clear();this.message=''}
  diagnostics(){
   return {mode:this.mode,source:this.source,armed:this.armed,profiles:this.slots.length,device:this.active,
    calibrated:!!this.profile?.custom,axes:this.mapped?.axes.slice(0,2),pedals:this.mapped?.buttons.slice(6,8).map(b=>b.value),
@@ -222,7 +232,14 @@ export class Adapter{
    if(!this.profile?.custom&&this.raw?.mapping==='standard'&&this.raw.buttons[11]?.pressed)mask|=1<<11
    const [x,y]=stick(g.axes[0],g.axes[1],this.deadzone)
    const zone=this.profile?.triggerZone??.02
-   const brake=trigger(g.buttons[6].value,zone),throttle=trigger(g.buttons[7].value,zone)
+   if(this.bindings.pending){
+    this.bindings.pad(mask);this.armed=false;this.last=mask
+    return a
+   }
+   const road=this.driving()
+   if(road)mask=this.bindings.mask(mask)
+   const brake=trigger(g.buttons[road?this.bindings.physical(6):6].value,zone)
+   const throttle=trigger(g.buttons[road?this.bindings.physical(7):7].value,zone)
    const rise=mask&~this.last;this.last=mask
    if(this.armed&&bit(rise,11)&&this.driving()&&this.mode!=='Keyboard')this.view()
    if(this.wake){
@@ -282,7 +299,7 @@ export class Adapter{
   a.brake=held('KeyS','ArrowDown')
   a.pitch=air?(this.inverse?-1:1)*(this.dedicated?held('KeyK')-held('KeyI'):fresh('KeyS','ArrowDown')-fresh('KeyW','ArrowUp')):0
   a.roll=air?fresh('ArrowRight','KeyD')-fresh('ArrowLeft','KeyA'):0
-  a.handbrake=!!held('Space');a.recover=!!held('KeyT')
+  a.handbrake=!!held('Space','KeyX');a.recover=!!held('KeyT')
   a.kick=this.edges.has('Digit1');a.clamp=this.edges.has('Digit2');a.trim=this.edges.has('Digit3')
   this.edges.clear()
   return a

@@ -1,5 +1,15 @@
 import type {Adapter} from '../input'
 import './inputs.css'
+import {actions} from '../input/bindings'
+
+export const bindingPanel=`<div class="vr-rebind">
+ <p>Select a binding, then press its replacement. Used controls swap places. Esc or Menu cancels.</p>
+ <div class="vr-bind-head"><b>Driving controls</b><b>Keyboard</b><b>Gamepad</b></div>
+ ${actions.map(([name,,pad],i)=>`<div><span>${name}</span><button data-bind="${i}" data-device="key" aria-label="${name} keyboard"></button>${pad>=0?`<button data-bind="${i}" data-device="pad" aria-label="${name} gamepad"></button>`:'<small>—</small>'}</div>`).join('')}
+ <footer><button data-go="reset-layout">Restore layout</button><button data-go="cancel-layout">Cancel</button></footer>
+ <output role="status" data-binding-status></output>
+ <p>Arrow keys and right Shift remain shortcuts. Use Controller lab for stick axes and calibration. ¹ Dedicated pitch mode only.</p>
+</div>`
 
 export const padConsole=`<section class="vr-pads">
  <div class="vr-pad-head"><h3>Controller lab</h3><b data-pad-state></b></div>
@@ -43,6 +53,15 @@ export function calibrator(input:Adapter,key:string,d=1){
  }
 }
 export function showPad(root:HTMLElement,a:Adapter){
+ const layout=a.bindings
+ for(const b of root.querySelectorAll<HTMLButtonElement>('button[data-bind]')){
+  const i=Number(b.dataset.bind),pad=b.dataset.device==='pad'
+  const text=layout.label(i,pad,a.family==='PlayStation')
+  if(b.textContent!==text)b.textContent=text
+  b.classList.toggle('listening',layout.pending?.row===i&&layout.pending.pad===pad)
+ }
+ const status=root.querySelector('output[data-binding-status]')
+ if(status&&status.textContent!==layout.note)status.textContent=layout.note
  const el=(selector:string)=>root.querySelector<HTMLElement>(selector)!
  const write=(s:string,v:string)=>{const e=el(s);if(e&&e.textContent!==v)e.textContent=v}
  const g=a.raw,n=a.mapped

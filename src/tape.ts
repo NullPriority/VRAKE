@@ -7,7 +7,7 @@ import {profile} from './sim/profile'
 export const ruleId='tidebreak-13.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
 // Isolate changed physics and routes without invalidating unaffected
 // AWD Descent and classic boards. Legacy tapes lacking options were AWD.
-export const courseSlot=(plateau:boolean,drive:string)=>plateau?'/plateau/chute-21':drive==='rwd'?'/power-21':''
+export const courseSlot=(plateau:boolean,drive:string)=>plateau?'/plateau/curb-22':drive==='rwd'?'/power-21':''
 export const defaultSetup:SetupOptions={seed:42,drivetrain:'awd'}
 const key=(m:Mode,endless=false,opts=defaultSetup)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId+'/'+opts.seed+'/'+opts.drivetrain+
  (isStockTune(opts.tune)?'':'/tune/'+Object.values(normalizeTune(opts.tune)).join('.'))+

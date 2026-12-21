@@ -1,3 +1,4 @@
+import type {Bindings} from '../input/bindings'
 import {advice} from '../plateau/racing'
 import {decisionChart} from '../plateau/chart'
 import {roads as hillside} from '../plateau/streets'
@@ -25,7 +26,7 @@ const icons = [
   'M3 12A9 9 0 0 1 18 5L21 8M21 3V8H16M21 12A9 9 0 0 1 6 19L3 16M3 21V16H8'
 ]
 const buttons = {
-  keyboard: ['1','2','3','WASD','Space','Esc','Q / E','T','S'],
+  keyboard: ['1','2','3','WASD','X / Space','Esc','Q / E','T','S','A','D','W','I','K'],
   tilt: ['Boost','','','Gas','Handbrake','Pause','Gas ↔','Handbrake','Gas ↓'],
   touch: ['Boost','','','Gas','Handbrake','Pause','Gas ↔','Handbrake','Gas ↓'],
   xbox: ['A','B','Y','RT','X','Menu','LB / RB','D-pad ↓','LT'],
@@ -878,6 +879,7 @@ export class DrivingHud {
   private lastSurface="Asphalt"
   private lastMap=-100
   private yaw=0
+  private keyboardHints=buttons.keyboard.slice()
   private family=''
   private offerKey=''
   private selected=''
@@ -1043,7 +1045,7 @@ export class DrivingHud {
     if(!d||!show)return
     const exit=d.boost>0
     const angle=Math.round(Math.abs(d.slip))
-    const catchInput=keys===buttons.keyboard?d.slip>0?'A':'D':keys===buttons.tilt?'Tilt':keys===buttons.touch?'Drag':d.slip>0?'LS ←':'LS →'
+    const catchInput=keys===this.keyboardHints?d.slip>0?keys[9]:keys[10]:keys===buttons.tilt?'Tilt':keys===buttons.touch?'Drag':d.slip>0?'LS ←':'LS →'
     e.drift.classList.toggle('vr-boost',exit)
     e.drift.classList.toggle('vr-charged',d.charge>=1)
     this.text('slide',exit?(d.perfect?'Perfect exit':'Exit boost'):'Drift')
@@ -1084,9 +1086,9 @@ export class DrivingHud {
     e.repair.classList.toggle('vr-fixed',!!fixed)
     this.text('repair',notice)
   }
-  private landing(s:Snapshot,keys:string[],controls?:{dedicated:boolean;inverse:boolean}){
+  private landing(s:Snapshot,keys:string[],controls?:{dedicated:boolean;inverse:boolean;bindings?:Bindings}){
     const {car:c,hud:h}=s,e=this.el
-    const keyboard=keys===buttons.keyboard
+    const keyboard=keys===this.keyboardHints
     const up=1-2*(c.q.x*c.q.x+c.q.z*c.q.z)
     const hold=clamp01(c.recovery??0)
     const pinned=!!c.blocked&&c.speed<2.8&&(h.endless||s.mode==='descent')&&up>.62
@@ -1100,8 +1102,8 @@ export class DrivingHud {
       const pitchOK=Math.abs(pitch)<=target,rollOK=Math.abs(bank)<=target
       const pull=(pitch>0)!==!!controls?.inverse
       const phone=keys===buttons.tilt?'Tilt':keys===buttons.touch?'Drag':''
-      const pitchKey=phone|| (keyboard?(controls?.dedicated?(pull?'K':'I'):pull?'S':'W'):pull?'LS ↓':'LS ↑')
-      const rollKey=phone|| (keyboard?(bank>0?'D':'A'):bank>0?'LS →':'LS ←')
+      const pitchKey=phone|| (keyboard?(controls?.dedicated?(pull?keys[13]:keys[12]):pull?keys[8]:keys[11]):pull?'LS ↓':'LS ↑')
+      const rollKey=phone|| (keyboard?(bank>0?keys[10]:keys[9]):bank>0?'LS →':'LS ←')
       this.text('pitch',pitchOK?'Pitch ✓':pitchKey+'   Nose '+(pitch>0?'up ':'down ')+Math.round(Math.abs(pitch))+'°')
       this.text('bank',rollOK?'Roll ✓':rollKey+'   Roll '+(bank>0?'right ':'left ')+Math.round(Math.abs(bank))+'°')
       e.pitch.classList.toggle('vr-aligned',pitchOK)
@@ -1157,7 +1159,7 @@ export class DrivingHud {
     this.text('failure',lost.length?[...lost,...issue].join(' / '):issue.length?'Damage · '+issue.join(' / '):'')
     return lost.length>0||c.wheels.some(w=>w.failed)
   }
-  update(s:Snapshot,input:string,bestTicks:number|null,motor?:MotorDisplay,controls?:{dedicated:boolean;inverse:boolean}){
+  update(s:Snapshot,input:string,bestTicks:number|null,motor?:MotorDisplay,controls?:{dedicated:boolean;inverse:boolean;bindings?:Bindings}){
     const {car:c,hud:h,mode}=s
     const family=input.toLowerCase()
     if(h.tick===this.tick&&input===this.family&&bestTicks===this.best)return
@@ -1166,7 +1168,16 @@ export class DrivingHud {
     }
     this.tick=h.tick;this.family=input;this.best=bestTicks
     const mobile=family==='tilt'||family==='touch'
-    const keys=mobile?buttons[family]:family==='keyboard'?buttons.keyboard:family==='xbox'?buttons.xbox:family==='playstation'?buttons.playstation:buttons.generic
+    const baseKeys=mobile?buttons[family]:family==='keyboard'?buttons.keyboard:family==='xbox'?buttons.xbox:family==='playstation'?buttons.playstation:buttons.generic
+    const layout=controls?.bindings
+    const keys=mobile?baseKeys:family==='keyboard'?this.keyboardHints:baseKeys.slice()
+    if(layout&&!mobile){
+      const kb=family==='keyboard',label=(i:number)=>layout.label(i,!kb,family==='playstation')
+      keys[0]=label(7);keys[1]=label(13);keys[2]=label(14);keys[3]=label(0)
+      keys[4]=kb?label(3)+' / '+label(2):label(2)
+      keys[6]=label(8)+' / '+label(9);keys[7]=label(11);keys[8]=label(1)
+      if(kb)keys.splice(9,5,label(4),label(5),label(0),label(16),label(15))
+    }
     const fare=mode==='fare',yard=mode==='yard',race=mode==='descent'
     const text=(k:string,v:string)=>this.text(k,v)
     const e=this.el
@@ -1192,7 +1203,7 @@ export class DrivingHud {
       e.meterBar.style.transform='scaleX('+(h.passenger?clamp01(h.fareTicks/(h.fareTotal||1)):1)+')'
       e.lives.classList.toggle('late',!!h.passenger&&h.fareTicks<10*HZ)
     }
-    text('best',s.leader&&h.endless?'◆  '+(s.leaderName??'Ghost')+'   /   '+money.format(s.leaderScore??0)+' pts':race&&bestTicks!==null?'Local best   '+time(bestTicks)+'.'+two(Math.floor(bestTicks%HZ*100/HZ))+(keys===buttons.keyboard?'   ·   G  Ghost':''):'')
+    text('best',s.leader&&h.endless?'◆  '+(s.leaderName??'Ghost')+'   /   '+money.format(s.leaderScore??0)+' pts':race&&bestTicks!==null?'Local best   '+time(bestTicks)+'.'+two(Math.floor(bestTicks%HZ*100/HZ))+(keys===this.keyboardHints?'   ·   G  Ghost':''):'')
     e.balance.hidden=!fare
     e.totalSkills.hidden=!race
     if(race)text('skillPoints',money.format(h.score))
@@ -1213,7 +1224,7 @@ export class DrivingHud {
     let title='',sub='',cat='',note='',caution='',range=''
     let arrow:keyof typeof arrows='straight', mirror=false, angle=0
     const activeRecovery=h.recovery>0&&!h.qualified
-    const roll=mobile?input:keys===buttons.keyboard?'A / D':'LS ← →'
+    const roll=mobile?input:keys===this.keyboardHints?keys[9]+' / '+keys[10]:'LS ← →'
     if(fare){
       const choice=this.choices(s,near)
       range=near?'Stop':target?yards((choice&&remaining(c.p,choice,aim))??distance):''
@@ -1320,7 +1331,7 @@ export class DrivingHud {
         const nearTurn=turn.meters<Math.max(22,c.speed*1.45)
         const braking=!c.airborne&&c.speed>turn.target+2.5&&turn.meters<brake
         if(hairpin&&turn.meters>1&&!c.drift?.active&&!c.airborne){
-          const flick=mobile?(mirror?'→ ←':'← →'):keys===buttons.keyboard?(mirror?'D → A':'A → D'):(mirror?'LS → ←':'LS ← →')
+          const flick=mobile?(mirror?'→ ←':'← →'):keys===this.keyboardHints?(mirror?keys[10]+' → '+keys[9]:keys[9]+' → '+keys[10]):(mirror?'LS → ←':'LS ← →')
           if(turn.meters<79)sub='Scandinavian flick'
           if(nearTurn&&c.speed<turn.target+8)caution='Flick now    '+flick
           else if(braking)caution=keys[8]+'   Brake for hairpin'
@@ -1368,11 +1379,11 @@ export class DrivingHud {
     }
     const emergency=impaired&&!c.airborne&&!c.roof&&!h.dwell&&!h.qualified&&!activeRecovery
     const guided=this.landing(s,keys,controls)
-    const pitch=keys===buttons.keyboard?(controls?.dedicated?'I / K':'W / S'):'LS ↑ ↓'
+    const pitch=keys===this.keyboardHints?(controls?.dedicated?keys[12]+' / '+keys[13]:keys[11]+' / '+keys[8]):'LS ↑ ↓'
     const hints=h.service||guided?'':c.airborne?`${pitch}  Pitch`+(yard?'':`    ·    ${roll}  Roll    ·    ${keys[6]}  Yaw`):
       emergency&&c.speed>6&&!c.reverse?keys[8]+'  Brake gently  ·  Reduced grip':
-      emergency&&!fare&&c.speed<.5?(keys===buttons.keyboard?'R  Restart':keys[5]+' → Restart'):
-      h.endless&&h.passenger&&!h.locked&&c.speed<1?(keys===buttons.keyboard?'W   Drive    ·    A / D   Choose lane':keys[3]+'   Drive    ·    LS   Choose lane'):
+      emergency&&!fare&&c.speed<.5?(keys===this.keyboardHints?'R  Restart':keys[5]+' → Restart'):
+      h.endless&&h.passenger&&!h.locked&&c.speed<1?(keys===this.keyboardHints?keys[11]+'   Drive    ·    '+roll+'   Choose lane':keys[3]+'   Drive    ·    LS   Choose lane'):
       h.tick<2*HZ&&c.speed<8?`${keys[3]}  Drive    ·    ${keys[4]}  Handbrake    ·    ${keys[5]}  Pause`:
       fare&&c.speed<.45&&!c.reverse&&!h.dwell&&!h.qualified&&!activeRecovery?'Hold '+keys[8]+' for reverse':''
     text('hint',mobile?'':hints)
@@ -1385,7 +1396,7 @@ export class DrivingHud {
       this.mapYaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*.12))
       const cue=this.atlas.draw(this.map,s,h.endless?this.mapYaw:this.yaw,this.zoom,this.yaw)
       text('pace',cue||'')
-      text('zoom',(mobile?'Tap':keys===buttons.keyboard?'− / +':'D-pad ↓ ↑')+'   '+scale+'×')
+      text('zoom',(mobile?'Tap':keys===this.keyboardHints?'− / +':'D-pad ↓ ↑')+'   '+scale+'×')
       this.lastMap=h.tick
     }
   }

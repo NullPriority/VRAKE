@@ -78,11 +78,21 @@ export function createMara(){
  const q=new T.Quaternion(),aim=new T.Quaternion(),euler=new T.Euler(),pivot=new T.Vector3(),offset=new T.Vector3()
  const reaches=names.map(n=>/^(hand|index|middle|ring|little|thumb|twist|forearm)/.test(n)&&n.endsWith('R'))
  const turns=shapes.indexOf('Look'),lidL=shapes.indexOf('Blink.L'),lidR=shapes.indexOf('Blink.R')
- let last:DriverPose|undefined,since=0
- function update(seconds:number,pose:DriverPose,steer=0,service?:Service){
+ const arms=names.map(n=>/^(hand|index|middle|ring|little|thumb)/.test(n)?1:/^twist/.test(n)?.72:n.startsWith('forearm')?.43:0)
+ const upper=names.map(n=>n==='head'||n==='neck'?1:n==='chest'?.62:n.startsWith('clavicle')?.55:n.startsWith('upper_arm')?.29:0)
+ const smirk=shapes.indexOf('Smirk.L'),brow=shapes.indexOf('Brow.L')
+ const axle=new T.Vector3(0,0,1)
+ let last:DriverPose|undefined,since=0,previous=0,rack=0,lean=0,voice=0,eyes=0
+ function update(seconds:number,pose:DriverPose,steer=0,service?:Service,speech=0,yaw=0){
+  const dt=clamp(seconds-previous,0,.08);previous=seconds
+  const smooth=(value:number,target:number,speed:number)=>T.MathUtils.damp(value,target,speed,dt)
+  voice=smooth(voice,speech,speech>voice?22:11)
   if(last!==pose){since=seconds;last=pose}
   const boarding=service?.phase==='boarding',left=boarding&&service.side===-1
   const t=boarding?service.elapsed/HZ:0
+  rack=smooth(rack,boarding?0:clamp(steer*2.1,-.81,.81),15)
+  lean=smooth(lean,boarding?0:clamp(yaw*.048,-.049,.049),7.4)
+  eyes=smooth(eyes,boarding?0:clamp(-steer*1.94,-.65,.65),18)
   const f=clamp(t*51,0,frames-1),a=Math.floor(f),b=Math.min(a+1,frames-1),u=f-a
   const frame=a*stride,next=b*stride
   function value(i:number){return keys[frame+i]*(1-u)+keys[next+i]*u}
@@ -95,15 +105,32 @@ export function createMara(){
    bone.quaternion.set(keys[frame+i+3],keys[frame+i+4]*s,keys[frame+i+5]*s,keys[frame+i+6]).normalize()
    q.set(keys[next+i+3],keys[next+i+4]*s,keys[next+i+5]*s,keys[next+i+6]).normalize()
    bone.quaternion.slerp(q,u)
+   // The packed transforms are in seat space, so rotating around the
+   // rim centre also articulates all finger bones without changing grip.
+   if(arms[k]&&Math.abs(rack)>.0001){
+    aim.setFromAxisAngle(axle,rack*arms[k])
+    pivot.set(0,.98,.366)
+    offset.copy(pivot).applyQuaternion(aim)
+    bone.position.applyQuaternion(aim).add(pivot).sub(offset)
+    bone.quaternion.premultiply(aim)
+   }
+   if(upper[k]){
+    bone.position.x+=lean*upper[k]
+    bone.position.y+=.0042*Math.sin(3.1*seconds+.3)*upper[k]
+    bone.position.z+=(boarding?.018*Math.sin(Math.min(1,t/1.73)*Math.PI):0)*upper[k]
+   }
   }
   const morph=mesh.morphTargetInfluences!
   for(let k=0;k<shapes.length;k++)morph[k]=value(names.length*7+k)/32767
   const blink=boarding?0:pulse((seconds%3.47-2.44)*14)
   morph[lidL]=Math.max(blink,morph[lidL]);morph[lidR]=Math.max(blink,morph[lidR])
   if(left)morph[turns]*=-1
+  if(!boarding)morph[turns]=clamp(morph[turns]+eyes,-1,1)
+  morph[brow]=Math.max(morph[brow],voice*.82)
+  morph[smirk]=Math.max(morph[smirk],voice*.95)
   const showcase=pose==='select'&&!boarding,hit=pose==='landing'?Math.exp(-7*(seconds-since)):0
-  const turn=showcase?.48+.045*Math.sin(seconds*2.3):boarding?0:.23*clamp(steer,-1,1)
-  aim.setFromEuler(euler.set((pose==='air'?-.12:pose==='victory'?-.11:hit*.19)+.012*Math.sin(seconds*3.7),turn,showcase?.07:0))
+  const turn=showcase?.48+.045*Math.sin(seconds*2.3):boarding?0:rack*.18-voice*.075
+  aim.setFromEuler(euler.set((pose==='air'?-.12:pose==='victory'?-.11:hit*.19)+.012*Math.sin(seconds*3.7)+voice*.051,turn,showcase?.07:lean*.82+voice*.064))
   pivot.set(0,1.215,-.04)
   offset.copy(pivot).applyQuaternion(aim)
   headBone.position.applyQuaternion(aim).add(pivot).sub(offset)

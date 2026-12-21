@@ -28,7 +28,7 @@ export class PassengerDirector {
   const [start,seconds]=((timings[who] as Record<string,number[]>)[id])
   return {who,id,cue,text:choices[i],start,seconds,tick}
  }
- step(frame:Snapshot):Quote|undefined{
+ step(frame:Snapshot,blocked=false):Quote|undefined{
   if(frame.mode!=='fare')return
   const {car:c,hud:h}=frame
   const old=this.previous
@@ -40,6 +40,7 @@ export class PassengerDirector {
   if(h.service?.phase==='boarding'&&old.hud.service?.phase!=='boarding'){
    this.said.clear();this.slow=this.slip=this.air=this.count=0
   }
+  if(blocked)return
   const play=(cue:Cue)=>{
    this.said.add(cue);this.last=t;this.count++
    return this.select(who,cue,t,!!h.endless)

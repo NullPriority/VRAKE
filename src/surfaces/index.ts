@@ -22,7 +22,7 @@ function map(source:MapData,label:string,srgb=false){
 /** Metric ribbon UVs, across the road in X and station along the road in Y.
  * The parent world disposes material.map, normalMap and roughnessMap. CPU
  * recipes are cached across restarts. No material alters a physical surface. */
-function palette(yard:boolean){
+function palette(yard:boolean,hillside=false){
  const atlas=map(trackWear??=wear(),'Tidebreak • old rubber, dust, patch and sealant')
  const bake=(kind:Surface)=>{
   if(!maps.has(kind))maps.set(kind,aggregate(kind))
@@ -75,7 +75,7 @@ function palette(yard:boolean){
   if(kind==='grass'){
    const soil=macro.a.mul(.71).add(macro.g.mul(.54)).smoothstep(.53,.87)
    const turf=mix(base.rgb.mul(tone),color(0x96693f).mul(tone),soil.mul(.66))
-   m.colorNode=mix(chips,turf,margin.smoothstep(7.07,7.94))
+   m.colorNode=hillside?mix(turf.mul(color(0x9bbb71)),turf.mul(color(0xffe799)),macro.g.smoothstep(.27,.73)):mix(chips,turf,margin.smoothstep(7.07,7.94))
    m.roughnessNode=base.a
    m.normalNode=normalMap(mineral.rgb,vec2(.88))
    return m
@@ -105,8 +105,8 @@ function palette(yard:boolean){
  return material
 }
 
-export function ground({yard=false}:{yard?:boolean}={}):Record<Surface,T.MeshStandardNodeMaterial>{
- const material=palette(yard)
+export function ground({yard=false,hillside=false}:{yard?:boolean,hillside?:boolean}={}):Record<Surface,T.MeshStandardNodeMaterial>{
+ const material=palette(yard,hillside)
  return {asphalt:material('asphalt'),gravel:material('gravel'),dirt:material('dirt'),grass:material('grass'),paint:material('paint')}
 }
 

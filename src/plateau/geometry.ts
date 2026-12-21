@@ -4,7 +4,7 @@ import type {Feature,Road} from '../urban/types'
 import {alignStreets,blocks} from './geo/avenues'
 import {bake} from './geo/ribbon'
 
-export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;curb?:number}
+export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;curb?:number;rise?:[number,number]}
 export type PlateauRoad=Feature & {plantings?:{p:V;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
 type Point=[number,number]
 const length=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])

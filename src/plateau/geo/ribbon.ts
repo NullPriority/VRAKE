@@ -13,7 +13,31 @@ function quad(d:Deck,a:V,b:V,c:V,e:V){
  else d.points.push(a,b,c,c,b,e)
 }
 
+export const curbHeight=(row:Section,side:number)=>row.rise?.[side<0?0:1]??0
+function shapeCurbs(f:PlateauRoad,theme:DistrictTheme){
+ const rows=f.sections
+ // Keep every junction level. Taper the lip on both sides of an open
+ // mouth, a bridge, a crossing, a driveway or an inside corner cut.
+ for(const [i,p] of rows.entries()){
+  p.rise=[0,0]
+  if(f.type!=='main'&&f.type!=='out')continue
+  for(const k of [-1,1]){
+   // The entire lane-change apron is shared. Its approach begins
+   // well before the actual seam between the two ribbons.
+   const enter=f.id.endsWith('/blue-out')?73:12
+   const leave=f.id.endsWith('/blue-in')?74:12
+   let fade=Math.max(0,Math.min(1,(p.s-enter)/12,(rows.at(-1)!.s-p.s-leave)/12))
+   for(let j=Math.max(0,i-8);j<=Math.min(rows.length-1,i+8);j++){
+    const q=rows[j]
+    if(!(k<0?q.leftWall:q.rightWall)||q.span||q.width>24||q.median||k*(q.apex??0)>.05||
+       q.width/2-lip(q,k)<1.1)fade=Math.min(fade,Math.abs(q.s-p.s)/9)
+   }
+   p.rise[k<0?0:1]=(theme==='city'?.174:.132)*fade*fade*(3-2*fade)
+  }
+ }
+}
 export function bake(f:PlateauRoad,theme:DistrictTheme){
+ shapeCurbs(f,theme)
  const skin=theme==='city'?'asphalt':theme
  const deck=(role:Deck['role'],color:number,visualOnly=true)=>{
   const d:Deck={role,color,surface:skin,points:[],visualOnly}
@@ -85,8 +109,25 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
    const closed=side===-1?p.leftWall:p.rightWall
    const k=side*lip(p,side),l=side*lip(q,side)
    if(!closed)continue
-   quad(walk,offset(p,k,.043),offset(p,side*w,.043),offset(q,l,.043),offset(q,side*z,.043))
-   lines(rim,i,k,l,.31,0,1,.058)
+   const hp=curbHeight(p,side),hq=curbHeight(q,side)
+   const a0=hp||hq?hp+.018:.043,b0=hp||hq?hq+.018:.043
+   // Bevel across the tire, never a vertical collider. Both the rendered
+   // shoulder and the wheel contact mesh use these four profile points.
+   if(hp||hq){
+    const strip=(u:number,t:number,v:number,h:number)=>{
+     const a=offset(p,k+side*u,t*hp),b=offset(p,k+side*v,h*hp)
+     const c=offset(q,l+side*u,t*hq),d=offset(q,l+side*v,h*hq)
+     quad(road,a,b,c,d)
+     const skin=(p:V)=>({...p,y:p.y+.018})
+     quad(rim,skin(a),skin(b),skin(c),skin(d))
+    }
+    strip(0,0,.16,.65);strip(.16,.65,.36,1)
+    quad(road,offset(p,k+side*.36,hp),offset(p,side*w,hp),offset(q,l+side*.36,hq),offset(q,side*z,hq))
+    quad(walk,offset(p,k+side*.36,a0),offset(p,side*w,a0),offset(q,l+side*.36,b0),offset(q,side*z,b0))
+   }else{
+    quad(walk,offset(p,k,.043),offset(p,side*w,.043),offset(q,l,.043),offset(q,side*z,.043))
+    lines(rim,i,k,l,.31,0,1,.058)
+   }
    const apron=side*(p.apex??0)>.02||side*(q.apex??0)>.02
    if(apron){
     const a=side*p.curb!,b=side*q.curb!
@@ -110,9 +151,8 @@ export function bake(f:PlateauRoad,theme:DistrictTheme){
      const u=k+side*.65,t=l+side*.65
      const r=side*(w-2.05),s=side*(z-2.05)
      const material=(p.shop||q.shop||p.width<17)?granite:planting
-     quad(material,offset(p,u,.057),offset(p,r,.057),offset(q,t,.057),offset(q,s,.057))
-     lines(rim,i,r,s,.14,0,1,.066)
-     if(i%5===0)quad(walk,offset(p,u,.069),offset(p,r,.069),offset(q,t,.069),offset(q,s,.069))
+     quad(i%5===0?walk:material,offset(p,u,a0+.014),offset(p,r,a0+.014),offset(q,t,b0+.014),offset(q,s,b0+.014))
+     quad(rim,offset(p,r-.07,a0+.024),offset(p,r+.07,a0+.024),offset(q,s-.07,b0+.024),offset(q,s+.07,b0+.024))
     }
    }
    const over=!!(p.span||q.span)

@@ -48,7 +48,7 @@ export function createDownhill(track:Track):Environment{
  const line=track.plateau?racingPaint(root):undefined
  const peaks=skyline()
  root.add(guide.root,peaks)
- const palette=surfaces(),coast=ground(),buildings=frontageMaterial()
+ const palette=surfaces(),coast=ground({hillside:!!track.plateau}),buildings=frontageMaterial()
  configureBiome(track.theme??'city',palette,coast)
  const shared=new Set<T.Material>([...Object.values(palette),...Object.values(coast),buildings])
  const parts=new Map<number,ReturnType<typeof prepare>>()

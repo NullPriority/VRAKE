@@ -48,6 +48,7 @@ export interface Part{
  rotation:P
  color:number
  fly:boolean
+ foliage?:boolean
 }
 
 /** Same parts feed both the intact batch and impact spray. Only pieces
@@ -272,31 +273,50 @@ export function streetArt(kind:PropKind,variant=0){
    for(const s of ends)put(s*.66,.64+j*.136,-.123-j*.023,.038,.038,.02,ink)
   }
   break
- case 'tree':
-  put(0,.048,0,.85,.096,.85,metal)
-  for(const s of ends)for(let i=1;i<5;i++)put(.089*s*i,.099,0,.047,.012,.698,ink)
-  post(0,.53,0,.262,1.03,dark,true)
-  put(.028,1.559,.019,.201,1.135,.204,wood,'rod',true,.035,-.054)
-  for(let j=0;j<4;j++){
-   const a=tau*j/4+.3
-   put(.115*Math.cos(a),.203,.115*Math.sin(a),.09,.32,.105,dark,'rod',false,.63,0,-Math.PI/2-a)
-  }
-  for(let k=0;k<7;k++){
-   const a=k*tau/7,r=.61+.16*Math.cos(k*4.2),x=r*Math.cos(a),z=r*Math.sin(a)
-   const h=2.22+.30*(k%3)+.127*Math.sin(2*k),length=Math.hypot(r,h-1.55)
-   put(x*.5,(h+1.55)*.5,z*.5,.124,length,.132,k%2?wood:dark,'rod',true,Math.atan2(r,h-1.55),0,Math.PI/2-a)
-   const tint=[0x297049,0x508f35,0x6da540,0x478d42,0x42823f,0x7db632,0x5c9735][k]
-   ball(x,h+.115,z,1.019,1.07,1.029,tint)
-   ball(.78*x,h+.514,.78*z,.969,.815,.91,k%2?leaf:0x86bd36,false)
-   for(let j=0;j<5;j++){
-    const b=a+1.257*j
-    ball(x*.99+.39*Math.sin(b),h+.18+.225*Math.cos(5*b),z*.99+.39*Math.cos(b),.336,.289,.41,j%2?tint:0x80ad35,false)
+ case 'tree':{
+   // Three reusable silhouettes. Tapered forks, irregular crowns and
+   // individual clusters are baked into the same instanced street batch.
+   const tall=variant===1,bloom=variant===2
+   const bark=tall?0x665441:bloom?0x583737:0x664535
+   const colors=tall?[0x1c5144,0x346b46,0x538355,0x84a959]:
+    bloom?[0x5a4356,0xa7566a,0xdc7880,0xffb39c]:[0x255542,0x3a7642,0x679845,0x99b953]
+   const branch=(a:P,b:P,r:number,fly:boolean)=>{
+    const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2]
+    put(a[0]+x/2,a[1]+y/2,a[2]+z/2,r,Math.hypot(x,y,z)+.036,r,bark,'rod',fly,Math.atan2(Math.hypot(x,z),y),0,Math.atan2(x,z))
    }
+   put(0,.025,0,.80,.055,.80,0x504e42)
+   for(let j=-3;j<=3;j++)put(j*.107,.06,0,.042,.012,.71,ink)
+   const joint:P=[.09,1.29,.035]
+   branch([0,0,0],joint,.266,true)
+   branch(joint,[-.105,2.49,.01],.172,true)
+   for(let j=0;j<5;j++){
+    const a=j*2.4
+    branch([.3*Math.cos(a),.07,.3*Math.sin(a)],[0,.49,0],.094,false)
+   }
+   function crown(x:number,y:number,z:number,w:number,h:number,tint:number,fly=false){
+    put(x,y,z,w,h,w*.86,tint,'orb',fly,.08*Math.sin(y),x*.23,y*2)
+    parts.at(-1)!.foliage=true
+   }
+   for(let i=0;i<8;i++){
+    const angle=i*2.399+variant*.87,dx=Math.cos(angle),dz=Math.sin(angle)
+    const radius=(tall?.49:.84)*(.78+.18*Math.cos(i*4)+.19*Math.sin(i*2))
+    const x=dx*radius,z=dz*radius,h=2.27+i*(tall?.318:.16)
+    const mid:P=[x*.52,h-.49,z*.52]
+    branch(i<3?joint:[-.05,2.03,0],mid,.118-i*.005,true)
+    branch(mid,[x,h,z],.073,false)
+    const w=(tall?.76:1.18)*(.94+.12*Math.sin(i*2.17))
+    crown(x,h,z,w,tall?1.5:.93,colors[i%2],true)
+    crown(x*.91,h+.31,z*.97,w*.96,tall?1.22:.76,colors[2],false)
+    for(let j=-1;j<=1;j++){
+     const t=angle+j*1.1
+     ball(x+w*.34*Math.cos(t),h+.34+.165*Math.sin(i+j),z+w*.34*Math.sin(t),.37,.29,.46,colors[j===1?3:2],false)
+    }
+   }
+   crown(-.075,tall?4.97:3.81,.02,tall?.81:1.29,tall?1.6:.89,colors[2],true)
+   crown(.04,tall?5.28:4.05,.13,.76,.69,colors[3])
+   break
   }
-  ball(-.127,3.124,.071,1.33,1.342,1.22,0x8dc73d)
-  ball(.145,3.464,.064,.71,.686,.88,0x9dd64a,false)
-  break
- case 'news':
+  case 'news':
   put(0,.539,0,1.535,1.078,.726,teal)
   plank(0,.104,0,1.62,.186,.784,ink)
   for(const s of ends)plank(s*.739,1.449,-.246,.075,1.536,.12,ink)
@@ -371,12 +391,20 @@ export function streetArt(kind:PropKind,variant=0){
  return parts
 }
 
+const crownShape=new T.IcosahedronGeometry(.54,1)
+const leafPos=crownShape.getAttribute('position')
+for(let i=0;i<leafPos.count;i++){
+ const x=leafPos.getX(i),y=leafPos.getY(i),z=leafPos.getZ(i)
+ const k=1+.135*Math.sin(12*x+6*y)*Math.cos(9*z-4*y)+.074*Math.sin(15*z+x)
+ leafPos.setXYZ(i,x*k,y*k,z*k)
+}
+crownShape.computeVertexNormals()
 export function bake(parts:Part[],shapes:Shapes){
  const pos:number[]=[],color:number[]=[],normal:number[]=[],indices:number[]=[]
  const m=new T.Matrix4(),n=new T.Matrix3(),v=new T.Vector3(),q=new T.Quaternion()
  const tint=new T.Color(),rgb=new T.Color()
  for(const part of parts){
-  const g=shapes[part.shape],a=g.attributes,base=pos.length/3
+  const g=part.foliage?crownShape:shapes[part.shape],a=g.attributes,base=pos.length/3
   m.compose(new T.Vector3(...part.p),q.setFromEuler(new T.Euler(...part.rotation,'YXZ')),v.set(...part.size))
   n.getNormalMatrix(m)
   tint.set(part.color)
@@ -387,7 +415,7 @@ export function bake(parts:Part[],shapes:Shapes){
    normal.push(v.x,v.y,v.z)
    if(a.color)rgb.fromBufferAttribute(a.color,i)
    else rgb.copy(tint)
-   const gain=.87+.13*v.y
+   const gain=part.foliage?.84+.24*v.y+.17*a.position.getY(i):.87+.13*v.y
    color.push(rgb.r*gain,rgb.g*gain,rgb.b*gain)
   }
   if(g.index)for(const j of g.index.array)indices.push(j+base)

@@ -73,7 +73,7 @@ export class Simulation implements Physics {
   readonly air={work:0,impulse:0}
   readonly spin=new SpinStop()
   readonly trail={braking:0,reserve:0,weight:0}
-  readonly response={throttle:0,brake:0,yawWait:0}
+  readonly response={throttle:0,brake:0,yawWait:0,rearTicks:0,catchGrip:0}
   tools=inventory()
   impacts:Impact[]=[]
   loss=0
@@ -261,6 +261,23 @@ export class Simulation implements Physics {
     }
     const speed=norm(this.cell.linvel())
     if(this.track.endless)this.spin.prepare(this,a,speed)
+    // A tap locks the rear contact patches. On release, a rolling rear
+    // tire can take lateral load again. Only reserve that grip if the
+    // driver unwinds the steering or countersteers while easing off.
+    const pedal=this.response
+    const supported=this.rails[2].wheel.contact&&this.rails[3].wheel.contact&&!this.airborne
+    if(!supported||this.reverse||this.roof||this.hull||speed<6||this.spin.phase==='catch'){
+      pedal.rearTicks=pedal.catchGrip=0
+    }else if(a.handbrake){
+      pedal.rearTicks=Math.min(50,pedal.rearTicks+1)
+      pedal.catchGrip=0
+    }else{
+      if(pedal.rearTicks){
+        const held=pedal.rearTicks
+        pedal.catchGrip=Math.min(1,held/9,Math.max(0,(46-held)/18))
+        pedal.rearTicks=0
+      }else pedal.catchGrip=Math.max(0,pedal.catchGrip-1/34)
+    }
     const rescue=this.righting,localUp=rotate(invert(this.cell.rotation()),UP)
     if(rescue.cooldown>0)rescue.cooldown--
     const tipped=localUp.y<.44&&speed<7.5&&(this.hull||this.roof||this.rails.some(r=>r.wheel.contact))
@@ -440,6 +457,16 @@ export class Simulation implements Physics {
       // Rolling resistance rises with speed on soft ground. A timed
       // boost can push through, but it cannot restore lateral grip.
       tire.longitudinal-=clamp(long*190,3700)*(this.timer.kick?.2:1)
+    }
+    if(rear&&!lock&&this.response.catchGrip&&long>4&&wheel.surface!=='grass'){
+      const angle=this.rally?.slip??Math.atan2(-lateral,long)*180/Math.PI
+      const unwind=1-Math.min(1,Math.max(0,(a.steer*Math.sign(angle)-.06)/.35))
+      const reserve=this.response.catchGrip*unwind*Math.min(1,Math.abs(angle)/9)*
+        Math.max(0,1-this.response.throttle**2)*Math.max(0,1-this.response.brake*2)
+      // Change the slip stiffness and drive demand, still limited by
+      // the same contact patch. No artificial restoring yaw or pose snap.
+      tire.side*=1+.42*reserve
+      if(tire.longitudinal>0)tire.longitudinal*=1-.48*reserve
     }
     if(this.tune.tires){
       // Taller gearing trades pull for tread grip. The locked wheel and

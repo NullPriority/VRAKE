@@ -55,6 +55,7 @@ export async function game(setup:Setup){
   if(i===driverIndex)return
   driver?.dispose();driverIndex=DRIVERS[i]?i:0;driver=createDriver(driverIndex)
   sedan.root.add(driver.root);actorTime=0
+  audio.riders.mara=driverIndex===DEFAULT_DRIVER
  }
  // A warm dashboard fill lifts faces behind the tinted driver's window.
  const fill=new T.PointLight(0xffe0ac,0,1.8,1.75)
@@ -333,7 +334,7 @@ export async function game(setup:Setup){
   actorTime+=dt
   const posing=!!selector||screen==='home'||visible.hud.service?.phase==='boarding'||visible.hud.tick<133&&(!!visible.hud.endless||mode==='descent')
   fill.intensity=posing?.164:.012
-  driver?.update(actorTime,posing?'select':car.airborne?'air':screen==='result'?'victory':car.landing&&visible.hud.tick-car.landing.tick<40?'landing':'idle',car.wheels[0]?.steer??0,visible.hud.service)
+  driver?.update(actorTime,posing?'select':car.airborne?'air':screen==='result'?'victory':car.landing&&visible.hud.tick-car.landing.tick<40?'landing':'idle',car.wheels[0]?.steer??0,visible.hud.service,audio.riders.speaking,car.omega.y)
   passengers?.apply(visible)
   if(scatter){
    const h=visible.hud,index=h.stage??0,ids=h.smashed??[]

@@ -89,24 +89,29 @@ export function gardens(field:Field,root:T.Group){
     const x=origin.x+i*21+Math.sin(.02*z)*4
     if(rng()<.19||!field.free(x,z,6.8,6.1))continue
     const w=10+rng()*6,depth=5.85+rng()*5
-    const top=hilltop(field,x,z,w*.5)
+    const turn=Math.floor(rng()*4)
+    const rx=(turn%2?depth:w)/2+1.3,rz=(turn%2?w:depth)/2+1.3
+    if(!field.free(x,z,rx,rz))continue
+    const top=hilltop(field,x,z,Math.max(rx,rz))
     if(top-field.at(x,z)>4.3)continue
     const q=v(x,top-.28,z)
-    const yaw=Math.PI+Math.floor(rng()*4)*Math.PI/2
+    const yaw=Math.PI+turn*Math.PI/2
     const h=1+Math.floor(rng()*(Math.abs(i)>11?6:3))
     const length=w+1.4
     houses.block(basis(q,yaw),0,-5.5,0,length,11,depth+.9,snow?0x999fac:0x986f59,10)
     villa(houses,q,yaw,rng,w,depth,h,0,-1,snow)
-    field.claim(x,z,length/2,depth/2)
+    field.claim(x,z,rx,rz)
    }
   }
   for(let i=0;i<540;i++){
    const x=origin.x+(rng()-.5)*745,z=origin.z-start-rng()*104
-   if(!field.free(x,z,1.6))continue
+   const scale=.66+rng()*1.26
+   if(!field.free(x,z,scale*1.85))continue
+   field.claim(x,z,.35)
    const q=v(x,field.at(x,z)-.2,z)
    if(snow&&i%3===0)fir(workshop(b,q),0,0,6+rng()*8)
    else if(i%7===0&&!snow)palm(workshop(b,q),0,0,7+rng()*8)
-   else grove(green,q,rng,.66+rng()*1.26,snow)
+   else grove(green,q,rng,scale,snow)
   }
   if(snow&&band%3===0){
    const span=workshop(b,v(origin.x,origin.y-start*.13+40,origin.z-start-50),0)

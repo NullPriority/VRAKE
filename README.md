@@ -4,7 +4,7 @@ An original single-player driving game set in Tidebreak City. [Play VRAKE](https
 
 ## RWD and the red chute
 
-Mara and rear-wheel drive are the starting combination. Squeeze RT or R2 as you turn in to start a power slide. Feather the trigger while countersteering to trim the angle. On a keyboard, hold W for full power and Shift + W for 45%. Tap the handbrake to scrub speed when the entry is too fast. AWD remains selectable in Streets & car.
+Mara and rear-wheel drive are the starting combination. Squeeze RT or R2 as you turn in to start a power slide. Feather the trigger while countersteering to trim the angle. On a keyboard, hold W for full power and Shift + W for 45%. X or Space locks the rear wheels only. Tap it to rotate, then ease off power and countersteer as you release. A long pull keeps the rear sliding. Open Pause → Controls to change keyboard or controller bindings. Assigning an occupied button swaps actions. Menu navigation stays on the standard controls. AWD remains selectable in Streets & car.
 
 [Watch a brake-free drift exit](https://nullpriority.com/VRAKE/?watch=power&driver=8) · [Watch the new red service chute](https://nullpriority.com/VRAKE/?watch=service&driver=8) · [Drive seed 74 in RWD](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&seed=74&class=rwd&driver=8)
 
@@ -112,7 +112,7 @@ Try [Lowerworks practice](https://nullpriority.com/VRAKE/?mode=fare&practice=1) 
 | Steer on road, roll in air | A / D or arrows | Left stick X | Left stick X |
 | Orbit camera | Left mouse drag | Right stick | Right stick |
 | Throttle / brake | W / S | RT / LT | R2 / L2 |
-| Handbrake | Space | X | Square |
+| Handbrake | X or Space | X | Square |
 | Air pitch | Release then press W / S | Left stick | Left stick |
 | Air yaw | Q / E | LB / RB | L1 / R1 |
 | Map zoom | + / − | Tap D-pad up / down | Tap D-pad up / down |

@@ -7,7 +7,7 @@ import {Ribbon} from '../../art/world/ribbon'
 import {v} from '../../world/streets'
 import {District} from '../../scenery/mesh'
 import {shopFront} from '../../art/world/endless/blocks'
-import {lip} from '../geo/ribbon'
+import {lip,curbHeight} from '../geo/ribbon'
 import {Field,bounds} from './terrain'
 
 const ink=0x153647,cream=0xffedc5
@@ -62,12 +62,29 @@ function highway(f:PlateauRoad,b:Batch){
 export function street(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetscape){
  const deck=new Ribbon(),pad=new Ribbon(),marks=new Ribbon(),props=new Batch()
  const uv:number[]=[]
+ const garden=generator(811+f.sections.length*17+s.index)
+ // Root the blades in the actual sloping bed triangles, never the sidewalk.
+ // Batch with the opaque promenade, including the dark roots and sunlit tips.
  for(const d of f.decks){
   const target=d.role==='paving'?deck:d.role==='paint'?marks:pad
   const color=target===deck?0xffffff:d.color??0xb8ada3
   for(let i=0;i<d.points.length;i+=3){
    const p=d.points[i],q=d.points[i+1],r=d.points[i+2]
-   if(target!==deck){target.tri(p,q,r,color);continue}
+   if(target!==deck){
+      if(color!==0x767e45){target.tri(p,q,r,color);continue}
+      const tint=garden()<.5?0x728549:0x758950
+      target.tri(p,q,r,tint)
+      for(let j=0;j<6;j++){
+       const u=.08+.73*garden(),w=.08+(.82-u)*garden()
+       const x=p.x+(q.x-p.x)*u+(r.x-p.x)*w,y=p.y+(q.y-p.y)*u+(r.y-p.y)*w-.017,z=p.z+(q.z-p.z)*u+(r.z-p.z)*w
+       const height=.09+.18*garden(),tip=garden()<.2?0xdbc574:0xacc75f
+       for(let k=0;k<4;k++){
+        const a=k*1.57+garden(),dx=Math.cos(a),dz=Math.sin(a)
+        target.tri(v(x-.035*dz,y,z+.035*dx),v(x+.035*dz,y,z-.035*dx),v(x+.115*dx,y+height*(.6+.4*garden()),z+.115*dz),0x365335,0x475e2e,tip)
+       }
+      }
+      continue
+     }
    const start=deck.pos.length/3
    for(const x of [p,q,r]){
     deck.add(x,x.x,-x.z,color)
@@ -203,7 +220,7 @@ export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Stre
       any=true
      }
      // Contraction joints and curb scuppers.
-     const section=(m:Section,w:number)=>v(m.p.x+k*w*m.right.x,m.p.y+k*w*m.right.y+.074,m.p.z+k*w*m.right.z)
+     const section=(m:Section,w:number)=>v(m.p.x+k*w*m.right.x,m.p.y+k*w*m.right.y+curbHeight(m,k)+.074,m.p.z+k*w*m.right.z)
      if(j%2===0)hardware.beam(section(a,lip(a,k)+.16),section(a,a.width*.5-.12),.025,0x847564)
      if(j%7===1){
       const center=section(a,lip(a,k)+.49)

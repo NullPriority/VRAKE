@@ -24,3 +24,10 @@
 .vr-pad-toast{position:fixed;left:2%;top:42%;max-width:20vw;padding:9px 14px;z-index:4;font:bold 13px/1.4 system-ui;background:#062838ed;border-left:4px solid #ff742e;color:#fff1df;pointer-events:none}
 @media(max-width:775px){.vr-options-wrap{grid-template-columns:1fr}.vr-pads{order:-1}.vr-pad-toast{max-width:46vw}}
 @media(max-height:735px){.vr-options-wrap{font-size:13px}.vr-options-wrap :is(.vr-instructions,.vr-pads){padding:14px 20px}.vr-pads p{margin:.6em 0}.vr-live{padding:9px}}
+.vr-rebind>div{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(72px,1fr) minmax(72px,1fr);gap:5px;align-items:center;margin:4px 0}
+.vr-rebind button{color:var(--cream);border:1px solid #467080;background:#174053;border-radius:4px;font-weight:700;padding:6px 4px;min-height:32px;cursor:pointer}
+.vr-rebind button:is(.listening,:hover,:focus,.vr-hot){color:#102733;background:#ffae46}
+.vr-rebind>div span{font-size:13px}.vr-rebind small{text-align:center}.vr-bind-head{font-size:12px;color:#81dbcc}
+.vr-rebind footer{display:flex;gap:8px;margin-top:10px}.vr-rebind footer button{padding:6px 13px}
+.vr-rebind output{display:block;min-height:20px;color:#ffb35b;font-size:13px;margin-top:5px}
+.vr-instructions h3{margin:16px 0 0;color:var(--orange)}

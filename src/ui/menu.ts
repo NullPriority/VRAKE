@@ -5,7 +5,7 @@ import './menu.css'
 import {racingEnabled,setRacingEnabled} from '../plateau/racing'
 import {DRIVERS} from '../drivers/roster'
 import type {Haptics} from '../input/haptics'
-import {padConsole,calibrator,showPad} from './inputs'
+import {padConsole,calibrator,showPad,bindingPanel} from './inputs'
 import {bodyReport} from './hud'
 
 const logo=`<svg viewBox="0 0 490 95" role="img" aria-label="VRAKE" class="vr-logo">
@@ -62,8 +62,8 @@ const garage=`<div class="vr-sheet vr-garage"><section aria-labelledby="vr-setup
  <div class="vr-confirm">${simple('apply','Apply')}<button data-go="back">Cancel</button></div>
 </section></div>`
 const instructions=`<div class="vr-instructions"><h2>Controls</h2><span data-controller></span>
-<table><thead><tr><th>Action<th>Keyboard<th>Xbox<th>PlayStation</tr></thead><tbody>`+
-[['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Boost','1','A','Cross'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Hold / reset view','C','RS click','R3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
+<h3>Default layout</h3><table><thead><tr><th>Action<th>Keyboard<th>Xbox<th>PlayStation</tr></thead><tbody>`+
+[['Steer / air roll¹','A D','LS','LS'],['Drive','W','RT','R2'],['Brake / reverse','S','LT','L2'],['Handbrake','Space / X','X','Square'],['Air pitch','W S¹','LS','LS'],['Air yaw','Q E','LB RB','L1 R1'],['Boost','1','A','Cross'],['Recovery','Hold T','D-pad ↓','D-pad ↓'],['Horn','H','L3','L3'],['Hold / reset view','C','RS click','R3'],['Menu','Esc','Menu','Options']].map(row=>'<tr>'+row.map(k=>'<td>'+k+'</td>').join('')+'</tr>').join('')+
 `</tbody></table><p>¹ Center the stick or release the keys at takeoff. Steer to roll, press W or S again to pitch, and yaw with Q / E or the bumpers. Match the road angle for a clean landing.</p>
 <p>RWD · Turn in and squeeze the throttle to break rear grip. Ease off and countersteer to catch the slide. Tap the handbrake to scrub speed on tighter entries, then release and feed power back in. Use Shift + W for partial throttle.</p>
 <p>In Descent and endless Fare, clean landings, controlled drift exits and clean driving at speed charge Boost. Hold T or D-pad down after a tumble to right the car or push away from a wall at low speed.</p>
@@ -118,6 +118,17 @@ export class GameMenu{
    if(b.dataset.layout){this.pick('layout',b.dataset.layout);return}
    if(b.dataset.shift){this.pick('shift',b.dataset.shift);return}
    if(b.dataset.drive){this.chooseDrive(b.dataset.drive as Drive);return}
+   if(b.dataset.bind!==undefined){
+    const pad=b.dataset.device==='pad'
+    this.input.stopTest()
+
+    if(pad&&!this.input.mapped)this.input.bindings.note='Connect a controller and press a button first'
+    else this.input.bindings.start(Number(b.dataset.bind),pad)
+    showPad(this.root,this.input);return
+   }
+   if(b.dataset.go==='reset-layout'){this.input.stopTest();this.input.bindings.reset();showPad(this.root,this.input);return}
+   if(b.dataset.go==='cancel-layout'){this.input.bindings.cancel();showPad(this.root,this.input);return}
+   this.input.bindings.cancel()
    if(b.dataset.pad){calibrator(this.input,b.dataset.pad);return}
    const mode=b.dataset.play as Mode|undefined
    if(mode){this.calls.start(mode);return}
@@ -265,6 +276,7 @@ export class GameMenu{
    return
   }else if(this.panel==='controls'){
    this.root.innerHTML='<div class="vr-sheet"><div class="vr-options-wrap">'+instructions+padConsole+'</div></div>';this.options()
+   this.root.querySelector('.vr-instructions h2')!.insertAdjacentHTML('afterend',bindingPanel)
    if(this.phoneSetup){
     const title=this.root.querySelector('.vr-instructions h2')!
     title.insertAdjacentHTML('afterend','<div class="ph-guide"><p>Hold Gas to accelerate. Slide down on Gas to brake, then hold for reverse. Ease Gas down slightly to feather a drift. Tap Handbrake to slow the rear, or hold it to right a tipped car. Tap Boost on the ground.</p><p>Tilt or drag on the left to steer. Center on takeoff, then tilt or drag left or right to roll. Tip the top of the phone toward you or drag down to lift the nose. Slide Gas sideways in the air to yaw.</p><p>Tap the map to zoom. Use Pause → Steering to center your grip or change sensitivity.</p><button class="vr-choice" data-go="phone">Steering</button></div>')
@@ -315,4 +327,3 @@ export class GameMenu{
   set('detail',label+config+'  /  '+(this.mode==='fare'?hud.score.toLocaleString()+' banked · '+(hud.deliveries??0)+' delivered'+(loss?' · '+hud.message:''):(loss?'DNF · ':'')+time(hud.tick)+(this.mode==='descent'&&this.best!==null?' · Local best '+time(this.best):'')))
  }
 }
-

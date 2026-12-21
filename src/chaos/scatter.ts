@@ -14,12 +14,13 @@ const pads:Partial<Record<PropKind,[number,number,number]>>={
  bench:[.659,.23,.4],fruit:[.896,.356,.35],hotdog:[.51,.4,.46],sign:[.304,.29,.29],
  planter:[.43,.12,.29],news:[.612,.28,.53]
 }
-const variants=(kind:PropKind)=>kind==='hedge'||kind==='fence'||kind==='shutter'?3:1
+const variants=(kind:PropKind)=>kind==='tree'||kind==='hedge'||kind==='fence'||kind==='shutter'?3:1
 const style=(p:StreetProp)=>{
  if(variants(p.kind)===1)return p.kind
  const n=Number(p.id.slice(p.id.lastIndexOf('/')+1))
  const center=p.kind==='fence'?2:3
- const k=p.kind==='hedge'?n%3:n===center?2:n%2
+ const seed=Math.abs(Math.round(p.x*9)+Math.floor(p.z*3))
+ const k=p.kind==='tree'?(seed%9<2?2:seed%2):p.kind==='hedge'?n%3:n===center?2:n%2
  return p.kind+(k||'')
 }
 function contacts(){
@@ -85,7 +86,7 @@ export class Scatter{
   for(const kind of kinds)for(let variant=0;variant<variants(kind);variant++){
    const key=kind+(variant||'')
    const parts=streetArt(kind,variant)
-   const mesh=batch('Curb · '+key,bake(parts,this.shapes),variant?24:384)
+   const mesh=batch('Curb · '+key,bake(parts,this.shapes),variant&&kind!=='tree'?24:384)
    mesh.receiveShadow=true
    this.designs.set(key,{mesh,parts:parts.filter(p=>p.fly)})
   }
