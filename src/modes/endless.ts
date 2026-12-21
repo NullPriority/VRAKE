@@ -3,7 +3,8 @@ import {distance,direction,v} from '../world/streets'
 import {stage,commitStation,dropStation} from '../world/endless'
 import {forward,stance} from './style'
 import {Skills,skillAward} from './skills'
-import {heavyContact,jobs} from './fare'
+import {riders as riderNames} from '../dialogue/roster'
+import {heavyContact} from './fare'
 import {planService,updateService} from './service'
 import {CityLines} from '../urban/rewards'
 import {sidewalks,roads,intersection,previewBend} from '../plateau/streets'
@@ -16,7 +17,6 @@ export const shiftStart=90*HZ
 // One-based fare number. Independent of seed, skipped stages and the speed tip.
 export const shiftAward=(fare:number)=>Math.max(20,40-2*Math.max(0,fare-5))
 const meterTicks=(s:Stage)=>HZ*(s.theme==='snow'?55:s.theme==='dirt'?50:45)
-const riderNames=jobs.map(j=>j.name)
 const delta=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
 type Stage=ReturnType<typeof stage>
 type Event={tick:number;stage:number;event:string;value:number;source?:string}
@@ -96,7 +96,10 @@ export class Endless implements Rules {
       this.event('curb')
     }
   }
-  private get rider(){return this.course.index%riderNames.length}
+  private get rider(){
+    const offset=((this.track.seed??42)-42)%riderNames.length
+    return (this.course.index+offset+riderNames.length)%riderNames.length
+  }
   private get name(){return riderNames[this.rider]}
   private event(event:string,value=0,source?:string){
     this.ledger.push({tick:this.tick,stage:this.course.index,event,value,source})

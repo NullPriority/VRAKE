@@ -31,7 +31,7 @@ test('The default Mara runtime kit carries one draw, all 58 joints, all six face
  for(const side of [1,-1] as const){
   for(let tick=0;tick<=240;tick++){
    m.update(tick/120,'idle',0,{phase:'boarding',elapsed:tick,side,duration:480} as Service)
-   skin.morphTargetInfluences!.forEach((x,k)=>{peak[k]=Math.max(peak[k],x)})
+   skin.morphTargetInfluences!.slice(0,shapes.length).forEach((x,k)=>{peak[k]=Math.max(peak[k],x)})
   }
   assert.ok(skin.morphTargetInfluences!.every(v=>v===0))
  }

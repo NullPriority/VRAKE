@@ -81,7 +81,7 @@ export class Scoreboard extends DurableObject<Env>{
   // Deployment probes only accept specific shipped input logs. They use
   // isolated tables and cannot place a synthetic result on a player's grid.
   if(reference){
-   const fixtures=tape.options?.plateau?['879df8f4b01b4263010ab416818da064368523a376398b111c5f29cfce9d30cd','c97891e3888021961fde44244b76e82f60ef5d1e6d99d7af540511c01c952b5c','e8140e98fe88005c57c08c9967811c1e28fa08ee2ca05525757bcf133201b252']:tape.mode==='fare'?['fa5d8dda60317a007aaaa397202109da5b0866b73b64a64686fee69e5375c155','c04ab56405a1b7080e252434eadf3e3964757a13653158f27458e3bec4552fc3']:['bb0b054979a64762fb93432eec6d9400026ca6b278abb4dc8caa9eba5f3797e3']
+   const fixtures=tape.options?.plateau?['879df8f4b01b4263010ab416818da064368523a376398b111c5f29cfce9d30cd','c97891e3888021961fde44244b76e82f60ef5d1e6d99d7af540511c01c952b5c','4e073081f673519d95b1d22f4a2c54db8c776a3c5b0429850378fd6ff3d8bc42']:tape.mode==='fare'?['fa5d8dda60317a007aaaa397202109da5b0866b73b64a64686fee69e5375c155','c04ab56405a1b7080e252434eadf3e3964757a13653158f27458e3bec4552fc3']:['bb0b054979a64762fb93432eec6d9400026ca6b278abb4dc8caa9eba5f3797e3']
    if(!fixtures.includes(id))return {status:'wrong-fixture'}
   }
   const now=Date.now(),s=this.sql

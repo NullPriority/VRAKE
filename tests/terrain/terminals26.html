@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>VRAKE · Stop visibility</title>
+<style>body{margin:0;overflow:hidden}</style><canvas></canvas>
+<script type="module">
+import * as T from 'three/webgpu'
+import {setScene} from '../../src/render/scene'
+import {createEndlessTrack} from '../../src/world'
+import {stage} from '../../src/world/endless'
+import {createDownhill} from '../../src/art/world/endless'
+import {createEndlessWayfinding} from '../../src/trackside/endless'
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,innerWidth/innerHeight,.08,1200)
+const gfx=await setScene(scene,camera,document.querySelector('canvas'),console.error)
+const track=createEndlessTrack(0,{seed:42,plateau:true,theme:'city',drivetrain:'rwd'})
+const env=createDownhill(track),guide=createEndlessWayfinding(track)
+env.root.getObjectByName('Downhill dispatch · corridor guidance').visible=false
+scene.add(env.root,guide.root)
+gfx.track(track)
+const lens={service:0,boost:0,rush:0,yaw:0,drift:0,projection:new T.Vector2(.5,.55)}
+const s=stage(0,0,'city',42)
+window.shoot=async(type,d)=>{
+ const p=type==='pickup'?s.pickup:s.drop,car={p:{x:p.x-1,y:p.y,z:p.z+d},q:{x:0,y:0,z:0,w:1}}
+ guide.apply(car,{stage:0,stageX:0,tick:436,dwell:.13,targets:[{type,p,label:'Station'}]})
+ camera.position.set(car.p.x,p.y+4.3,car.p.z+5)
+ camera.lookAt(p.x,p.y+2.2,p.z)
+ for(let i=0;i<4;i++){gfx.draw(null,false,lens,.016);await new Promise(requestAnimationFrame)}
+}
+</script>

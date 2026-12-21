@@ -16,6 +16,8 @@ export const offset=(a:Section,x:number,rise=0)=>{
 export const edgeWidth=(p:Section,side:number)=>p.width/2+Math.max(0,side*(p.flare??0))
 export const lip=(p:Section,side:number)=>(p.curb??p.drive/2)+Math.max(0,side*(p.apex??0))
 export const walkEdge=(p:Section,side:number)=>{
+ const custom=p.edgeCurb?.[side<0?0:1]
+ if(custom!==undefined)return custom
  const margin=lip(p,side)
  return lerp(margin,20,Math.max(0,side*(p.flare??0))/12)
 }
@@ -27,26 +29,36 @@ function quad(d:Deck,a:V,b:V,c:V,e:V){
 export const curbHeight=(row:Section,side:number)=>row.rise?.[side<0?0:1]??0
 function shapeCurbs(f:PlateauRoad,theme:DistrictTheme){
  const rows=f.sections
- // Keep every junction level. Taper the lip on both sides of an open
- // mouth, a bridge, a crossing, a driveway or an inside corner cut.
- for(const [i,p] of rows.entries()){
-  p.rise=[0,0]
-  const shared=f.type==='start'||f.type==='finish'||f.type==='out'
-  if(!shared&&f.type!=='main'&&f.type!=='cross'&&!f.id.endsWith('/alley'))continue
-  for(const k of [-1,1]){
-   // The entire lane-change apron is shared. Its approach begins
-   // well before the actual seam between the two ribbons.
-   const enter=f.id.endsWith('/blue-out')?73:12
-   const leave=f.id.endsWith('/blue-in')?74:12
-   const remaining=rows.at(-1)!.s-p.s
-   let fade=shared?Math.min(1,(f.type==='start'?remaining:f.type==='finish'?p.s:12)/9):
-    Math.max(0,Math.min(1,(p.s-enter)/12,(remaining-leave)/12))
-   for(let j=Math.max(0,i-8);j<=Math.min(rows.length-1,i+8);j++){
-    const q=rows[j]
-    if(!(k<0?q.leftWall:q.rightWall)||q.span||(!shared&&q.width>24)||q.median||(!shared&&k*(q.apex??0)>.05)||
-       edgeWidth(q,k)-walkEdge(q,k)<.65)fade=Math.min(fade,Math.abs(q.s-p.s)/9)
-   }
-   p.rise[k<0?0:1]=(theme==='city'?.174:.132)*fade*fade*(3-2*fade)
+ // Walls own the interval from row i to i+1. A grade crossing must
+ // therefore be flush at BOTH ends of each open interval. Keep every
+ // other shoulder raised, including apexes, bridge spans and cuts.
+ const height=theme==='city'?.174:.132
+ const last=rows.at(-1)!.s
+ const detached=f.type==='cross'||f.id.endsWith('-spur')||!f.id.startsWith('plateau/')
+ for(const p of rows)p.rise=[0,0]
+ for(const side of [-1,1]){
+  const closed=(i:number)=>side<0?rows[i].leftWall:rows[i].rightWall
+  const slot=side<0?0:1
+  const open=rows.map((_,i)=>i>0&&!closed(i-1)||i<rows.length-1&&!closed(i))
+  let next=Infinity
+  const ahead=rows.map(()=>Infinity)
+  for(let i=rows.length-1;i>=0;i--){
+   if(open[i])next=rows[i].s
+   ahead[i]=next-rows[i].s
+  }
+  let prior=-Infinity
+  for(const [i,p] of rows.entries()){
+   if(open[i])prior=p.s
+   const room=Math.max(0,edgeWidth(p,side)-walkEdge(p,side))
+   // An isolated ramp ends flush. Matched edges carry the curb
+   // through the seam. A side road can explicitly taper a lip.
+   const end=Math.min(p.s,last-p.s)
+   const seam=p.taper===side||p.taper===2?end/15:detached?end/8:1
+   const fade=Math.min(1,seam,(p.s-prior)/6,ahead[i]/6,room/.48)
+   // A mountable bridge curb keeps the lip tactile without rejecting
+   // a tire that lands partially on the narrow receiving shoulder.
+   const level=f.kind==='jump'&&p.span?height+(.07-height)*p.span:height
+   p.rise![slot]=level*fade*fade*(3-2*fade)
   }
  }
 }
@@ -71,7 +83,7 @@ export function* bakeSteps(f:PlateauRoad,theme:DistrictTheme){
  const brick=deck('concrete',theme==='snow'?0xb4bcc0:0xaa7b62)
  const planting=deck('concrete',theme==='snow'?0xe3edfa:theme==='dirt'?0xbc935e:0x767e45)
  f.boxes=[];f.solids=[];f.lawns=[]
- const a=f.sections
+ const a=f.sections,lastStation=a.at(-1)!.s
  const lines=(d:Deck,i:number,x:number,y:number,w:number,t=0,u=1,h=.025)=>{
   const left=offset(a[i],x-w*.5,h),right=offset(a[i],x+w*.5,h)
   const end=offset(a[i+1],y-w*.5,h),outer=offset(a[i+1],y+w*.5,h)
@@ -134,23 +146,21 @@ export function* bakeSteps(f:PlateauRoad,theme:DistrictTheme){
    }
    const k=side*walkEdge(p,side),l=side*walkEdge(q,side)
    const hp=curbHeight(p,side),hq=curbHeight(q,side)
-   const a0=hp||hq?hp+.018:.043,b0=hp||hq?hq+.018:.043
+   const a0=hp+.018,b0=hq+.018
    // Bevel across the tire, never a vertical collider. Both the rendered
    // shoulder and the wheel contact mesh use these four profile points.
    if(hp||hq){
+    const pa=Math.min(1,Math.max(0,w-Math.abs(k))/.48),qa=Math.min(1,Math.max(0,z-Math.abs(l))/.48)
     const strip=(u:number,t:number,v:number,h:number)=>{
-     const a=offset(p,k+side*u,t*hp),b=offset(p,k+side*v,h*hp)
-     const c=offset(q,l+side*u,t*hq),d=offset(q,l+side*v,h*hq)
+     const a=offset(p,k+side*u*pa,t*hp),b=offset(p,k+side*v*pa,h*hp)
+     const c=offset(q,l+side*u*qa,t*hq),d=offset(q,l+side*v*qa,h*hq)
      quad(road,a,b,c,d)
      const skin=(p:V)=>({...p,y:p.y+.018})
      quad(u===0?face:cap,skin(a),skin(b),skin(c),skin(d))
     }
     strip(0,0,.16,.65);strip(.16,.65,.36,1)
-    quad(road,offset(p,k+side*.36,hp),offset(p,side*w,hp),offset(q,l+side*.36,hq),offset(q,side*z,hq))
-    quad(walk,offset(p,k+side*.36,a0),offset(p,side*w,a0),offset(q,l+side*.36,b0),offset(q,side*z,b0))
-   }else{
-    quad(walk,offset(p,k,.043),offset(p,side*w,.043),offset(q,l,.043),offset(q,side*z,.043))
-    lines(rim,i,k,l,.31,0,1,.058)
+    quad(road,offset(p,k+side*.36*pa,hp),offset(p,side*w,hp),offset(q,l+side*.36*qa,hq),offset(q,side*z,hq))
+    quad(walk,offset(p,k+side*.36*pa,a0),offset(p,side*w,a0),offset(q,l+side*.36*qa,b0),offset(q,side*z,b0))
    }
    const fork=side*(p.flare??0)>0||side*(q.flare??0)>0
    const apron=!fork&&(side*(p.apex??0)>.02||side*(q.apex??0)>.02)
@@ -163,14 +173,14 @@ export function* bakeSteps(f:PlateauRoad,theme:DistrictTheme){
    if(f.type==='cut'&&f.branch==='fast'&&p.leftWall&&p.rightWall&&p.drive<6){
     const bend=p.right.x*q.right.z-p.right.z*q.right.x
     if(bend*side>.026){
-     // Alternating red and cream apex paint. Flush with the shoulder,
-     // with no physics objects in the travel lane.
-     lines(i%2?stripe:paint,i,k+side*.22,l+side*.22,.43,0,1,.073)
+     // Follow the cap so shoulder paint never disappears below it.
+     quad(i%2?stripe:paint,offset(p,k+side*.36,hp+.025),offset(p,k+side*.79,hp+.025),
+      offset(q,l+side*.36,hq+.025),offset(q,l+side*.79,hq+.025))
     }
    }
    // A narrow planting verge absorbs the surplus width at a flare.
    // Keep the continuous public walk and both sides of a cut mouth clear.
-   if(!apron&&!fork&&f.type!=='cut'&&f.type!=='cross'){
+   if((hp||hq)&&!apron&&!fork&&f.type!=='cut'&&f.type!=='cross'){
     const free0=w-Math.abs(k),free1=z-Math.abs(l)
     if(Math.min(free0,free1)>3.5){
      const u=k+side*.65,t=l+side*.65
@@ -219,7 +229,8 @@ export function* bakeSteps(f:PlateauRoad,theme:DistrictTheme){
    if(!p.shop)f.boxes!.push({p:{...center,y:center.y+h*.5+.195},size:v(.57,.135,size.z),yaw,pitch,color:i%5?0xe6dac5:color[f.branch]})
   }
   const merge=f.id.endsWith('-spur')&&p.s>f.sections.at(-1)!.s-65
-  if(!island&&!merge&&(f.type==='main'||f.type==='cut'||f.type==='out')){
+  const forkPaint=f.junction&&(f.junction.start?p.s:lastStation-p.s)<f.junction.run
+  if(!island&&!merge&&!forkPaint&&(f.type==='main'||f.type==='cut'||f.type==='out')){
    if(Math.floor(p.s/5)%2===0)lines(stripe,i,0,0,.15)
    if((p.curb??p.drive/2)>=7.5)for(const sign of [-1,1])if(i%3===0)lines(paint,i,p.drive*sign*.25,q.drive*sign*.25,.1)
   }

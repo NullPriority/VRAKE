@@ -190,3 +190,7 @@ The driver in tests/world/drive.ts steers from observed heading, lane position a
 `node --import tsx tools/turns.ts` regenerates the handbrake demonstrations. The recording tools leave simulation authority in the game. The replay viewer accepts `?slow=1` for the ramp impact. The [impact lab](https://nullpriority.com/VRAKE/?workshop&hits) solves a fresh 1,450 kg test carriage strike for each selection and centers only the damaged vehicle in the studio. Drag the camera or use Before, After, Play and the timeline to compare results.
 
 The browser mixes seventeen ElevenLabs sound effects against speed, engine load, turbo pressure, slip, road surface and impacts. Four riders have 25 recorded responses each. Use the Audio button to mute, or choose Controls → Riders for text only. Code is [MIT licensed](LICENSE). See [art and sound attribution](ART.md), [Barlow OFL](public/Barlow-OFL.txt) and [third-party notices](public/THIRD-PARTY.txt).
+
+## Coastal links and cast
+
+Try [Ocean Drive](https://nullpriority.com/VRAKE/?watch=ocean), [Gullwing Gap](https://nullpriority.com/VRAKE/?watch=gap) or [the three-stop repair run](https://nullpriority.com/VRAKE/?watch=repair). The approach and exit share the same lane openings, beveled sidewalks and tapered dividers. Try [Kit with Poppy](https://nullpriority.com/VRAKE/?mode=fare&seed=48&driver=0) to hear another pairing. Each seed sets the first passenger in a twelve-person rotation.

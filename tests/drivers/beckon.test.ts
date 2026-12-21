@@ -9,7 +9,7 @@ import {createDriver,DRIVERS} from '../../src/drivers'
 import {beckon} from '../../src/drivers/beckon'
 decodeMara(Uint8Array.from(gunzipSync(readFileSync('public/drivers/mara.bin'))).buffer)
 const ride=(side:1|-1,elapsed:number)=>({phase:'boarding',duration:480,elapsed,side} as Service)
-test('Nine unique cue envelopes with a smooth release and no alighting gesture',()=>{
+test('Eight unique cue envelopes with a smooth release and no alighting gesture',()=>{
  const paths=DRIVERS.map((_,i)=>{
   const path=Array.from({length:481},(_,t)=>beckon(i,ride(1,t)))
   for(const [index,p] of path.entries()){
@@ -22,7 +22,7 @@ test('Nine unique cue envelopes with a smooth release and no alighting gesture',
   assert(path.some(x=>x.look>.95&&x.e>.95&&x.invite>.79))
   return path.map(p=>p.invite.toFixed(2)).join('/')
  })
- assert.equal(new Set(paths).size,9)
+ assert.equal(new Set(paths).size,8)
 })
 test('Both wrists articulate independently inside the cabin and settle back at the wheel',()=>{
  for(const [i,d] of DRIVERS.entries()){

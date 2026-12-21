@@ -1,11 +1,12 @@
 import type {EndlessStage} from '../world/endless'
 import type {DistrictTheme,V} from '../contracts'
 import type {Feature,Road} from '../urban/types'
+import {join} from './geo/junctions'
 import {alignStreets,blocks} from './geo/avenues'
 import {bakeSteps} from './geo/ribbon'
 
-export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;flare?:number;curb?:number;rise?:[number,number]}
-export type PlateauRoad=Feature & {lawns?:[V,V,V,V,boolean,boolean][];plantings?:{p:V;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
+export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;flare?:number;curb?:number;edgeCurb?:[number,number];taper?:number;rise?:[number,number]}
+export type PlateauRoad=Feature & {junction?:{start:boolean;offsets:number[];half:number;run:number};lawns?:[V,V,V,V,boolean,boolean][];plantings?:{p:V;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
 type Point=[number,number]
 const length=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t
@@ -417,9 +418,14 @@ export function* plateauSteps(index:number,x:number,theme:DistrictTheme,seed:num
    // shoulders instead of boxing the airborne car in between towers.
    section.span=smooth((d+36)/22)*(1-smooth((d-84)/24))
    section.arch=7.9*Math.max(0,1-((d-22)/41)**2)
-   // The concrete shoulders flare under the landing but leave the
-   // two-lane asphalt and its ideal line narrow.
-   section.width+=6.4*smooth((d-9)/31)*(1-smooth((d-71)/32))
+   // Carry the receiving road out with its shoulders. Keep a full
+   // sidewalk at the truss, but never put a curb on the landing line.
+   const apron=6.4*smooth((d-9)/31)*(1-smooth((d-71)/32))
+   section.width+=apron
+   if(apron>0){
+    const edge=section.drive*.5+apron*.4
+    section.edgeCurb=[edge,edge]
+   }
   }
  }
  const blueEnd=new Path(blueCenter,444).line(blueCenter,504).line(blueCenter,528).line(blueCenter,546)
@@ -561,7 +567,11 @@ export function* plateauSteps(index:number,x:number,theme:DistrictTheme,seed:num
   }
  }
  alignStreets(features,seed,index)
- for(const f of features){yield* bakeSteps(f,theme);blocks(f,seed,index)}
+ join(start,false,[redRoad,yellowRoad,blueIn],5.8,82)
+ join(blueIn,false,[blueArc,express],6,52)
+ join(blueOut,true,[blueArc,express],6,50)
+ join(plaza,true,[redRoad,yellowRoad,blueOut],5.8,67)
+ for(const f of features){yield* bakeSteps(f,theme);blocks(f,seed,index,theme)}
  const solids=features.flatMap(f=>f.solids!)
  const routes=risks.map((risk,i)=>{
   const slot=30*sides[risk]

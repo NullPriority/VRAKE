@@ -3,7 +3,7 @@ import {Builder,type P} from '../passengers/model/builder'
 import type {Service} from '../contracts'
 import {beckon} from './beckon'
 import {buildWidth,seated} from './body'
-import {portrait} from './portrait'
+import {attachHead} from '../passengers/cast/head'
 import {createMara} from './mara'
 import {DRIVERS} from './roster'
 export {DRIVERS}
@@ -35,7 +35,9 @@ export function createDriver(index:number){
  }
  joint(root,'seat',[0,0,0])
  const spine=joint(root,'chest',[0,.79,0])
- const head=joint(spine,'head',[0,.4,-.04])
+ // Pivot just below the ear, not at the eye line. This keeps a
+ // turning jaw over the neck rather than swinging the socket out.
+ const head=joint(spine,'head',[0,.326,-.025])
  const eyes=[-1,1].map(s=>joint(head,s<0?'left eye':'right eye',[s*.04,.001,-.102]))
  const mouth=joint(head,'smile',[0,-.06,-.113])
  const arms=[-1,1].map(side=>{
@@ -61,8 +63,10 @@ export function createDriver(index:number){
  })
  const b=new Builder()
  seated(b,i)
- b.joint(2,[0,1190,-40])
- portrait(b,i)
+ const skull=new T.Group()
+ skull.position.set(0,[-.071,-.065,-.073,-.055,-.054,-.065,-.069][i],-.023)
+ head.add(skull)
+ const fitted=attachHead(DRIVERS[i].id,skull)
  for(let k=0;k<b.pos.length;k++)b.pos[k]*=.001
  const geometry=b.geom()
  const material=new T.MeshStandardNodeMaterial({vertexColors:true,side:T.DoubleSide,roughness:.64})
@@ -75,14 +79,14 @@ export function createDriver(index:number){
  root.position.x=-.34
  const [tilt,nod,turn,hz,up,down,roll]=manner[i]
  let last:DriverPose|undefined,start=0
- function update(seconds:number,pose:DriverPose,steer=0,service?:Service){
+ function update(seconds:number,pose:DriverPose,steer=0,service?:Service,speech=0){
   if(last!==pose){last=pose;start=seconds}
   const t=Math.max(0,seconds-start),beat=seconds*hz*Math.PI*2+i
   const bounce=Math.sin(beat),breath=Math.sin(seconds*2.9+i)
   const show=pose==='select'&&!service,win=pose==='victory',air=pose==='air'
   // Poppy keeps time, Gus checks the dash, Dot tracks an orbit, Kip
   // leans into the wave, Velvet bows, Brick ducks a hook, Pip bobs
-  // twice, and Remo scans both horizons. Ramp in without moving hands.
+  // twice. Ramp in without moving hands.
   const accent=(win||show||air)?Math.min(1,t*4)*(win?1:air?.75:.5):0
   let pitch=0,yaw=0,bank=0
   switch(i){
@@ -150,10 +154,11 @@ export function createDriver(index:number){
    const s=k?1:-1
    g.position.set(focus,(air?.001:0)-.0012*e*invite,focus*s*.34-.00036)
   })
+  fitted.expression(blink,Math.max(speech,invite*.32,air?.29:0))
   mouth.scale.y=win?1.23+.18*bounce:air?1.37:1-.56*hit+e*(.08+.39*invite)
  }
  update(0,'idle')
  return {root,head,update,dispose(){
-  root.removeFromParent();skeleton.dispose();geometry.dispose();material.dispose()
+  fitted.dispose();root.removeFromParent();skeleton.dispose();geometry.dispose();material.dispose()
  }}
 }

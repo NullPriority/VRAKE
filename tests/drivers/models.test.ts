@@ -7,9 +7,9 @@ import {decodeMara} from '../../src/drivers/mara'
 import {readFileSync,statSync} from 'node:fs'
 
 decodeMara(Uint8Array.from(gunzipSync(readFileSync('public/drivers/mara.bin'))).buffer)
-test('nine unique driver portraits stay under the 128 KiB sheet budget',()=>{
- assert.equal(new Set(DRIVERS.map(d=>d.id)).size,9)
- assert.equal(new Set(DRIVERS.map(d=>d.name)).size,9)
+test('eight unique driver portraits stay under the 128 KiB sheet budget',()=>{
+ assert.equal(new Set(DRIVERS.map(d=>d.id)).size,8)
+ assert.equal(new Set(DRIVERS.map(d=>d.name)).size,8)
  assert.ok(DRIVERS.reduce((a,d)=>a+statSync('public/drivers/'+d.id+'.webp').size,0)<131072)
 })
 for(const [i,d] of DRIVERS.entries())test(d.name+' / Strake front left envelope',()=>{

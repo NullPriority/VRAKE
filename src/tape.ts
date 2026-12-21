@@ -2,12 +2,11 @@ import {isStockTune,normalizeTune} from './garage/build'
 import {encode,decode,FRAME_BYTES} from './codec'
 import type {Actions,Mode,Snapshot,SetupOptions} from './contracts'
 import {HZ} from './contracts'
-import {DRIVERS} from './drivers/roster'
 import {profile} from './sim/profile'
 export const ruleId='tidebreak-13.0/'+profile.id+'/'+profile.engine+'/h'+HZ+'s'+profile.substeps+'/practice-input-v1'
 // Isolate changed physics and routes without invalidating unaffected
 // AWD Descent and classic boards. Legacy tapes lacking options were AWD.
-export const courseSlot=(plateau:boolean,drive:string)=>plateau?'/plateau/foundry-25':drive==='rwd'?'/power-24':''
+export const courseSlot=(plateau:boolean,drive:string)=>plateau?'/plateau/links-26':drive==='rwd'?'/power-24':''
 export const defaultSetup:SetupOptions={seed:42,drivetrain:'awd'}
 const key=(m:Mode,endless=false,opts=defaultSetup)=>'vrake.run.'+m+(endless?'.endless.':'.')+ruleId+'/'+opts.seed+'/'+opts.drivetrain+
  (isStockTune(opts.tune)?'':'/tune/'+Object.values(normalizeTune(opts.tune)).join('.'))+
@@ -26,7 +25,7 @@ export function unpack(r:Recording){
   const o=r.options
   if(o?.plateau!==undefined&&(typeof o.plateau!=='boolean'||o.plateau&&!r.endless))throw Error('Invalid street layout')
   if(o?.tune!==undefined&&(!o.tune||(['height','roll','tires'] as const).some(k=>![-1,0,1].includes(o.tune![k]))))throw Error('Invalid suspension setup')
-  if(o?.driver!==undefined&&(!Number.isInteger(o.driver)||o.driver<0||o.driver>=DRIVERS.length)||o?.guidance!==undefined&&!['street','full'].includes(o.guidance))throw Error('Invalid presentation profile')
+  if(o?.driver!==undefined&&(!Number.isInteger(o.driver)||o.driver<0||o.driver>8)||o?.guidance!==undefined&&!['street','full'].includes(o.guidance))throw Error('Invalid presentation profile')
   if(o?.theme!==undefined&&!['city','dirt','snow'].includes(o.theme)||o?.sandbox!==undefined&&typeof o.sandbox!=='boolean')throw Error('Invalid district setup')
   if(!o||!Number.isInteger(o.seed)||o.seed<0||o.seed>999999||!['awd','rwd'].includes(o.drivetrain)||
     (o.showcase!==undefined&&(typeof o.showcase!=='boolean'||o.showcase&&r.mode!=='yard')))throw Error('Invalid drive profile')

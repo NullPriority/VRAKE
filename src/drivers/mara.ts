@@ -1,3 +1,4 @@
+import {attachHair,prepareHair} from '../passengers/cast/hairMotion'
 import * as T from 'three/webgpu'
 import type {Service} from '../contracts'
 import type {DriverPose} from './index'
@@ -37,6 +38,7 @@ export function decodeMara(data:ArrayBuffer){
  })
  for(let i=0;i<deltas;i+=5)targets[delta[i+1]].setXYZ(delta[i],delta[i+2]*.00001,delta[i+3]*.00001,delta[i+4]*.00001)
  geometry.morphAttributes.position=targets
+ prepareHair('mara',geometry,names.indexOf('head'))
  kit={header,geometry,keys}
  return header
 }
@@ -74,6 +76,7 @@ export function createMara(){
   grip.name=(s<0?'left':'right')+' wrist';grip.position.set(-s*.195,.98,.366)
   bones[names.indexOf(s>0?'handR':'handL')].add(grip)
  }
+ const releaseHair=attachHair(mesh,head)
  const stride=7*names.length+shapes.length
  const q=new T.Quaternion(),aim=new T.Quaternion(),euler=new T.Euler(),pivot=new T.Vector3(),offset=new T.Vector3()
  const reaches=names.map(n=>/^(hand|index|middle|ring|little|thumb|twist|forearm)/.test(n)&&n.endsWith('R'))
@@ -137,5 +140,5 @@ export function createMara(){
   headBone.quaternion.premultiply(aim)
  }
  update(0,'idle')
- return {root,head,update,dispose(){root.removeFromParent();skeleton.dispose();mat.dispose()}}
+ return {root,head,update,dispose(){releaseHair();root.removeFromParent();skeleton.dispose();mat.dispose()}}
 }

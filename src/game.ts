@@ -15,7 +15,10 @@ import {blueprints} from './garage/catalog'
 import {createGarage} from './garage'
 import {loadBuild,normalizeBuild,normalizeTune,isStockTune,type Build} from './garage/build'
 import {preloadMara} from './drivers/mara'
-import {DEFAULT_DRIVER} from './drivers/roster'
+import {stepHair} from './passengers/cast/hairMotion'
+import {preloadHeads} from './passengers/cast/head'
+import {drivers,riders} from './dialogue/roster'
+import {DEFAULT_DRIVER,driverSlot} from './drivers/roster'
 import {createDriver,DRIVERS} from './drivers'
 import {createDriverSelector} from './drivers/selector'
 import {sidewalks} from './plateau/streets'
@@ -40,7 +43,7 @@ export async function game(setup:Setup){
  const canvas=document.querySelector<HTMLCanvasElement>('#game')!,app=document.querySelector<HTMLElement>('#app')!
  const boot=document.querySelector<HTMLElement>('#boot')!
  const params=new URLSearchParams(location.search)
- await preloadMara()
+ await Promise.all([preloadMara(),preloadHeads([...riders.slice(0,4),...drivers.filter(d=>d!=='Mara')])])
  const requested=blueprints.find(b=>b.name.toLowerCase().replaceAll(' ','-')===params.get('look'))?.build
  let build=requested??loadBuild(),shown=build,sedan=createSedan(build)
  let garage:ReturnType<typeof createGarage>|undefined
@@ -56,7 +59,7 @@ export async function game(setup:Setup){
   if(i===driverIndex)return
   driver?.dispose();driverIndex=DRIVERS[i]?i:0;driver=createDriver(driverIndex)
   sedan.root.add(driver.root);actorTime=0
-  audio.riders.mara=driverIndex===DEFAULT_DRIVER
+  audio.riders.driver=drivers[driverIndex]
  }
  // A warm dashboard fill lifts faces behind the tinted driver's window.
  const fill=new T.PointLight(0xffe0ac,0,1.8,1.75)
@@ -191,7 +194,7 @@ export async function game(setup:Setup){
   const turn=currentSetup.guidance!==options.guidance
   currentSetup={...options,tune:normalizeTune(options.tune)}
   rebuild({...build,tune:currentSetup.tune!})
-  currentSetup.driver??=setupOptions.driver??DEFAULT_DRIVER
+  currentSetup.driver=driverSlot(currentSetup.driver??setupOptions.driver??DEFAULT_DRIVER)
   seat(currentSetup.driver)
   banked=recorded=false;imported=!!sequence;trail=new Trail()
   ui.launch?.(!home&&(endless||!sequence&&next==='descent'),next==='descent',currentSetup.driver)
@@ -338,6 +341,7 @@ export async function game(setup:Setup){
   fill.intensity=posing?.164:.012
   driver?.update(actorTime,posing?'select':car.airborne?'air':screen==='result'?'victory':car.landing&&visible.hud.tick-car.landing.tick<40?'landing':'idle',car.wheels[0]?.steer??0,visible.hud.service,audio.riders.speaking,car.omega.y)
   passengers?.apply(visible)
+  stepHair(screen==='driving'&&!panel?dt:0)
   tracePhase(1)
   if(scatter){
    const h=visible.hud,index=h.stage??0,ids=h.smashed??[]

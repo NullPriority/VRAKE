@@ -33,7 +33,7 @@ try{
   await page.waitForFunction(()=>window.vrake?.stats().ready,null,{timeout:100000,polling:100})
   const state=await page.evaluate(()=>({driver:window.vrake.stats().driver,drive:window.vrake.frame().car.drivetrain,mode:window.vrake.stats().mode}))
   report.samples.push({query,...state})
-  assert.equal(state.driver,8)
+  assert.equal(state.driver,7)
   assert.equal(state.drive,'rwd')
  }
  const shot=async(t,name)=>{

@@ -1,3 +1,4 @@
+import {terminal} from './terminal'
 import * as T from 'three/webgpu'
 import type {Car,HUD,Track} from '../contracts'
 import {height} from '../plateau/streets'
@@ -73,7 +74,9 @@ export function createEndlessWayfinding(track:Track){
  let marks:ReturnType<typeof bake>=[],alley:ReturnType<typeof bake>=[],linked=false
  root.name='Downhill dispatch · corridor guidance'
  const {group,sign}=pickup()
- root.add(group,sign.mesh)
+ const station=new T.Group()
+ const display=terminal(station,true)
+ root.add(group,sign.mesh,station)
  // Both the boarding and driving materials should be ready at launch.
  root.traverse(o=>{o.userData.prime=true})
  function apply(car:Car,hud:HUD){
@@ -115,11 +118,13 @@ export function createEndlessWayfinding(track:Track){
   }
   guide.apply(car,hud)
   const marker=hud.targets.find(g=>g.type==='pickup')
-  group.visible=!!marker
+  station.visible=group.visible=!!marker
   if(!marker){sign.mesh.visible=false;return}
   group.position.copy(marker.p)
   const d=distance(car.p,marker.p)
-  faceSign(sign.mesh,marker.p,car,3.9+.047*d,Math.min(6.7,3.67+.063*d),T.MathUtils.smoothstep(d,2.2,6.4))
+  const boarding=hud.service?.phase==='boarding'
+  faceSign(sign.mesh,marker.p,car,Math.min(12,4.1+.07*d)+.11*Math.sin(hud.tick/30),Math.min(9.8,3.81+.085*d),boarding?0:T.MathUtils.smoothstep(d,2.2,6.4)*(1-T.MathUtils.smoothstep(d,90,115)))
+  display(sign.mesh,marker.p,ground,d,hud.tick,boarding)
  }
  return {root,apply}
 }

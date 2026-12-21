@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {signal,type greetings} from './greetings'
 import type {PassengerRig} from '../model'
 import {doorFraction,doorway,handle,hinge,seat,swing,type DoorSide} from '../door'
 
@@ -43,6 +44,7 @@ export type Pose={
  look:number; nod:number; weight:number; wave:number; swing:number
  reach:number; entry:number; side:DoorSide
  blink:number; call:number; bob:number
+ cue?:typeof greetings[number];phase?:number;intensity?:number;reply?:typeof greetings[number]
 }
 export function basePose(hip:Point,yaw:number):Pose{
  return {hip,yaw,lean:.035,twist:0,tilt:0,look:0,nod:0,weight:0,wave:0,swing:0,reach:0,entry:0,side:1,blink:0,call:0,bob:0}
@@ -50,11 +52,11 @@ export function basePose(hip:Point,yaw:number):Pose{
 /** Deterministic eyelid and lip timing, sampled directly from the same clock
  * as the body. A quick close and longer release give the lids some weight. */
 export function acting(p:Pose,rider:number,seconds:number,greeting=0){
- const t=seconds+[.41,1.77,.12,2.36][rider]
+ const t=seconds+[.41,1.77,.12,2.36,.23,2.41,1.2,.33,1.46,.61,1.12,.79][rider]
  const blink=(q:number)=>ease(q,0,.059)*(1-ease(q,.075,.177))
  const phase=t%6.51
  p.blink=blink(phase-.78)+blink(phase-3.96)+(rider%2===0?blink(phase-4.219):0)
- const beat=t*[19,12,16,22][rider]
+ const beat=t*[19,12,16,22,14,12,23,19,11,13,18,16][rider]
  p.call=greeting*(.21+.79*(.5+.5*Math.sin(beat+Math.sin(.67*beat))))
 }
 export type Basis={p:Point;q:Rotation}
@@ -62,7 +64,7 @@ export const unit:Basis={p:vec(),q:turn()}
 
 export function articulate(r:PassengerRig,basis:Basis,pose:Pose,feet:Contact[]){
  const {hip,yaw,lean,twist,tilt,look,nod,weight,wave,swing:step,entry:t,side:s}=pose
- const i=r.rider
+ const i=r.rider%4
  r.expression(pose.blink,pose.call)
  r.root.position.copy(add(basis.p,basis.q,vec(hip.x,0,hip.z)))
  r.root.quaternion.copy(basis.q)
@@ -97,13 +99,34 @@ export function articulate(r:PassengerRig,basis:Basis,pose:Pose,feet:Contact[]){
   hand.rotation.set(-.085-.051*drive,-k*(.24+salute*.56),-.06*k-salute*.35*k)
   const leftHanded=s===k
   const grip=leftHanded?pose.reach:0
-  const curl=(1-salute)*(.121+.17*pose.bob+.065*k*step)
+  let curl=(1-salute)*(.121+.17*pose.bob+.065*k*step)
+  if(pose.cue){
+   const {target,weight}=signal(pose,k)
+   const mix=(x:number,y:number)=>x+(y-x)*weight
+   arm.rotation.x=mix(arm.rotation.x,target[0])
+   arm.rotation.z=mix(arm.rotation.z,k*target[1])
+   forearm.rotation.x=mix(forearm.rotation.x,target[2])
+   hand.rotation.z=mix(hand.rotation.z,k*target[3])
+   curl=mix(curl,target[4])
+  }
   r.grip?.(k as DoorSide,T.MathUtils.lerp(curl,1,grip))
   const sit=ease(t,.52,.80)
-  if(!sit&&!grip)continue
+  const aside=pose.reply&&k!==s?ease(t,.402,.474)*(1-ease(t,.514,.588)):0
+  if(!sit&&!grip&&!aside)continue
   const wrist=forward(forward(forward(torso,arm),forearm),hand)
   const lap=vec(s*.388+k*.142,.791,.426)
   const lapPitch=1.35
+  // The camera is now passing the door. Punctuate the hail with the
+  // free hand behind the open panel, without moving the planted grip.
+  if(aside&&pose.reply){
+   const [,action,,beats,attitude]=pose.reply
+   const wave=Math.sin((t-.427)*Math.PI*beats*7.4)
+   const height=action==='high'||action==='brim'?1.48:action==='watch'||action==='low'?.97:1.21
+   const accent=action==='beat'?.123:action==='beckon'?.082:.042
+   const target=vec(s*(1.25+attitude*.29),height+accent*wave,1.108+.076*wave)
+   wrist.p.lerp(target,aside)
+   wrist.q.slerp(turn(1.54+.28*wave,s*.84,s*attitude),aside)
+  }
   // Fold the free arm close against the chest before passing through the jamb.
   const fold=ease(t,.52,.61)*(1-ease(t,.696,.80))
   const pocket=add(torso.p,torso.q,vec(k*.122,k===s?.135:.206,k===s?-.23:-.217))

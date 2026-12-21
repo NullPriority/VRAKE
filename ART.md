@@ -9,3 +9,9 @@ The separately supplied visual references establish design direction. Mara’s h
 Passenger audio uses ElevenLabs v4. Jessica plays Nori, Roger plays Kei, Sarah plays Mina, and Charlie plays Sato. The four recordings under public/riders contain separately cued clips. Their lines and timing are in src/dialogue. The original character concept sheet was made with imagegen, with the runtime faces, costume geometry, skinned bodies and animation authored in TypeScript.
 
 Mara’s 32 replies use Apple from ElevenLabs v4. The single MP3 in public/mara-voice is indexed by passenger and exact cue in src/dialogue/mara.ts. Driver facial reactions follow the speech envelope.
+
+## Street cast
+
+The current 12 passengers and seven non-Mara drivers use original four-view illustrated turnarounds, local ComfyUI Hunyuan3D-2mv reconstructions, fitted color atlases, and animated heads. The separate Gaussian reconstructions served as offline quality checks. Outfits and gestures are built on the game's skeletons. No hosted Humanoit or Epic character packages are included.
+
+The current dialogue comprises 480 passenger lines and 320 driver lines. The new Eleven v4 audio files in public/speech26 are loaded on demand and indexed by src/dialogue/cuts26.json. The voices are Nori (Jessica), Kei (Roger), Mina (Sarah), Sato (Charlie), Vera (Alice), Oz (Brian), Kit (Rachel), Dex (Liam), Inez (Lily), Bo (Chris), Sasha (Matilda), Rafi (Callum), Poppy (Laura), Gus (Bill), Dot (Melanie), Kip (Will), Velvet (Bella), Brick (Adam), Pip (Odette), Mara (Apple).

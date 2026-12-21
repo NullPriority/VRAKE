@@ -1,5 +1,5 @@
 import type {PlateauRoad,Section} from '../geometry'
-import type {V} from '../../contracts'
+import type {V,DistrictTheme} from '../../contracts'
 import {offset} from './ribbon'
 const ramp=(n:number)=>{const a=Math.min(1,Math.max(0,n));return a*a*(3-2*a)}
 
@@ -71,27 +71,49 @@ export function alignStreets(roads:PlateauRoad[],seed:number,index:number){
 
 /** Mountable refuge beds run out to road level at their tips.
  * Trees remain breakaway props rather than rigid collision boxes. */
-export function blocks(f:PlateauRoad,seed:number,index:number){
+export function blocks(f:PlateauRoad,seed:number,index:number,theme:DistrictTheme='city'){
  const rows=f.sections,open=f.type==='start'
- if(open||f.type==='finish'){
+ const junction=f.junction
+ if(junction){
+  const high=theme==='city'?.174:.132
+  const split=junction.offsets.length===2
+  const progress=(p:Section)=>ramp(1-(junction.start?p.s:rows.at(-1)!.s-p.s)/junction.run)
   const contact=f.decks.find(d=>d.role==='paving'&&!d.visualOnly)!
   const paving={role:'concrete' as const,visualOnly:true,color:0xc5b89c,points:[] as V[]}
   const stripe={role:'paint' as const,visualOnly:true,color:0xffd064,points:[] as V[]}
-  for(const side of [-1,1]){
+  if(split){
+   for(let i=0;i<rows.length-1;i++){
+    const p=rows[i],q=rows[i+1],a=progress(p),b=progress(q)
+    if(Math.max(a,b)===0||Math.floor(p.s/5)%2!==0)continue
+    for(const x of junction.offsets){
+     if(a<.09&&b<.09&&x>0)continue
+     const l=offset(p,a*x-.075,.032),r=offset(p,a*x+.075,.032)
+     const u=offset(q,b*x-.075,.032),v=offset(q,b*x+.075,.032)
+     stripe.points.push(l,r,u,r,v,u)
+    }
+   }
+  }
+  for(const side of (split?[0]:[-1,1])){
    const breadth=4.6+((seed+index*7+side+3)%4)*.67
+   const lanePitch=junction.offsets[1]-junction.offsets[0]
+   const islandHalf=lanePitch*.5-junction.half
    function edge(p:Section){
+    if(split)return {x:0,w:islandHalf*ramp((progress(p)-.47)/.53),apron:0}
     const a=open?ramp((p.s-32)/73):1-ramp(p.s/67)
-    return {x:side*15*a,w:breadth*ramp((a-.56)/.36),apron:(9.2-breadth)*ramp((a-.91)/.09)}
+    return {x:side*lanePitch*.5*a,w:breadth*ramp((a-.56)/.36),apron:(islandHalf-breadth)*ramp((a-.91)/.09)}
    }
    for(let i=0;i<rows.length-1;i++){
     const p=rows[i],q=rows[i+1],a=edge(p),b=edge(q)
     if(a.w+b.w<.01)continue
     const section=(m:Section,e:ReturnType<typeof edge>,n:number,h:number)=>{
      const w=e.w+e.apron
-     const inset=Math.min(w*.4,.34)
-     return offset(m,e.x+Math.sign(n)*(w-(Math.abs(n)===1?inset:0)),h+(Math.abs(n)===1?.145*ramp(w/2):0))
+     // Copy the child curb cross-section right up to the shared edge.
+     const step=Math.abs(n),scale=Math.min(1,w/.9)
+     const inset=step===1?.36:step===2?.16:0
+     const height=step===1?1:step===2?.65:0
+     return offset(m,e.x+Math.sign(n)*(w-scale*inset),h+height*high*ramp(w/2))
     }
-    for(const [l,r] of [[-2,-1],[-1,1],[1,2]]){
+    for(const [l,r] of [[-3,-2],[-2,-1],[-1,1],[1,2],[2,3]]){
      const face=(arr:V[],h:number)=>{
       const x=section(p,a,l,h),y=section(p,a,r,h),z=section(q,b,l,h),t=section(q,b,r,h)
       if(a.w>0)arr.push(x,y,z)
@@ -100,9 +122,13 @@ export function blocks(f:PlateauRoad,seed:number,index:number){
      face(contact.points,0)
      face(l===-1?paving.points:stripe.points,.018)
     }
-    if(a.w>=4&&i%3===1){
+    if(split&&theme==='city'&&a.w>2&&b.w>2){
+     const garden=(m:Section,w:number,k:number)=>offset(m,k*(w-1.6),high+.032)
+     f.lawns!.push([garden(p,a.w,-1),garden(p,a.w,1),garden(q,b.w,-1),garden(q,b.w,1),a.w<3.5||i===0,b.w<3.5||i===rows.length-2])
+    }
+    if(!split&&a.w>=4&&i%3===1){
      f.plantings??=[]
-     f.plantings.push({p:offset(p,a.x,.163),side})
+     f.plantings.push({p:offset(p,a.x,high+.018),side})
     }
    }
   }

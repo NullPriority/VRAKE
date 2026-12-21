@@ -1,7 +1,9 @@
 import * as T from 'three/webgpu'
 import {HZ,type Snapshot,type Service,type V} from '../../contracts'
 import type {Sedan} from '../../assets'
-import {createPassenger,type PassengerRig} from '../model'
+import type {PassengerRig} from '../model'
+import {createCast} from '../cast'
+import {greet,selectGreeting} from './greetings'
 import {doorFraction,type DoorSide} from '../door'
 import {acting,articulate,basePose,doorPose,ease,overPlane,vec,alignDoor,type Basis} from './pose'
 
@@ -12,16 +14,16 @@ const home=(i:number,endless?:boolean)=>endless?1.4:-i*Math.PI/2-1.4
 const aim=(a:number)=>vec(-Math.sin(a),0,-Math.cos(a))
 function waitingPose(bay:number,tick:number,rider:number,endless?:boolean){
  const t=tick/HZ+bay*.79
- const stance=Math.sin([1.86,1.12,1.38,1.63][rider]*t+.61)
- const phase=t%[4.4,6.2,5.3,4.9][rider],yaw=home(bay,endless)
+ const stance=Math.sin([1.86,1.12,1.38,1.63][rider%4]*t+.61)
+ const phase=t%[4.4,6.2,5.3,4.9][rider%4],yaw=home(bay,endless)
  const shift=.048*stance
  const pose=basePose(vec(shift*Math.cos(yaw),.856+.003*stance,-shift*Math.sin(yaw)),yaw)
- pose.lean=[.057,-.068,-.032,.042][rider]+.014*Math.cos(3*t)
+ pose.lean=[.057,-.068,-.032,.042][rider%4]+.014*Math.cos(3*t)
  pose.weight=.059*stance
  pose.tilt=-.052*stance
  pose.twist=-.167*stance
  pose.look=.32*Math.sin(.85*t)+.11*stance
- pose.nod=[.033,.108,.068,.075][rider]+.057*Math.sin(1.68*t)
+ pose.nod=[.033,.108,.068,.075][rider%4]+.057*Math.sin(1.68*t)
  pose.wave=ease(phase,.046,.53)*(1-ease(phase,1.27,1.99))*(.94+.072*Math.sin(phase*13))
  acting(pose,rider,tick/HZ,pose.wave)
  return pose
@@ -33,7 +35,8 @@ function idle(r:PassengerRig,v:V,bay:number,tick:number,endless?:boolean){
 
 // Arc-length route, quarter-step arrival ramps and an explicit transfer of
 // support. Ankles are solved at fixed station targets, not parented to the hip.
-function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boolean){
+function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boolean,seed?:number){
+ const cue=selectGreeting(r.rider,service.bay,seed)
  const {side,phase}=service
  const leaving=phase==='alighting'
  const inverse=basis.q.clone().invert()
@@ -62,7 +65,8 @@ function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boole
   const facing=blend(blend(start,direction,ease(u,0,.25)),end,ease(u,.77,1))
   return {point,facing}
  }
- const u=clamp(leaving?1-t/.4:t/.4)
+ const time=clamp(leaving?1-t/.4:t/.4)
+ const u=time+(cue[6]-1)*Math.sin(Math.PI*time)/Math.PI
  const n=Math.max(2,Math.ceil(length/.613)+1)
  const stride=Math.min(n-.000001,n*u),beat=Math.floor(stride),progress=stride-beat
  const {point,facing}=atTime(u)
@@ -92,7 +96,7 @@ function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boole
   hip.y=Math.min(hip.y,foot.p.y+Math.sqrt(Math.max(.36,.811**2-x*x-z*z)))
  }
  const pose=basePose(hip,facing)
- pose.lean=.04+[.187,.118,.143,.162][r.rider]*weight
+ pose.lean=.04+[.187,.118,.143,.162][r.rider%4]*weight
  pose.nod=(.029+.044*Math.cos(stride*Math.PI*2-.77))*weight
  // At left heel strike the right arm leads. Keep some elbow bend on the
  // passing beat, when the arms move fastest, instead of pumping both wrists.
@@ -122,6 +126,7 @@ function walk(r:PassengerRig,basis:Basis,service:Service,t:number,endless?:boole
   pose.tilt+=idle.tilt*w
   pose.twist+=idle.twist*w
  }
+ if(!leaving)greet(pose,cue,time/.78)
  articulate(r,basis,pose,feet)
 }
 
@@ -167,12 +172,36 @@ function bootContact(scene:T.Scene){
 /** A renderer-owned pose evaluation. Service decisions, motion clock and
  * available passengers all come from the same incoming Worker snapshot. */
 export function createPassengers(scene:T.Scene,sedan:Sedan){
- const riders=[0,1,2,3].map(i=>{
-  const r=createPassenger(i)
+ const riders=new Map<number,PassengerRig>()
+ let pending:number|undefined
+ let next=-1
+ const dropPrefetch=()=>{
+  if(pending!==undefined){window.cancelIdleCallback(pending);pending=undefined}
+ }
+ // Render-only prefetch. Keep one upcoming actor warm instead of retaining
+ // twelve skinned meshes in every world, including the small practice mode.
+ function prefetch(i:number){
+  if(i===next||typeof window==='undefined'||!window.requestIdleCallback)return
+  dropPrefetch()
+  next=i
+  if(!riders.has(i))pending=window.requestIdleCallback(()=>{pending=undefined;ensure(i)})
+ }
+ function ensure(i:number){
+  const found=riders.get(i)
+  if(found)return found
+  if(riders.size>=5){
+   for(const [id,r] of riders){
+    if(r.root.visible||id===0||id===next)continue
+    riders.delete(id);r.dispose();break
+   }
+  }
+  const r=createCast(i)
+  riders.set(i,r)
   r.root.visible=false
   scene.add(r.root)
   return r
- })
+ }
+ ensure(0)
  const shadows=bootContact(scene)
  let last:DoorSide|undefined
  function shut(){
@@ -182,20 +211,21 @@ export function createPassengers(scene:T.Scene,sedan:Sedan){
  return {
   apply(frame:Snapshot){
    shadows.clear()
-   for(const r of riders)r.root.visible=false
+   for(const r of riders.values())r.root.visible=false
    const {hud,car}=frame,service=hud.service
    if(last&&last!==service?.side)shut()
    if(frame.mode!=='fare')return
    for(const person of hud.riders??[]){
-    const rig=riders[person.rider]
-    if(!rig||person.rider===service?.rider||person.rider===hud.rider)continue
+    if(person.rider===service?.rider||person.rider===hud.rider)continue
+    const rig=ensure(person.rider)
     rig.root.visible=true
     idle(rig,person.curb,person.bay,hud.tick,hud.endless)
    }
    const i=service?.rider??hud.rider
-   if(i===undefined||!riders[i])return
-   const rig=riders[i]
+   if(i===undefined)return
+   const rig=ensure(i)
    rig.root.visible=true
+   if(hud.endless)prefetch((i+1)%12)
    const basis={p:vec().copy(car.p),q:new T.Quaternion().copy(car.q)}
    const t=service?clamp(service.phase==='boarding'?service.elapsed/service.duration:1-service.elapsed/service.duration):1
    const side=service?.side??hud.riderSide??-1
@@ -203,7 +233,7 @@ export function createPassengers(scene:T.Scene,sedan:Sedan){
     last=side
     sedan.door?.(side,doorFraction(t))
     if(t<.4){
-     walk(rig,basis,service,t,hud.endless)
+     walk(rig,basis,service,t,hud.endless,hud.plateauSeed)
      shadows.update(rig,service)
      return
     }
@@ -212,6 +242,19 @@ export function createPassengers(scene:T.Scene,sedan:Sedan){
    const glance=ease(t,.545,.608)*(1-ease(t,.63,.676))
    acting(pose,rig.rider,hud.tick/HZ,glance*.85)
    pose.blink=Math.max(pose.blink,ease(t,.658,.673)*(1-ease(t,.677,.701)))
+   if(service?.phase==='boarding'){
+    const cue=selectGreeting(i,service.bay,hud.plateauSeed)
+    pose.reply=cue
+    const glance=ease(t,.425,.51)*(1-ease(t,.547,.61))
+    pose.look+=glance*cue[4]*side
+    pose.nod+=glance*(cue[1]==='watch'?-.22:.093*Math.sin((t-.44)*Math.PI*cue[3]*7.4))
+    // A brief glance to the driver after clearing the jamb. Return to the
+    // moving idle before the last frame so that seat position never jumps.
+    const settle=ease(t,.80,.87)*(1-ease(t,.92,1))
+    pose.look-=side*(.17+Math.abs(cue[4])*.35)*settle
+    pose.nod+=.065*settle*Math.sin((t-.8)*Math.PI*cue[3]*5)
+    pose.tilt+=cue[4]*.11*settle
+   }
    if(!service){
     pose.look+=.064*Math.sin(hud.tick/HZ*1.7)
     pose.tilt+=T.MathUtils.clamp(-car.omega.y*.064,-.105,.105)
@@ -221,7 +264,7 @@ export function createPassengers(scene:T.Scene,sedan:Sedan){
    if(service&&t<.745)shadows.update(rig,service)
   },
   dispose(){
-   shut()
+   shut();dropPrefetch()
    shadows.dispose()
    riders.forEach(r=>r.dispose())
   }

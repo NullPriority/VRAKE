@@ -1,6 +1,6 @@
 import {normalizeTune,isStockTune} from '../garage/build'
 import type {Snapshot,SetupOptions} from '../contracts'
-import {DRIVERS} from '../drivers/roster'
+import {DRIVERS,driverSlot} from '../drivers/roster'
 import type {RunLine,Sample} from './types'
 import {courseSlot,ruleId} from '../tape'
 
@@ -31,7 +31,7 @@ export class Trail {
  finish(s:Snapshot,o:SetupOptions,id:string,source:RunLine['source']='local',created=Date.now()):RunLine{
   if(s.mode==='yard'||s.mode==='descent'&&s.hud.status!=='finished'||s.mode==='fare'&&(!s.hud.endless||s.hud.sandbox||!s.hud.deliveries))throw Error('Complete a timed run')
   this.append(s,true)
-  const driver=o.driver??0
+  const driver=driverSlot(o.driver??0)
   return {id,...bracket(s.mode,o),driver,name:DRIVERS[driver].name,source,created,poses:this.poses,ticks:s.hud.tick,score:s.hud.score,deliveries:s.hud.deliveries??0}
  }
 }

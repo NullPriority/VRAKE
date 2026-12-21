@@ -220,13 +220,27 @@ export function promenade(s:EndlessStage,f:PlateauRoad,root:T.Group,palette:Stre
       any=true
      }
      // Contraction joints and curb scuppers.
-     const section=(m:Section,w:number)=>offset(m,k*w,curbHeight(m,k)+.074)
-     if(j%2===0)hardware.beam(section(a,lip(a,k)+.16),section(a,edgeWidth(a,k)-.12),.025,0x847564)
-     if(j%7===1){
-      const center=section(a,lip(a,k)+.49)
-      const drain=hardware.local(center,h)
-      drain.piece(0,0,0,.48,.03,1,0x504a40)
-      for(let n=-1;n<=1;n++)drain.piece(0,.022,n*.28,.42,.02,.12,0x232825)
+     const section=(m:Section,w:number)=>offset(m,k*w,curbHeight(m,k)+.022)
+     if(j%2===0&&edgeWidth(a,k)-lip(a,k)>.59)hardware.beam(section(a,lip(a,k)+.37),section(a,edgeWidth(a,k)-.12),.025,0x847564)
+     // Inlets are inlaid into the lower bevel, on the exact two
+     // triangles used by the curb face. No level box above a slope.
+     if(j%7===1&&Math.min(curbHeight(a,k),curbHeight(b,k))>.105&&
+       Math.min(edgeWidth(a,k)-lip(a,k),edgeWidth(b,k)-lip(b,k))>.49){
+      const corner=(m:Section,u:number)=>offset(m,k*(lip(m,k)+u*.16),u*.65*curbHeight(m,k)+.018)
+      const A=corner(a,0),B=corner(a,1),C=corner(b,0),D=corner(b,1)
+      const at=(u:number,t:number,depth:number)=>{
+       const m=u+t<=1?A:D,n=u+t<=1?B:C,o=u+t<=1?C:B
+       const U=u+t<=1?u:1-u,T=u+t<=1?t:1-t
+       return v(m.x+U*(n.x-m.x)+T*(o.x-m.x),m.y+U*(n.y-m.y)+T*(o.y-m.y)+depth,m.z+U*(n.z-m.z)+T*(o.z-m.z))
+      }
+      const half=Math.min(.35,.54/Math.max(1,Math.hypot(A.x-C.x,A.z-C.z)))
+      const inset=(u:number,w:number,t:number,z:number,d:number,color:number)=>{
+       const p=at(u,.5+t*half,d),q=at(w,.5+t*half,d),r=at(u,.5+z*half,d),s=at(w,.5+z*half,d)
+       sides.tri(p,q,r,color);sides.tri(q,s,r,color)
+      }
+      inset(.05,.95,-1,1,.003,0x605e53)
+      inset(.15,.86,-.94,.94,.005,0x152126)
+      for(let n=-4;n<=4;n++)inset(.13,.88,n*.203-.022,n*.203+.022,.008,0x79786b)
      }
     }
     if((!a.shop&&faces[j]!==k)||j<until[slot])continue

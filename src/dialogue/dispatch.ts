@@ -1,11 +1,14 @@
 import {HZ,type Snapshot} from '../contracts'
+import {riders,type RiderName} from './roster'
+import {passenger26} from './passenger26'
+import cuts from './cuts26.json'
 import {lines} from './lines'
 import timings from './cues.json'
 
-export type Rider=keyof typeof lines
+export type Rider=RiderName
 export type Cue=keyof typeof lines.Nori
-export const roster=Object.keys(lines) as Rider[]
-export type Quote={id:string;who:Rider;cue:Cue;text:string;start:number;seconds:number;tick:number}
+export const roster=Object.keys(lines) as (keyof typeof lines)[]
+export type Quote={bank?:string;id:string;who:Rider;cue:Cue;text:string;start:number;seconds:number;tick:number}
 const travel=(a:{x:number;z:number},b:{x:number;z:number})=>Math.hypot(a.x-b.x,a.z-b.z)
 
 /** Voice selection is strictly presentational. Never touch a physics input or random stream. */
@@ -21,12 +24,14 @@ export class PassengerDirector {
  private take=0
  reset(){this.last=-Infinity;this.air=this.slow=this.slip=this.count=0;this.previous=undefined;this.said.clear()}
  select(who:Rider,cue:Cue,tick:number,endless=false):Quote{
-  const choices=lines[who][cue],slot=who+cue
+  const original=lines[who as keyof typeof lines]
+  const choices=(!endless&&original?original:passenger26[who])[cue],slot=who+cue+(endless?'shift':'')
   const i=this.cursors.get(slot)??(this.take++%choices.length)
   this.cursors.set(slot,(i+1)%choices.length)
   const id=cue+i
-  const [start,seconds]=((timings[who] as Record<string,number[]>)[id])
-  return {who,id,cue,text:choices[i],start,seconds,tick}
+  const legacy=(timings[who as keyof typeof timings] as Record<string,number[]>|undefined)?.[id]
+  const [start,seconds]=legacy??(cuts[who] as Record<string,number[]>)[id]
+  return {who,id,cue,text:choices[i],start,seconds,tick,bank:legacy?undefined:who}
  }
  step(frame:Snapshot,blocked=false):Quote|undefined{
   if(frame.mode!=='fare')return
@@ -34,7 +39,7 @@ export class PassengerDirector {
   const old=this.previous
   this.previous=frame
   if(!old||h.status!=='driving')return
-  const who=roster[h.service?.rider??h.rider??-1]
+  const who=riders[h.service?.rider??h.rider??-1]
   if(!who)return
   const t=h.tick, gap=(t-this.last)/HZ
   if(h.service?.phase==='boarding'&&old.hud.service?.phase!=='boarding'){

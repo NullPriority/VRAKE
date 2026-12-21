@@ -1,7 +1,7 @@
 import {promptName} from './keypad'
 import type {Nav} from '../input'
 import {HZ} from '../contracts'
-import {DRIVERS} from '../drivers/roster'
+import {DRIVERS,driverSlot} from '../drivers/roster'
 import type {RunLine} from './types'
 import type {Ladder} from './runline'
 import {scores} from './records'
@@ -68,7 +68,7 @@ export function scoreBoard(opt:BoardOptions){
    el.className='board-line'
    el.innerHTML='<b></b><img alt=""><div><strong></strong><small></small></div><span></span><em></em>'
    el.querySelector('b')!.textContent=String(i+1).padStart(2,'0')
-   el.querySelector('img')!.src=import.meta.env.BASE_URL+'drivers/'+DRIVERS[line.driver].id+'.webp'
+   el.querySelector('img')!.src=import.meta.env.BASE_URL+'drivers/'+DRIVERS[driverSlot(line.driver)].id+'.webp'
    el.querySelector('strong')!.textContent=line.name+(line.source==='verified'?' #'+line.id.slice(0,4).toUpperCase():'')
    el.querySelector('small')!.textContent=(line.source==='demo'?'Demo drive':line.source==='verified'?'Verified':'On this device')+(fare?'  /  '+line.deliveries+' fares':'')
    el.querySelector('span')!.textContent=fare?clock(line.ticks):line.score.toLocaleString()+' pts'

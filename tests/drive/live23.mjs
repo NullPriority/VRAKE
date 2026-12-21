@@ -40,5 +40,5 @@ try{
  console.log(result)
  await writeFile(out+'/check.json',JSON.stringify({host,errors,result,phases:trace.names,peakFrame:trace.worst},null,2))
  assert.deepEqual(errors,[])
- assert(result.driver===8&&result.drive==='rwd'&&result.peak>12&&result.peak<24)
+ assert(result.driver===7&&result.drive==='rwd'&&result.peak>12&&result.peak<24)
 }finally{await b.close()}

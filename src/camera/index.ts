@@ -136,7 +136,7 @@ export class Chase{
   this.orbit.reset()
   this.lens.rush=this.lens.boost=this.lens.drift=this.lens.yaw=0
   this.serviceWeight.step(0,0,0,true)
-  this.lens.service=0;this.serviceStart=-1
+  this.lens.service=0;this.serviceStart=-1;this.pickup.hide()
  }
  /** A low guardrail only lifts the boom. A full-height occluder shortens it.
   * A second sweep just ahead of the player starts the response before a corner. */
@@ -180,6 +180,7 @@ export class Chase{
   camera.aspect=aspect;camera.near=.09;camera.far=1700;camera.up.set(0,1,0)
   this.q.copy(car.q)
   if(!showroom)this.orbit.step(dt,stick)
+  if(showroom||!service)this.pickup.hide()
   if(showroom){
    actor.copy(car.p)
    const mobile=aspect<1
@@ -328,8 +329,10 @@ export class Chase{
    // from behind the hinge, then clear the driver's sightline before the taxi leaves.
    const t=service?clamp(service.elapsed/Math.max(service.duration,1),0,1):0
    const pickup=service?.phase==='boarding'
-   const sweep=pickup&&service.path.length>=2&&!this.reduceMotion
-   const phase=service&&!sweep?smoothstep(t,0,pickup?.365:.222)*(1-smoothstep(t,pickup?.738:.59,.97)):0
+   const sweep=pickup&&!this.reduceMotion
+   const repair=service?.phase==="alighting"&&!!car.repaired?.length&&Math.abs((car.repairTick??-Infinity)-service.start)<4&&!this.reduceMotion
+   if(!repair)this.pickup.hide()
+   const phase=service&&!sweep&&!repair?smoothstep(t,0,pickup?.365:.222)*(1-smoothstep(t,pickup?.738:.59,.97)):0
    const framing=this.serviceWeight.step(phase,dt,35,snap)*(1-this.orbit.weight)
    lens.service=framing
    if(service){
@@ -354,23 +357,13 @@ export class Chase{
     look.lerp(target,framing)
     camera.fov+=(48-3*tuck-camera.fov)*framing
    }
-   // The passenger is already walking at the beginning of a shift.
-   // Frame the curb and sedan together before moving up to the door.
-   if(!sweep&&this.endless&&service&&pickup&&t<.47){
-    const opening=(1-smoothstep(t,.03,.47))*(1-this.orbit.weight)
-    const extent=Math.hypot(service.curb.x-car.p.x,service.curb.z-car.p.z)
-    const focus=Math.min(.52,.31+Math.max(0,extent-3)*.044)
-    const target=this.local.copy(car.p).lerp(service.curb,focus)
-    target.y=car.p.y+.98
-    const off=service.side*1.14
-    const range=Math.max(5.95,extent*.95)/Math.min(1,Math.max(.37,aspect*.89))
-    const eye=this.start.set(off,2.62,range).applyQuaternion(this.q).add(target)
-    ideal.lerp(eye,opening);look.lerp(target,opening)
-    camera.fov+=(54-camera.fov)*opening
-   }
    if(sweep){
     this.pickup.apply(car,service,t,ideal,look,camera)
-    lens.service=1-smoothstep(t,.58,.92)
+    lens.service=smoothstep(t,0,.21)*(1-smoothstep(t,.58,.92))
+   }else if(repair){
+    this.pickup.repair(car,t,ideal,look,camera)
+    lens.service=smoothstep(t,0,.21)*(1-smoothstep(t,.7,.97))
+    if(t<=0||t>=.99)this.pickup.hide()
    }
    this.orbit.apply(actor,ideal,look)
    this.obstruction(car,dt,snap)
@@ -387,6 +380,7 @@ export class Chase{
    if(portrait>.001)camera.setViewOffset(w,h,0,h*.072*portrait*(1-framing),w,h)
    camera.updateProjectionMatrix()
    camera.updateMatrixWorld()
+   if(repair)this.pickup.mark(camera,car)
    const projected=this.local.copy(car.v).normalize().multiplyScalar(150).add(actor).project(camera)
    const inside=Number.isFinite(projected.x+projected.y)&&speed>4&&angle<1.25&&!car.reverse
    lens.projection.set(this.fxX.step(inside?clamp(.5+.5*projected.x,.23,.77):.5,dt,12,snap),this.fxY.step(inside?clamp(.5+.5*projected.y,.35,.68):.5,dt,12,snap))
