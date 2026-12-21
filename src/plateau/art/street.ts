@@ -59,16 +59,29 @@ function highway(f:PlateauRoad,b:Batch){
   }
  }
 }
+// Preserve one mesh per material while yielding between triangle batches.
+const batchPoints=3600
+export function streetJobs(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetscape){
+ const pending=buildStreet(s,f,root,paint)
+ const points=f.decks.reduce((n,d)=>n+d.points.length,0)
+ return Array.from({length:Math.floor(points/batchPoints)+1},()=>()=>{pending.next()})
+}
 export function street(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetscape){
+ for(const job of streetJobs(s,f,root,paint))job()
+}
+function* buildStreet(s:EndlessStage,f:PlateauRoad,root:T.Group,paint:Streetscape){
  const deck=new Ribbon(),pad=new Ribbon(),marks=new Ribbon(),props=new Batch()
  const uv:number[]=[]
  const garden=generator(811+f.sections.length*17+s.index)
  // Root the blades in the actual sloping bed triangles, never the sidewalk.
  // Batch with the opaque promenade, including the dark roots and sunlit tips.
+ let processed=0
  for(const d of f.decks){
   const target=d.role==='paving'?deck:d.role==='paint'?marks:pad
   const color=target===deck?0xffffff:d.color??0xb8ada3
   for(let i=0;i<d.points.length;i+=3){
+   if(processed===batchPoints){processed=0;yield}
+   processed+=3
    const p=d.points[i],q=d.points[i+1],r=d.points[i+2]
    if(target!==deck){
       if(color!==0x767e45){target.tri(p,q,r,color);continue}

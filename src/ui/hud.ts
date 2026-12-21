@@ -912,7 +912,12 @@ export class DrivingHud {
     if(track.endless)canvas.height=3*chartHeight
 
   }
-  visible(show:boolean){this.root.hidden=!show}
+  visible(show:boolean,boarding=false){
+    this.root.hidden=!show&&!boarding
+    // Keep the same composited instrument layer through the pickup sweep.
+    // At one alpha step it can rasterize before the 82% camera handoff.
+    this.root.classList.toggle('vr-preflight',!show&&boarding)
+  }
   dispose(){this.root.remove()}
   private text(key:string,s:string){
     const e=this.el[key]

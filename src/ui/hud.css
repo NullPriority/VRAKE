@@ -18,6 +18,13 @@
    radial-gradient(ellipse 24% 25% at 100% 100%,#08152099,transparent),
    radial-gradient(ellipse 22% 25% at 0 100%,#0815207a,transparent)
 }
+.vr-hud.vr-preflight{opacity:.004}
+/* Prime the dial, center stack and bank symbol before their first frame
+   at speed. The service layout resumes before the HUD fades in. */
+.vr-hud.vr-preflight .vr-speed{display:block}
+.vr-hud.vr-preflight .vr-center,.vr-hud.vr-preflight .vr-flight[hidden]{display:flex}
+.vr-hud.vr-downhill{will-change:opacity}
+.vr-hud.vr-downhill:not(.vr-preflight){transition:opacity .14s linear}
 .vr-hud[data-mode=fare]::before{
  content:""; position:absolute; inset:0; z-index:-1;
  background:radial-gradient(ellipse 36% 38% at 0 0,#01161eaa,transparent),

@@ -1,3 +1,4 @@
+import {setupTrace,beginTrace,tracePhase,workerCost,reportTrace} from './dev/flame'
 import * as T from 'three/webgpu'
 import {HZ,neutral,type Actions,type Mode,type ReplyFrame,type RequestFrame,type Snapshot,type Track,type SetupOptions} from './contracts'
 import {setupFlow} from './flow'
@@ -146,6 +147,7 @@ export async function game(setup:Setup){
    // Startup time does not belong to the driver's clock or input recording.
    warmFrames=30;steady=0
   }else{
+   workerCost(data.cost)
    if(cost.length<24000)cost.push(...data.cost)
    if(mode!=='yard'||frame.hud.tick<=180*HZ)tape.append(sent,frame)
    let previous=prev
@@ -336,6 +338,7 @@ export async function game(setup:Setup){
   fill.intensity=posing?.164:.012
   driver?.update(actorTime,posing?'select':car.airborne?'air':screen==='result'?'victory':car.landing&&visible.hud.tick-car.landing.tick<40?'landing':'idle',car.wheels[0]?.steer??0,visible.hud.service,audio.riders.speaking,car.omega.y)
   passengers?.apply(visible)
+  tracePhase(1)
   if(scatter){
    const h=visible.hud,index=h.stage??0,ids=h.smashed??[]
    if(index!==district){
@@ -344,7 +347,9 @@ export async function game(setup:Setup){
    }
    scatter.update(screen==='driving'&&!panel?dt:0,car,ids,h.tick)
   }
+  tracePhase(2)
   env?.apply(visible)
+  tracePhase(3)
   shade.position.copy(car.p)
   shade.quaternion.copy(car.q)
   const supported=car.wheels.filter(w=>w.contact)
@@ -354,6 +359,7 @@ export async function game(setup:Setup){
   shade.rotateX(-Math.PI/2)
   ghost?.show(visible===frame?frame.hud.tick:motion.time,opacity,visible.hud)
   const leader=ghost?.target()
+  tracePhase(4)
   ui.draw(dt,leader?{...visible,leader,leaderName:chosen?.name,leaderScore:chosen?.score}:visible,audio.info)
  }
  function animate(now:number){
@@ -372,6 +378,7 @@ export async function game(setup:Setup){
    const caption=slow?'●   IMPACT   /   ⅓ SPEED':'●   INPUT REPLAY'
    if(replayLabel.textContent!==caption)replayLabel.textContent=caption
    const rate=slow?1/3:1,dt=Math.min(.1,elapsed)
+   beginTrace(now,screen==='driving'&&!panel&&!ui.blocked?frame.hud.tick:-1)
    const a=ui.poll(dt,frame)
    if(!ready){requestAnimationFrame(animate);return}
    if(ui.blocked){edge=neutral();accumulator=0}
@@ -390,6 +397,7 @@ export async function game(setup:Setup){
      }
     }
    }
+   tracePhase(0)
    present(dt*rate)
   }
   requestAnimationFrame(animate)
@@ -437,7 +445,9 @@ export async function game(setup:Setup){
   return {samples:values.length,p50:q(.5),p95:q(.95),p99:q(.99),max:q(1)}
  }
  // Read-only, structured-clone telemetry for repeatable smoke checks. No car write or pose injection.
+ setupTrace()
  Object.assign(window,{vrake:{
+  profile:reportTrace,
   pace:()=>({displayTick:motion.time,solvedTick:frame?.hud.tick,samples:motion.samples,held:motion.freezes}),
   frame:()=>structuredClone(frame),stats:()=>({ready,screen,mode,panel,build:shown,tuned:!isStockTune(shown.tune),driver:driverIndex,overlay:callbacks.overlay?.(),field:spectator?.info(),leader:ghost?.info(),props:scatter?.info(),version:sedan.revision,ghost:!!ghost,playback:!!playback,bestTicks:personal('descent',false,currentSetup)?.ticks??null,render:ui.info(),audio:audio.info,motion:{samples:motion.samples,held:motion.freezes,tick:motion.time},tickMs:metrics(cost),frameMs:metrics(times)}),
  }})

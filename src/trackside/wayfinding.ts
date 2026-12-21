@@ -38,10 +38,8 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
   return {arrows,flag}
  })
  let dispatch='',lines:RouteRows=[],forks:ReturnType<typeof fork>[]=[]
- function apply(car:Car,hud:HUD){
-  destination.apply(car,hud)
-  const options=(hud.routes??[]).filter(r=>r.via.length>1).slice(0,3)
-  const key=(hud.stage??0)+'|'+(hud.stageX??0)+'|'+(hud.passenger??'')+'|'+options.map(r=>r.id).join(',')
+ function prepare(index:number,x:number,options:NonNullable<HUD['routes']>,passenger=''){
+  const key=index+'|'+x+'|'+(track.plateau?'':passenger)+'|'+options.map(r=>r.id).join(',')
   if(key!==dispatch){
    dispatch=key
    const position=(risk:'safe'|'fast')=>{
@@ -60,6 +58,15 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
     ref.arrows.write(line.marks,line.route.risk)
    }
   }
+ }
+ function apply(car:Car,hud:HUD){
+  destination.apply(car,hud)
+  const options=(hud.routes??[]).filter(r=>r.via.length>1).slice(0,3)
+  if(track.plateau&&!options.length){
+   for(const r of routes)r.arrows.mesh.visible=r.flag.mesh.visible=false
+   return
+  }
+  prepare(hud.stage??0,hud.stageX??0,options,hud.passenger??'')
   for(let i=0;i<lines.length;i++){
    const {marks,route}=lines[i],{arrows,flag}=routes[i]
    const anchor=forks[i]
@@ -89,5 +96,5 @@ export function createWayfinding(track:Track,ground:Ground=streetHeight){
    faceSign(flag.mesh,hit,car,y,width,closest>anchor.s+2?0:opacityTag)
   }
  }
- return {root,apply}
+ return {root,apply,prepare}
 }

@@ -83,6 +83,7 @@ export function createEndlessWayfinding(track:Track){
    const previous=index===last+1?current:here
    current=here
    ground=(x,z)=>z>leg.pickup.z+24?previous(x,z):here(x,z)
+   if(leg.plateau)guide.prepare(index,origin,leg.routes)
    last=index;lastX=origin;linked=false
   }
   const link=hud.connector

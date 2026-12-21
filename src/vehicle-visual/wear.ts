@@ -1,4 +1,4 @@
-import {DynamicDrawUsage, type Mesh} from 'three/webgpu'
+import {type Mesh} from 'three/webgpu'
 import {smooth} from '../art/vehicles/forge'
 import type {Contacts} from './sections'
 
@@ -14,13 +14,10 @@ export function bindWear(mesh:Mesh,rest:Float32Array,weights:Float32Array,stress
  if(!lamp&&!glass&&!abrasion)return
  const colors=mesh.geometry.getAttribute('color')
  const finish=mesh.geometry.getAttribute('finish')
- if('setUsage' in colors)colors.setUsage(DynamicDrawUsage)
- if('setUsage' in finish)finish.setUsage(DynamicDrawUsage)
  const restPaint=Float32Array.from(colors.array)
  const restFinish=Float32Array.from(finish.array)
  const uv=mesh.geometry.getAttribute('uv')
  const originalUV=uv&&Float32Array.from(uv.array)
- if(uv&&'setUsage' in uv)uv.setUsage(DynamicDrawUsage)
  const wear=new Float32Array(colors.count*2)
  for(let i=0;i<colors.count;i++){
   const k=i*3

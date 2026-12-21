@@ -78,5 +78,5 @@ export function bindFinish(g:T.BufferGeometry,pivot:number[]){
   coords[2*i+1]=1.52*y-.11*z+.075*x-.87*Math.max(0,.77-Math.abs(x))*T.MathUtils.smoothstep(y,.8,1.2)
  }
  g.setAttribute('uv',new T.BufferAttribute(coords,2))
- g.setAttribute('abrasion',new T.BufferAttribute(new Float32Array(position.count),1).setUsage(T.DynamicDrawUsage))
+ g.setAttribute('abrasion',new T.BufferAttribute(new Float32Array(position.count),1))
 }

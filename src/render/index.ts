@@ -119,7 +119,8 @@ export const setup:Setup=async({scene,camera,canvas,app,callbacks})=>{
     if(replaying&&menu.state==='driving'&&!panel.open)skyCamera(camera,f)
     if(menu.state==='driving'&&!panel.open){
      launch.show(dt,f,!!phone?.blocked)
-     hud.visible(!launch.close&&!(f.hud.service?.phase==='boarding'&&f.hud.service.elapsed<f.hud.service.duration*.82))
+     const boarding=f.hud.service?.phase==='boarding'
+     hud.visible(!launch.close&&!(boarding&&f.hud.service!.elapsed<f.hud.service!.duration*.82),boarding)
      if(launch.close&&!phone?.blocked)launch.pose(camera,f,false)
      hud.update(followStreet(f),phone?.driving?phone.name:input.pad?input.family:'Keyboard',best,motor,input)
      phone?.draw(f)

@@ -5,13 +5,13 @@ import type {ground} from '../surfaces'
 import type {PlateauRoad} from './geometry'
 import {crossing} from './art/creek'
 import {Field} from './art/terrain'
-import {street,promenade} from './art/street'
+import {streetJobs,promenade} from './art/street'
 import {forks} from './art/forks'
 import {gardens} from './art/gardens'
 
 export function plateauJobs(s:EndlessStage,root:T.Group,palette:Streetscape,coast:ReturnType<typeof ground>,buildings:T.Material):Array<()=>void>{
  const field=new Field(s),roads=(s.features??[]) as PlateauRoad[]
- const jobs=roads.map(f=>()=>{field.cut(f);street(s,f,root,palette)})
+ const jobs=roads.flatMap(f=>[()=>field.cut(f),...streetJobs(s,f,root,palette)])
  const waterways=roads.filter(f=>f.sections.some(q=>q.span)).map(f=>crossing(field,f,root,palette))
  jobs.push(()=>field.grade(),()=>forks(s,root,palette))
  for(const place of waterways)if(place)jobs.push(place)

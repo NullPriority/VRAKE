@@ -105,7 +105,12 @@ export function createDownhill(track:Track):Environment{
   part.district.visible=true
  }
  const start=(track as Track&{startStage?:number}).startStage??0
- finish(mount(start,track.spawn.p.x))
+ const initial=mount(start,track.spawn.p.x)
+ finish(initial)
+ // All Plateau branches end at the same stop. Build and upload the
+ // successor during the existing hidden pipeline warm-up, before GO.
+ const firstX=initial.leg.routes[0]?.nextPickup.x
+ if(initial.leg.plateau&&firstX!==undefined)finish(mount(start+1,firstX))
  const carrier=createCarrierArt(root,track)
  const fleet=mountTraffic(root,track.solids)
  return {
@@ -116,18 +121,24 @@ export function createDownhill(track:Track):Environment{
    const active=hud.stage??start
    const along=-car.p.z-active*spacing
    peaks.position.set(car.p.x,-24+car.p.z*stageFall/spacing,car.p.z)
+   const ahead=hud.nextX??(parts.get(active)?.leg.plateau?parts.get(active)?.leg.routes[0]?.nextPickup.x:undefined)
    for(const [id,part] of parts){
-    if(id===active||id===active-1&&along<90||id===active+1&&hud.nextX!==undefined)continue
+    if(id===active||id===active-1&&along<90||id===active+1&&ahead!==undefined)continue
     discard(part.district,shared)
     parts.delete(id)
    }
    const live=mount(active,hud.stageX??track.spawn.p.x)
    if(!live.district.visible)finish(live)
-   if(hud.nextX!==undefined){
-    const next=mount(active+1,hud.nextX)
+   if(ahead!==undefined){
+    const next=mount(active+1,ahead)
     if(along>660)finish(next)
     else{
-     next.jobs.shift()?.()
+     // Amortize small batches even at low refresh rates. Never start
+     // another job if the work already used two milliseconds.
+     if(next.jobs.length){
+      const deadline=performance.now()+2
+      do{next.jobs.shift()!()}while(next.jobs.length&&performance.now()<deadline)
+     }
      next.district.visible=!next.jobs.length&&along>440
     }
    }

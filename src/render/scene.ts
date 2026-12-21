@@ -1,3 +1,4 @@
+import {tracePhase,endTrace} from '../dev/flame'
 import * as T from 'three/webgpu'
 import {pass,uniform,float,vec2,vec3,vec4,mix,luminance,screenUV,attribute,Fn,If,uv} from 'three/tsl'
 import {bloom} from 'three/addons/tsl/display/BloomNode.js'
@@ -252,6 +253,7 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
    }
   },
   draw(f:Snapshot|null,title:boolean,lens:Chase['lens'],dt:number){
+   tracePhase(5)
    const begin=performance.now()
    closeup.value=lens.service
    defocus.value=title?1:T.MathUtils.smoothstep(lens.service,.18,.9)*.87
@@ -291,7 +293,9 @@ export async function setScene(scene:T.Scene,camera:T.PerspectiveCamera,canvas:H
     sun.target.position.copy(camera.position).addScaledVector(dir,90)
     sun.position.copy(sun.target.position).add(sunDir)
    }
+   tracePhase(6)
    pipe.render();frame++
+   endTrace(renderer.info.render.drawCalls,renderer.info.render.triangles)
    cost.add(performance.now()-begin)
    if(canvas.style.visibility==='hidden')canvas.style.visibility=''
   },

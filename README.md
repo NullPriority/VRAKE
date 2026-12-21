@@ -2,9 +2,15 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. The demo is unranked. Runs save on this device. You can choose to share a verified ghost.
 
+## Frame diagnostics
+
+Press F3 during a drive for a live flame chart. The top plot covers the last 120 frames. Compare the last and worst frames underneath. The two rows of blocks show CPU phases and their parent groups. Gray is elapsed time outside the measured render callback. It may include browser work, GPU waits or display pacing. Physics runs separately and its reported cost is the sum of solved steps received since the prior frame. Press F3 again to hide the chart and clear its history.
+
+For a repeatable measurement, serve a build with Vite preview on port 8875, then run `node tools/trace23.mjs 8875 before 2550 gap`. Repeat with the new build, changing the tag to `after`. Run `node tools/flame23.mjs before after` and open `scratch/r23/flame.html` to zoom into the sampled Chrome main-thread stacks. The raw .cpuprofile files also open in Chrome DevTools. For readable function names use `npx vite build --minify=false`. Use the same resolution and avoid other workloads while profiling.
+
 ## RWD and the red chute
 
-Mara and rear-wheel drive are the starting combination. Squeeze RT or R2 as you turn in to start a power slide. Feather the trigger while countersteering to trim the angle. On a keyboard, hold W for full power and Shift + W for 45%. X or Space locks the rear wheels only. Tap it to rotate, then ease off power and countersteer as you release. A long pull keeps the rear sliding. Open Pause → Controls to change keyboard or controller bindings. Assigning an occupied button swaps actions. Menu navigation stays on the standard controls. AWD remains selectable in Streets & car.
+Mara and rear-wheel drive are the starting combination. Squeeze RT or R2 as you turn in to start a power slide. Feather the trigger while countersteering to trim the angle. On a keyboard, hold W for full power and Shift + W for 45%. X or Space locks the rear wheels only. Tap it to rotate, then ease off power and countersteer as you release. A long pull keeps the rear sliding. For a tight switchback, try entering around 35 mph. Tap the handbrake for about a fifth of a second, hold the turn, ease to partial power and catch the rear as the exit comes into view. Open Pause → Controls to change keyboard or controller bindings. Assigning an occupied button swaps actions. Menu navigation stays on the standard controls. AWD remains selectable in Streets & car.
 
 [Watch a brake-free drift exit](https://nullpriority.com/VRAKE/?watch=power&driver=8) · [Watch the new red service chute](https://nullpriority.com/VRAKE/?watch=service&driver=8) · [Drive seed 74 in RWD](https://nullpriority.com/VRAKE/?mode=fare&layout=plateau&seed=74&class=rwd&driver=8)
 

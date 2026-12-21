@@ -1,4 +1,4 @@
-import { DynamicDrawUsage, type Mesh, Vector3 } from 'three/webgpu'
+import { type Mesh, Vector3 } from 'three/webgpu'
 import { smooth } from '../art/vehicles/forge'
 import { end, side } from '../art/vehicles/spec'
 import type { Car } from '../contracts'
@@ -48,10 +48,10 @@ export function bindCrush(mesh:Mesh){
  }
  mask|=form.mask
  if(!mask)return
+ // WebGPU uploads dynamic attributes on every frame. The impact path
+ // already marks changed geometry and paint dirty using needsUpdate.
  const wear=bindWear(mesh,rest,weights,form.stress,form.rub)
  const lastWear=[0,0,0,0]
- if('setUsage' in attribute)attribute.setUsage(DynamicDrawUsage)
- if('setUsage' in normal)normal.setUsage(DynamicDrawUsage)
  return (dirty:number,active:number,shifts:Vector3[],damage:number[],sections:number[],contacts?:Contacts)=>{
   if(!(dirty&mask))return
   if(dirty&form.mask)form.update(sections,contacts)

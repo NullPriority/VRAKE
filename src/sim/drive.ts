@@ -19,7 +19,15 @@ export function powerOversteer(t:TireForce,long:number,throttle:number,steer:num
    (1-.90*counter)*(1-.78*rising(slip,15,37))*(1-rising(brake,.01,.12))
  const drive=Math.min(1,t.longitudinal/t.grip)
  const reserve=Math.sqrt(Math.max(.16,1-drive*drive))
- t.side*=1-effort*(1-reserve)
+ // Fade out 15% of the power-induced grip loss at incipient breakaway.
+ const breakaway=1-.15*rising(slip,2,5)
+ t.side*=1-breakaway*effort*(1-reserve)
+ // Feeding in partial throttle while unwinding trades drive for lateral
+ // bite sooner than flooring it. The combined tire force remains capped.
+ const unwind=1-rising(steer*Math.sign(angle),.02,.48)
+ const relief=rising(slip,14+10*rising(throttle,.65,1),36)*unwind*rising(long,5,10)
+ t.longitudinal*=1-.55*relief
+ t.side*=1+.47*relief
 }
 
 type Pedals=Pick<Actions,'throttle'|'brake'>

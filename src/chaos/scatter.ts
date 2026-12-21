@@ -36,7 +36,6 @@ function contacts(){
  const material=new T.MeshBasicNodeMaterial({map:stamp,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
  const m=new T.InstancedMesh(new T.PlaneGeometry(),material,2048)
  m.frustumCulled=false;m.name='Street shade';m.count=0;m.visible=false
- m.instanceMatrix.setUsage(T.DynamicDrawUsage)
  return m
 }
 const up=new T.Vector3(0,1,0)
@@ -78,7 +77,6 @@ export class Scatter{
   const batch=(name:string,geo:T.BufferGeometry,max:number)=>{
    const m=new T.InstancedMesh(geo,this.material,max)
    m.name=name;m.frustumCulled=false;m.count=0;m.visible=false
-   m.instanceMatrix.setUsage(T.DynamicDrawUsage)
    parent.add(m)
    return m
   }
@@ -94,7 +92,7 @@ export class Scatter{
    const geo=this.shapes[shape]
    if(!geo.attributes.color)geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(geo.attributes.position.count*3).fill(1),3))
    const mesh=batch('Scatter · '+shape,geo,capacity)
-   mesh.setColorAt(0,this.tint);mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
+   mesh.setColorAt(0,this.tint)
    // Instance color requires its own WebGPU pipeline, unlike intact props.
    // Compile it on the hidden loading frame before the first contact.
    mesh.userData.prime=true
@@ -148,6 +146,7 @@ export class Scatter{
    this.visible++
   }
   this.shade.visible=this.shade.count>0
+  // Attribute version changes only when the visible set changes.
   this.shade.instanceMatrix.needsUpdate=true
   for(const {mesh} of this.designs.values()){
    mesh.visible=mesh.count>0
