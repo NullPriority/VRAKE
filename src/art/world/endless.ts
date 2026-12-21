@@ -5,7 +5,11 @@ import {createCarrierArt} from '../../urban/carrierArt'
 import {plateauJobs} from '../../plateau/art'
 import {boroughJobs} from '../../urban/boroughs'
 import {streets,underneath} from '../../urban/render'
-import {stage,spacing,stageFall} from '../../world/endless'
+import {unpackArt,type ParcelMesh} from '../../plateau/art/transfer'
+import {finish as facadePaint} from '../../scenery/mesh'
+import {panels} from '../../urban/art/painting'
+import {forks} from '../../plateau/art/forks'
+import {stage,spacing,stageFall,warmStage} from '../../world/endless'
 import {point} from '../../world/streets'
 import {racingPaint} from '../../plateau/racingArt'
 import {createEndlessWayfinding} from '../../trackside/endless'
@@ -29,6 +33,7 @@ function discard(group:T.Group,keep:Set<T.Material>){
  group.removeFromParent()
  group.traverse(m=>{
   if(!(m instanceof T.Mesh))return
+  if(m instanceof T.InstancedMesh)m.dispose()
   if(!seen.has(m.geometry)){m.geometry.dispose();seen.add(m.geometry)}
   for(const paint of Array.isArray(m.material)?m.material:[m.material]){
    if(keep.has(paint)||seen.has(paint))continue
@@ -52,13 +57,34 @@ export function createDownhill(track:Track):Environment{
  configureBiome(track.theme??'city',palette,coast)
  const shared=new Set<T.Material>([...Object.values(palette),...Object.values(coast),buildings])
  const parts=new Map<number,ReturnType<typeof prepare>>()
- function prepare(id:number,x:number){
+ type Pending={id:number;x:number;work:ReturnType<typeof warmStage>;ready:boolean;done:boolean;failed:boolean;items:ParcelMesh[]}
+ let build:Worker|undefined,nextArt:Pending|undefined,disabled=false
+ let slots:Record<string,T.Material>|undefined
+ function request(id:number,x:number){
+  const pending:Pending={id,x,work:warmStage(id,x,track.theme,track.seed),ready:false,done:false,failed:false,items:[]}
+  nextArt=pending
+  try{
+   if(!build){
+    build=new Worker(new URL('../../plateau/art/district.worker.ts',import.meta.url),{type:'module',name:'vrake-streets'})
+    build.onmessage=({data})=>{
+     if(!nextArt||nextArt.id!==data.id||nextArt.x!==data.x)return
+     if(data.item)nextArt.items.push(data.item)
+     if(data.done)nextArt.done=true
+     if(data.error){nextArt.failed=true;disabled=true;console.warn('Using local street builder',data.error)}
+    }
+    build.onerror=()=>{disabled=true;if(nextArt)nextArt.failed=true}
+   }
+   build.postMessage({id,x,theme:track.theme??'city',seed:track.seed??42})
+  }catch{disabled=true;pending.failed=true}
+  return pending
+ }
+ function prepare(id:number,x:number,streamed=false){
   const leg=stage(id,x,track.theme,track.plateau?track.seed:undefined),district=new T.Group()
   district.name='District '+id+' · '+leg.title
   if(id===0)harbor(leg,district,palette)
   district.userData.stage=id
   district.userData.stageX=x
-  const jobs=leg.plateau?plateauJobs(leg,district,palette,coast,buildings):[
+  const jobs=streamed?[()=>forks(leg,district,palette)]:leg.plateau?plateauJobs(leg,district,palette,coast,buildings):[
    ()=>streets(leg,district,palette),
    ...boroughJobs(leg,district),
    ()=>signs(leg,district,palette.fixtures),
@@ -84,7 +110,7 @@ export function createDownhill(track:Track):Environment{
  }
  // A successor's origin is the committed branch's next stop. Geometry is
  // prepared in bounded sections during the ride, never on a guessed fork.
- function mount(id:number,x:number){
+ function mount(id:number,x:number,streamed=false){
   let part=parts.get(id)
   if(part&&part.x!==x){
    discard(part.district,shared)
@@ -92,7 +118,7 @@ export function createDownhill(track:Track):Environment{
    part=undefined
   }
   if(!part){
-   part=prepare(id,x)
+   part=prepare(id,x,streamed)
    part.district.visible=false
    root.add(part.district)
    parts.set(id,part)
@@ -111,6 +137,38 @@ export function createDownhill(track:Track):Environment{
  // successor during the existing hidden pipeline warm-up, before GO.
  const firstX=initial.leg.routes[0]?.nextPickup.x
  if(initial.leg.plateau&&firstX!==undefined)finish(mount(start+1,firstX))
+ // Assemble one transferred group at a time. A missed deadline or a
+ // blocked worker falls back to the same synchronous builder.
+ function streamNext(id:number,x:number,along:number){
+  const existing=parts.get(id)
+  if(nextArt&&(nextArt.id!==id||nextArt.x!==x)){
+   build?.terminate();build=undefined;nextArt=undefined
+  }
+  if(!track.plateau||typeof Worker==='undefined'||(!nextArt&&(existing?.x===x||disabled)))return mount(id,x)
+  const p=nextArt?.id===id&&nextArt.x===x?nextArt:request(id,x)
+  if(p.failed||along>600&&!p.done){
+   nextArt=undefined
+   if(existing){discard(existing.district,shared);parts.delete(id)}
+   return mount(id,x)
+  }
+  if(!p.ready){
+   p.ready=!!p.work.next().done
+   if(!p.ready&&along<510)return
+   if(!p.ready){while(!p.work.next().done){}p.ready=true}
+  }
+  const part=mount(id,x,true)
+  if(!slots){
+   const walls=facadePaint(),garden=new T.MeshStandardNodeMaterial({map:panels(),vertexColors:true,side:T.DoubleSide,roughness:.76,metalness:.072})
+   shared.add(walls);shared.add(garden)
+   slots={...palette,grass:coast.grass,buildings,walls,garden}
+  }
+  if(part.jobs.length)part.jobs.shift()!()
+  if(p.items.length){
+   const deadline=performance.now()+1.25
+   do{part.district.add(unpackArt(p.items.shift()!,slots))}while(p.items.length&&(along>570||performance.now()<deadline))
+  }
+  if(p.done&&!p.items.length){nextArt=undefined;return part}
+ }
  const carrier=createCarrierArt(root,track)
  const fleet=mountTraffic(root,track.solids)
  return {
@@ -127,12 +185,21 @@ export function createDownhill(track:Track):Environment{
     discard(part.district,shared)
     parts.delete(id)
    }
-   const live=mount(active,hud.stageX??track.spawn.p.x)
+   let live=mount(active,hud.stageX??track.spawn.p.x)
+   if(nextArt&&nextArt.id===active){
+    // A teleport, spectator seek or slow machine can skip the deadline.
+    // Never expose a partial district or a second overlapping copy.
+    if(!nextArt.ready||!nextArt.done||nextArt.items.length){
+     discard(live.district,shared);parts.delete(active)
+     live=mount(active,hud.stageX??track.spawn.p.x)
+    }
+    nextArt=undefined
+   }
    if(!live.district.visible)finish(live)
    if(ahead!==undefined){
-    const next=mount(active+1,ahead)
-    if(along>660)finish(next)
-    else{
+    const next=streamNext(active+1,ahead,along)
+    if(next&&along>660)finish(next)
+    else if(next){
      // Amortize small batches even at low refresh rates. Never start
      // another job if the work already used two milliseconds.
      if(next.jobs.length){
@@ -163,10 +230,12 @@ export function createDownhill(track:Track):Environment{
    }
   },
   dispose(){
+   build?.terminate();nextArt=undefined
    carrier.dispose();fleet.dispose()
    discard(root,shared)
    const maps=new Set<T.Texture>()
-   for(const m of [...Object.values(palette),...Object.values(coast),buildings]){
+   for(const paint of shared){
+    const m=paint as T.MeshStandardNodeMaterial
     for(const t of [m.map,m.normalMap,m.roughnessMap,m.bumpMap])if(t)maps.add(t)
     m.dispose()
    }

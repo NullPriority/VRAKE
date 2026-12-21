@@ -39,11 +39,14 @@ test('Fare orders by banked points, Descent by finish time, and other seed, clas
   assert.equal(fast.poses.at(-1)![0],73)
  }
 })
-test('Shared submission only accepts the pinned grid and throws away client points, timestamps, names, poses and extra settings',()=>{
+test('Shared submission only accepts the pinned grid and throws away client points, timestamps, poses and extra settings',()=>{
  const key=grid('fare','city','awd')
  const body={mode:'fare',theme:'city',seed:42,drive:'awd',driver:0,ticks:2400,rules:ruleId,inputs:Buffer.alloc(2400*11).toString('base64'),score:99999,poses:[[1]],sandbox:true}
  const tape=challenge(body,key)
  assert.equal(challenge({...body,driver:8},key).options?.driver,8)
+ assert.equal(tape.alias,undefined)
+ assert.equal(challenge({...body,alias:'   Jack   O-2_   '},key).alias,'Jack O-2_')
+ for(const alias of ['','  ','--_','🚗','<b>','bad\nname',null,2,['Max'],'a'.repeat(17)])assert.throws(()=>challenge({...body,alias},key))
  assert.equal(tape.score,0)
  assert.equal(tape.poses.length,0)
  assert.equal(tape.options?.sandbox,undefined)

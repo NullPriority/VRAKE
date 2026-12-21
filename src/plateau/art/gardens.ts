@@ -23,6 +23,7 @@ export function gardens(field:Field,root:T.Group){
  const {leg}=field,origin=leg.pickup,snow=leg.theme==='snow'
  const walls=typeof document==='undefined'?new T.MeshStandardNodeMaterial({vertexColors:true}):finish()
  const paint=new T.MeshStandardNodeMaterial({map:panels(),vertexColors:true,side:T.DoubleSide,roughness:.76,metalness:.072})
+ walls.userData.slot='walls';paint.userData.slot='garden'
  const rng=generator(leg.index*17713+Math.trunc(leg.drop.x*673)+723802)
  const landmark=(role:Use,x:number,z:number)=>{
   const radius=role==='freight'?24:role==='wheel'?15:role==='clock'?14:19

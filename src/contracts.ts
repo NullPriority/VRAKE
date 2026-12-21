@@ -24,6 +24,7 @@ export type Drift = {perfect?:boolean;slip:number;active:boolean;chain:number;bo
 export type Car = POSE & Partial<SetupOptions> & {spinStop?:{phase:'turn'|'release'|'catch'|'stopped';degrees:number;entry:number;tick:number};carrier?:POSE;v:V;omega:V;speed:number;airborne:boolean;roof:boolean;wheels:Wheel[]; damage:number[]; severity:number; wreck:boolean; tools:Record<Tool,boolean>; reverse:boolean; impacts:Impact[]; broken:string[];blocked?:{id:string; normal:V}; rebound?:Rebound;hull?:boolean;rails?:{center:V;rest:number;compression:number}[];detached?:DetachedWheel[];flowBoost?:{kind:'landing'|'drift'|'boost';strength:number};boostCharge?:number;drift?:Drift; sections?:number[]; dents?:Dent[]; repaired?:number[]; repairTick?:number; recovery?:number;landing?:{grade:string;tick:number;angle:number};airAim?:{pitch:number;bank:number}}
 export interface Physics {
  repair?():void
+ primeStatic?(s:Solid):void
  stream?(removeIds:string[],add:Solid[]):void
  snapshot?():Uint8Array
  traffic?():Solid[]

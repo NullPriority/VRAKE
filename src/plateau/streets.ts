@@ -4,7 +4,7 @@ import type {Car,V,HUD} from '../contracts'
 import type {StreetProp} from '../chaos/layout'
 import {closest} from '../urban/clearance'
 import {stance} from '../modes/style'
-import {offset,lip,curbHeight} from './geo/ribbon'
+import {offset,walkEdge,curbHeight} from './geo/ribbon'
 import {distance} from '../world/streets'
 
 export const roads=(s:EndlessStage)=>s.features as PlateauRoad[]
@@ -38,7 +38,7 @@ export function sidewalks(s:EndlessStage){
     const tall=kind==='tree'||cart,clearance=tall?1.48:kind==='bench'||kind==='planter'?.82:.45
     const rows=f.sections.slice(i-1,i+2)
     if(rows.some(q=>q.median||q.span||q.gap||q.width>34))continue
-    const inner=Math.max(...rows.map(q=>lip(q,side)))+clearance+.38
+    const inner=Math.max(...rows.map(q=>walkEdge(q,side)))+clearance+.38
     const outer=Math.min(...rows.map(q=>q.width*.5))-clearance-(a.shop?.76:.30)
     if(outer<inner)continue
     const lateral=side*Math.max(inner,Math.min(outer,a.drive/2+1.35))

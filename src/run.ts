@@ -1,4 +1,4 @@
-import {neutral,type Mode,type Track,type Actions,type Snapshot,type Physics,type Rules,type SetupOptions} from './contracts'
+import {neutral,type Mode,type Track,type Actions,type Solid,type Snapshot,type Physics,type Rules,type SetupOptions} from './contracts'
 import {flowStage,flowTargets,setupFlow} from './flow'
 import {createYard,yardRules} from './yard'
 import {createTrack,createRules,createEndlessTrack} from './world'
@@ -20,6 +20,8 @@ export class Run {
  frame:Snapshot
  private previous?:{index:number;x:number}
  private flowEpoch=0
+ private future?:Solid[]
+ private nextDeck=0
  constructor(readonly track:Track, readonly sim:Physics, readonly rules:Rules){
   this.frame={mode:track.mode,car:sim.read(),hud:rules.initial(),traffic:sim.traffic?.()??rules.traffic(0)}
  }
@@ -31,6 +33,22 @@ export class Run {
  step(a:Actions){
   const {car,hud,mode}=this.frame
   if(hud.status!=='driving') return this.frame
+  if(this.track.plateau&&this.track.endless&&hud.service?.phase==='alighting'&&this.sim.primeStatic){
+   if(!this.future){
+    const i=hud.stage??0,seed=this.track.seed??42
+    const x=stage(i,hud.stageX,this.track.theme,seed).routes[0].nextPickup.x
+    this.future=stage(i+1,x,this.track.theme,seed).solids.slice().sort((a,b)=>Number(!!b.points)-Number(!!a.points))
+    this.nextDeck=0
+   }
+   // Stop at one mesh or a small run of lightweight boxes, independent
+   // of wall clock. Local physics and server validation use identical order.
+   for(let n=0;n<18&&this.nextDeck<this.future.length;n++){
+    const s=this.future[this.nextDeck]
+    if(s.points&&hud.service.elapsed%4!==0)break
+    this.sim.primeStatic(s);this.nextDeck++
+    if(s.points)break
+   }
+  }
   const pre=this.rules.before?.(car,a,this.frame.traffic)
   if(pre?.recover) this.sim.recover(pre.recover)
   const plan=mode==='descent'||this.track.endless?flowTargets(this.track,hud.tick+1-this.flowEpoch,car,hud.stage??0,hud.stageX):this.rules.traffic(hud.tick+1)
@@ -51,6 +69,7 @@ export class Run {
    const insert=stage(id,x,this.track.theme,this.track.plateau?seed:undefined).solids.concat(seeded?flowStage(id,seed,0,x,this.track.theme,this.track.plateau):[])
    this.previous={index:id-1,x:hud.stageX??0}
    this.sim.stream(retire,insert)
+   this.future=undefined
    const keys=new Set(retire)
    this.track.solids=this.track.solids.filter(s=>!keys.has(s.id)).concat(insert)
    traffic=this.sim.traffic?.()??[]

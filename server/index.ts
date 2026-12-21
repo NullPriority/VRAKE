@@ -1,5 +1,5 @@
 import {DurableObject} from 'cloudflare:workers'
-import {challenge,grid} from './challenge'
+import {challenge,grid,type Submission} from './challenge'
 import {Run} from '../src/run'
 import {Trail} from '../src/score/runline'
 import type {RunLine} from '../src/score/types'
@@ -74,7 +74,7 @@ export class Scoreboard extends DurableObject<Env>{
   const status=id?this.sql.exec<{status:string}>('SELECT status FROM receipts WHERE id=?',id).toArray()[0]?.status:undefined
   return {rules:ruleId,lines,status}
  }
- async enter(tape:Recording,reference=false){
+ async enter(tape:Submission,reference=false){
   // The input path identifies a run. Swapping drivers cannot duplicate a score.
   const bytes=new TextEncoder().encode(tape.inputs)
   const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
@@ -100,7 +100,7 @@ export class Scoreboard extends DurableObject<Env>{
   if(!job)return
   let result:RunLine|false|null=false
   if(info.retryCount<2){
-   const tape=JSON.parse(job.tape) as Recording
+   const tape=JSON.parse(job.tape) as Submission
    const solver=this.env.JUDGES.getByName(this.ctx.id.toString()+'/'+job.id)
    let first=true
    do{
@@ -108,6 +108,7 @@ export class Scoreboard extends DurableObject<Env>{
     result=typeof reply==='string'?JSON.parse(reply) as RunLine:reply
     first=false
    }while(result===null)
+   if(result&&tape.alias)result.name=tape.alias
   }
   const s=this.sql
   if(result){
@@ -137,7 +138,7 @@ export default {
   if(request.headers.get('Origin')!==url.origin||request.headers.get('Content-Type')!=='application/json')return respond({},403)
   const size=Number(request.headers.get('Content-Length'))
   if(!size||size>1_080_000)return respond({},413)
-  let tape:Recording
+  let tape:Submission
   try{tape=challenge(await request.json(),key)}catch{return respond({error:'Invalid controls or rules'},400)}
   const answer=await board.enter(tape,reference)
   if(answer.status==='wrong-fixture')return respond({},400)

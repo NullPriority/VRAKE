@@ -2,6 +2,10 @@
 
 An original single-player driving game set in Tidebreak City. [Play VRAKE](https://nullpriority.com/VRAKE/) in a recent WebGPU browser. The demo is unranked. Runs save on this device. You can choose to share a verified ghost.
 
+## Sharing a drive
+
+Open the leaderboard, choose your mode and select **Share my best**. Enter a public nickname of 1–16 characters with the physical keyboard, mouse or on-screen controller keyboard. Use the D-pad to move, A / Cross to select and B / Circle to cancel. Your last nickname is saved on this device. The server verifies recorded inputs before showing the name on the board. Only standard builds on seed 42 are eligible.
+
 ## Frame diagnostics
 
 Press F3 during a drive for a live flame chart. The top plot covers the last 120 frames. Compare the last and worst frames underneath. The two rows of blocks show CPU phases and their parent groups. Gray is elapsed time outside the measured render callback. It may include browser work, GPU waits or display pacing. Physics runs separately and its reported cost is the sum of solved steps received since the prior frame. Press F3 again to hide the chart and clear its history.

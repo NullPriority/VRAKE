@@ -13,12 +13,12 @@ export async function friends(g:Ladder):Promise<RunLine[]>{
  if(data.rules!==ruleId||!Array.isArray(data.lines))throw Error('Different release')
  return data.lines
 }
-export async function submit(line:RunLine,signal:AbortSignal,progress:(message:string)=>void){
+export async function submit(line:RunLine,alias:string,signal:AbortSignal,progress:(message:string)=>void){
  const tape=await ticket(line)
  if(line.tune||line.source!=='local'||line.seed!==42||!tape||tape.rules!==ruleId)throw Error('This run is only saved on this device.')
  const url=endpoint(line)
  const r=await fetch(url,{method:'POST',signal,headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({seed:42,plateau:line.plateau,theme:line.theme,drive:line.drive,driver:line.driver,mode:line.mode,ticks:tape.ticks,rules:ruleId,inputs:tape.inputs})})
+  body:JSON.stringify({alias,seed:42,plateau:line.plateau,theme:line.theme,drive:line.drive,driver:line.driver,mode:line.mode,ticks:tape.ticks,rules:ruleId,inputs:tape.inputs})})
  if(r.status===429)throw Error('Verification queue is full. Try again later.')
  if(!r.ok)throw Error('Submission unavailable. Your run is still saved here.')
  const {id,status}=await r.json()
@@ -31,5 +31,5 @@ export async function submit(line:RunLine,signal:AbortSignal,progress:(message:s
  }
  if(state==='rejected')throw Error('The replay did not qualify. Your local run is unchanged.')
  if(state!=='verified')throw Error('Check the shared board again in a few minutes.')
- return 'Verified · '+line.name+' #'+id.slice(0,4).toUpperCase()+' · Top 10 shown'
+ return 'Verified · Run #'+id.slice(0,4).toUpperCase()+' · Top 10 shown'
 }

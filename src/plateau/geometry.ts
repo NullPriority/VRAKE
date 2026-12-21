@@ -2,10 +2,10 @@ import type {EndlessStage} from '../world/endless'
 import type {DistrictTheme,V} from '../contracts'
 import type {Feature,Road} from '../urban/types'
 import {alignStreets,blocks} from './geo/avenues'
-import {bake} from './geo/ribbon'
+import {bakeSteps} from './geo/ribbon'
 
-export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;curb?:number;rise?:[number,number]}
-export type PlateauRoad=Feature & {plantings?:{p:V;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
+export type Section={p:V;right:V;width:number;drive:number;s:number;leftWall:boolean;rightWall:boolean;shop:boolean;gap?:boolean;median?:number;span?:number;arch?:number;apex?:number;flare?:number;curb?:number;rise?:[number,number]}
+export type PlateauRoad=Feature & {lawns?:[V,V,V,V,boolean,boolean][];plantings?:{p:V;side:number}[];sections:Section[];branch:'shared'|Road;type:'start'|'finish'|'out'|'main'|'cut'|'cross'}
 type Point=[number,number]
 const length=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t
@@ -125,6 +125,10 @@ function cascade(choice:ReturnType<typeof choices>,slot:number,start:number,end:
 }
 
 export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:number):EndlessStage{
+ const work=plateauSteps(index,x,theme,seed)
+ for(;;){const v=work.next();if(v.done)return v.value}
+}
+export function* plateauSteps(index:number,x:number,theme:DistrictTheme,seed:number):Generator<void,EndlessStage>{
  if(!Number.isSafeInteger(index)||index<0||!Number.isFinite(x+seed))throw Error('Invalid plateau')
  let state=(seed^Math.imul(index+3,0x9e3779b9)^(theme==='city'?0:theme==='snow'?48921:399))>>>0
  const random=()=>{
@@ -467,6 +471,12 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   const rows=yellowRoad.sections
   const entry=rows.findIndex(r=>r.p.z===origin-203),exit=rows.findLastIndex(r=>r.p.z===origin-480)
   const first=entry+14, end=rows.findLastIndex(r=>r.p.z===origin-504)
+  // The inner pavement grows into Foundry Row over the last 25 metres
+  // of the bend. Keep the original centerline and bank under through traffic.
+  for(let j=entry;j>=0&&rows[entry].s-rows[j].s<25;j--){
+   rows[j].flare=-st*12*smooth(1-(rows[entry].s-rows[j].s)/25)
+   rows[j].shop=false
+  }
   const parent=rows[first],begin=origin-parent.p.z
   const lane=st*(heel-15),stop=st*(endX-15)
   const p=new Path(lane,203)
@@ -502,7 +512,17 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
  // are drivable. No barriers are installed across the flared mouths.
  for(const [from,xx,w] of [['safe',blueCenter,blueOut.width*.5],['stunt',st*endX,yellowRoad.width*.5]] as const){
   const sign=Math.sign(xx)
-  const link=mk('link-'+from,'Station Cut','cross',from,new Path(xx-sign*w,516).line(sign*redRoad.width*.5,516),24,10.4,()=>74,0)
+  const path=new Path(xx-sign*w,516)
+  const foundry=from==='stunt'&&features.some(f=>f.id.endsWith('/alley'))
+  if(foundry)path.line(xx-sign*(w+12),516)
+  const link=mk('link-'+from,'Station Cut','cross',from,path.line(sign*redRoad.width*.5,516),24,10.4,()=>74,0)
+  // The first twelve metres of the upper edge are the exit of the alley.
+  if(foundry)for(const q of link.sections){
+   if(q.s>=12-1e-5)break
+   if(sign>0)q.leftWall=false
+   else q.rightWall=false
+   q.shop=false
+  }
   link.kind='cut';link.points=110;link.to='fast'
  }
  const finishGrade=curve([650,99,.08],[698,102],[750,102])
@@ -541,7 +561,8 @@ export function buildPlateau(index:number,x:number,theme:DistrictTheme,seed:numb
   }
  }
  alignStreets(features,seed,index)
- const solids=features.flatMap(f=>{bake(f,theme);blocks(f,seed,index);return f.solids!})
+ for(const f of features){yield* bakeSteps(f,theme);blocks(f,seed,index)}
+ const solids=features.flatMap(f=>f.solids!)
  const routes=risks.map((risk,i)=>{
   const slot=30*sides[risk]
   const entry=start.sections.filter(q=>q.s>=24&&q.s<114).map(q=>world(slot*smooth((q.s-32)/73),q.s-24,base-q.p.y))

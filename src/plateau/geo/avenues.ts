@@ -23,6 +23,7 @@ export function alignStreets(roads:PlateauRoad[],seed:number,index:number){
    const q=a[Math.min(a.length-1,i+1)],k=p.right,l=q.right
    const pinch=ramp((Math.min(p.s,last-p.s)-3)/14)*ramp((p.width-10)/4)
    p.curb=p.drive/2+(half+.24*Math.cos(p.s*.041+index)-p.drive/2)*pinch
+   if(f.type==='out')p.curb+= (8.4-p.curb)*(1-ramp(Math.min(p.s,last-p.s)/23))
    if(f.type==='main'&&p.width>26&&Math.min(p.s,last-p.s)<14)p.curb=Math.min(p.curb,5.8)
    if(p.median)p.curb=Math.max(p.curb,4.22)
    return Math.atan2(k.x*l.z-k.z*l.x,k.x*l.x+k.z*l.z)
@@ -68,11 +69,12 @@ export function alignStreets(roads:PlateauRoad[],seed:number,index:number){
 }
 
 
-/** Flush refuge markings use the road's actual slope. No rigid beds or
- * freestanding posts on shoulders. Plaza trees use the breakaway system. */
+/** Mountable refuge beds run out to road level at their tips.
+ * Trees remain breakaway props rather than rigid collision boxes. */
 export function blocks(f:PlateauRoad,seed:number,index:number){
  const rows=f.sections,open=f.type==='start'
  if(open||f.type==='finish'){
+  const contact=f.decks.find(d=>d.role==='paving'&&!d.visualOnly)!
   const paving={role:'concrete' as const,visualOnly:true,color:0xc5b89c,points:[] as V[]}
   const stripe={role:'paint' as const,visualOnly:true,color:0xffd064,points:[] as V[]}
   for(const side of [-1,1]){
@@ -84,14 +86,23 @@ export function blocks(f:PlateauRoad,seed:number,index:number){
    for(let i=0;i<rows.length-1;i++){
     const p=rows[i],q=rows[i+1],a=edge(p),b=edge(q)
     if(a.w+b.w<.01)continue
-    const panel=(arr:V[],l:number,r:number,h:number)=>{
-     const x=offset(p,a.x+(a.w+a.apron)*l,h),y=offset(p,a.x+(a.w+a.apron)*r,h),z=offset(q,b.x+(b.w+b.apron)*l,h),t=offset(q,b.x+(b.w+b.apron)*r,h)
-     arr.push(x,y,z,y,t,z)
+    const section=(m:Section,e:ReturnType<typeof edge>,n:number,h:number)=>{
+     const w=e.w+e.apron
+     const inset=Math.min(w*.4,.34)
+     return offset(m,e.x+Math.sign(n)*(w-(Math.abs(n)===1?inset:0)),h+(Math.abs(n)===1?.145*ramp(w/2):0))
     }
-    panel(paving.points,-1,1,.082);panel(stripe.points,-1,-.95,.092);panel(stripe.points,.95,1,.092)
+    for(const [l,r] of [[-2,-1],[-1,1],[1,2]]){
+     const face=(arr:V[],h:number)=>{
+      const x=section(p,a,l,h),y=section(p,a,r,h),z=section(q,b,l,h),t=section(q,b,r,h)
+      if(a.w>0)arr.push(x,y,z)
+      if(b.w>0)arr.push(y,t,z)
+     }
+     face(contact.points,0)
+     face(l===-1?paving.points:stripe.points,.018)
+    }
     if(a.w>=4&&i%3===1){
      f.plantings??=[]
-     f.plantings.push({p:offset(p,a.x,.082),side})
+     f.plantings.push({p:offset(p,a.x,.163),side})
     }
    }
   }

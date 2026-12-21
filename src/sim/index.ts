@@ -37,7 +37,10 @@ function staticShape(s:Solid,offset?:V){
   p.forEach(({x,y,z},i)=>{
     if(!Number.isFinite(x+y+z))throw Error('Non-finite deck vertex for '+s.id)
     // Subtract in JS doubles before conversion to the WASM vertex format.
-    vertices.set(offset?[x-offset.x,y-offset.y,z-offset.z]:[x,y,z],3*i)
+    const j=3*i
+    vertices[j]=offset?x-offset.x:x
+    vertices[j+1]=offset?y-offset.y:y
+    vertices[j+2]=offset?z-offset.z:z
     indices[i]=i
   })
   return R.ColliderDesc.trimesh(vertices,indices,R.TriMeshFlags.MERGE_DUPLICATE_VERTICES|R.TriMeshFlags.FIX_INTERNAL_EDGES)
@@ -148,7 +151,31 @@ export class Simulation implements Physics {
     this.world.propagateModifiedBodyPositionsToColliders()
   }
 
+  // Build each expensive triangle acceleration structure on its own
+  // service tick. Disabled shapes cannot touch tires or participate in
+  // the current district. Enable only at the normal stream boundary.
+  private primed=new Map<string,R.Collider>()
+  primeStatic(s:Solid){
+    if(s.kind==='traffic'||s.family==='carrier'||this.primed.has(s.id)||this.handles.has(s.id))return
+    const shape=staticShape(s,this.origin?.anchor).setCollisionGroups(environment).setEnabled(false)
+    if(s.family==='facade'||s.family==='cross-wall')shape.setFriction(.09).setRestitution(.08)
+    if(!s.points){
+      const p=this.local(s.p)
+      shape.setTranslation(p.x,p.y,p.z).setRotation(s.q)
+    }
+    if(s.kind==='prop')shape.setSensor(true)
+    this.primed.set(s.id,this.world.createCollider(shape))
+  }
   private insert(s:Solid){
+      const ready=this.primed.get(s.id)
+      if(ready){
+        ready.setEnabled(true)
+        this.primed.delete(s.id)
+        this.solids.set(ready.handle,s)
+        this.handles.set(s.id,ready.handle)
+        if(s.kind==='prop')this.props.set(s.id,ready)
+        return
+      }
       const w=this.world
       const p=this.local(s.p),q=s.q
       const shape=staticShape(s,this.origin?.anchor).setCollisionGroups(environment)

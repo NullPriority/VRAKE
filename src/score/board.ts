@@ -1,3 +1,4 @@
+import {promptName} from './keypad'
 import type {Nav} from '../input'
 import {HZ} from '../contracts'
 import {DRIVERS} from '../drivers/roster'
@@ -29,19 +30,23 @@ export function scoreBoard(opt:BoardOptions){
  const status=root.querySelector<HTMLElement>('.board-notice')!
  const controller=new AbortController()
  let map=initial.theme,source=0,live=true,token=0,sharing=false
- let own:RunLine|undefined,confirm=false
- btn('share').onclick=async()=>{
-  if(!own||sharing)return
-  if(!confirm){
-   confirm=true;btn('share').textContent='Confirm share'
-   status.textContent='Send controls for server replay. Your driver, points, time and ghost will be public in the top 10. Select again to confirm.'
-   return
-  }
-  sharing=true;confirm=false
+ let own:RunLine|undefined,entry:ReturnType<typeof promptName>|undefined
+ btn('share').onclick=()=>{
+  if(!own||sharing||entry)return
+  const line=own
+  entry=promptName(root,line,name=>{
+   entry=undefined
+   if(name)void send(line,name)
+   else btn('share').focus()
+  })
+ }
+ async function send(line:RunLine,name:string){
+  sharing=true
+  btn('source').focus()
   btn('share').disabled=true
   const n=token
   try{
-   const outcome=await submit(own,controller.signal,message=>{if(n===token)status.textContent=message})
+   const outcome=await submit(line,name,controller.signal,message=>{if(n===token)status.textContent=message})
    if(n===token&&live){
     source=2;await refresh()
     status.textContent=outcome
@@ -55,6 +60,7 @@ export function scoreBoard(opt:BoardOptions){
  btn('all').onclick=()=>{if(lines.length)opt.watch(lines.slice(0,6))}
  btn('back').onclick=opt.close
  function build(){
+  const prev=list.contains(document.activeElement)?[...list.children].indexOf(document.activeElement!):-1
   list.replaceChildren()
   const fare=b.mode==='fare'
   for(const [i,line] of lines.entries()){
@@ -83,10 +89,13 @@ export function scoreBoard(opt:BoardOptions){
    }
   }
   btn('all').disabled=btn('race').disabled=!lines.length
+  if(prev>=0&&!entry)(list.querySelectorAll('button')[Math.min(prev,lines.length-1)]??btn('source')).focus()
  }
  async function refresh(){
   const n=++token
   lines=[]
+  if(list.contains(document.activeElement))btn('source').focus()
+  btn('all').disabled=btn('race').disabled=true
   b.plateau=b.mode==='fare'&&(initial.mode==='descent'||initial.plateau)||undefined
   b.theme=b.mode==='descent'?'city':map
   btn('map').textContent=labels[map]+'  ›'
@@ -94,7 +103,7 @@ export function scoreBoard(opt:BoardOptions){
   for(const mode of ['descent','fare'])btn(mode).setAttribute('aria-pressed',String(mode===b.mode))
   btn('source').textContent=['All drives ›','My runs ›','Shared ›'][source]
   status.textContent=''
-  confirm=false;btn('share').hidden=true;btn('share').textContent='Share my best'
+  own=undefined;btn('share').hidden=true;btn('share').textContent='Share my best'
   info.textContent=b.drive.toUpperCase()+'  /  Seed '+b.seed+'  /  '+(b.mode==='fare'?'Highest score':'Fastest finish')+'  ·  Unranked'
   if(b.mode==='fare')info.textContent+=b.plateau?' · Plateau':' · Classic'
   if(b.tune)info.textContent+=' · Tuned / device only'
@@ -124,12 +133,25 @@ export function scoreBoard(opt:BoardOptions){
  for(const mode of ['fare','descent'] as const)btn(mode).onclick=()=>{b.mode=mode;void refresh()}
  void refresh()
  btn(b.mode).focus()
- return {dispose(){live=false;controller.abort();root.remove()},nav(n:Nav){
+ return {dispose(){entry?.close();live=false;controller.abort();root.remove()},nav(n:Nav){
+  if(entry)return entry.nav(n)
   if(n==='back'||n==='menu')return opt.close()
-  const controls=[...root.querySelectorAll<HTMLButtonElement>('button:not([disabled]):not([hidden])')]
-  const i=controls.indexOf(document.activeElement as HTMLButtonElement)
-  if(n==='ok')return controls[i]?.click()
+  const controls=[...root.querySelectorAll<HTMLButtonElement>('button:enabled:not([hidden])')]
+  const current=document.activeElement as HTMLButtonElement
+  if(!controls.includes(current))return btn(b.mode).focus()
+  if(n==='ok')return current.click()
   const d=n==='left'||n==='up'?-1:n==='right'||n==='down'?1:0
-  if(d)controls[(i+d+controls.length)%controls.length]?.focus()
+  if(!d)return
+  const rows:HTMLButtonElement[][]=[]
+  for(const button of controls){
+   if(rows.at(-1)?.[0].offsetTop!==button.offsetTop)rows.push([])
+   rows.at(-1)!.push(button)
+  }
+  const r=rows.findIndex(row=>row.includes(current)),row=rows[r]
+  const next=n==='left'||n==='right'
+   ?row[(row.indexOf(current)+d+row.length)%row.length]
+   :rows[(r+d+rows.length)%rows.length].at(d>0?-1:0)!
+  next.focus({preventScroll:true})
+  next.scrollIntoView({block:'nearest',inline:'nearest'})
  }}
 }

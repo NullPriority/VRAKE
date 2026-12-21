@@ -1,7 +1,7 @@
 import {urbanize} from '../urban'
 import type {Feature} from '../urban/types'
 import {prepareBrief} from '../plateau/brief'
-import {buildPlateau} from '../plateau/geometry'
+import {buildPlateau,plateauSteps} from '../plateau/geometry'
 import type {DistrictTheme,RouteOption,Solid,V} from '../contracts'
 import {moduleAt,type Risk,type StreetModule,type Zone,type Connection} from './kit'
 import {cityRows,cornice,landingPlan,rampFaces,rowWidth,type Flank,type Row} from './landing'
@@ -395,6 +395,19 @@ function build(index:number,originX:number,theme:DistrictTheme):EndlessStage{
 }
 
 const recent=new Map<string,EndlessStage>()
+function cache(key:string,value:EndlessStage){
+ if(recent.size===6&&!recent.has(key))recent.delete(recent.keys().next().value!)
+ recent.set(key,value)
+ return value
+}
+// Build only a known successor. Publish the cache entry atomically, never
+// a partially constructed road. All non-streaming callers can still use stage.
+export function* warmStage(index:number,x:number,theme:DistrictTheme='city',seed=42){
+ const key=theme+'/'+index+'/'+x+'/'+seed
+ if(recent.has(key))return
+ const leg=yield* plateauSteps(index,x,theme,seed)
+ if(!recent.has(key))cache(key,prepareBrief(leg))
+}
 export function stage(index:number,originX=0,theme:DistrictTheme='city',plateauSeed?:number):EndlessStage{
   const key=theme+'/'+index+'/'+originX+'/'+(plateauSeed??'classic')
   const found=recent.get(key)
@@ -407,7 +420,5 @@ export function stage(index:number,originX=0,theme:DistrictTheme='city',plateauS
     m.access=true
     m.leftWall=m.rightWall=false
   }
-  if(recent.size===6)recent.delete(recent.keys().next().value!)
-  recent.set(key,value)
-  return value
+  return cache(key,value)
 }
